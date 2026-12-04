@@ -32,8 +32,18 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("probe-windows", help="Executar prova sintética local; não recebe dados do usuário")
     preview = commands.add_parser("catalog-preview", help="Interface candidata exclusivamente sintética")
     preview.add_argument("--workspace", type=Path, required=True)
+    gate = commands.add_parser("gate-o1", help="Gerar fixtures e executar prova integrada sintética")
+    gate.add_argument("--workspace", type=Path, required=True, help="Novo diretório temporário, fora do repositório")
     args = parser.parse_args(argv)
     repository_root = Path(__file__).resolve().parents[2]
+    if args.command == "gate-o1":
+        import json
+        try:
+            from .gate_o1 import run
+            print(json.dumps(run(args.workspace,repository_root),ensure_ascii=True))
+        except (ValueError,OSError,RuntimeError,ImportError,sqlite3.Error) as exc:
+            parser.exit(2,"Gate macro O1 falhou ("+type(exc).__name__+"). Preserve o diagnóstico local.\n")
+        return 0
     if args.command == "catalog-preview":
         try:
             from .preview import launch

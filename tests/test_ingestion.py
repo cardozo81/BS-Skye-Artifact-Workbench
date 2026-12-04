@@ -62,3 +62,15 @@ class IngestionTests(unittest.TestCase):
         inspect_archive(fixture([("a.xml", "<r/>")]), lambda e: None, budget=budget)
         with self.assertRaises(IngestError):
             inspect_archive(fixture([("b.xml", "<r/>")]), lambda e: None, budget=budget)
+
+
+    def test_forged_declared_size_and_pending_token(self):
+        import struct
+        raw=bytearray(fixture([("a.xml","<r>"+("x"*10000)+"</r>")]).getvalue())
+        central=raw.index(b"PK\x01\x02")
+        struct.pack_into("<I",raw,22,5)
+        struct.pack_into("<I",raw,central+24,5)
+        with self.assertRaises(IngestError):
+            inspect_archive(io.BytesIO(raw),lambda e:None,budget=BatchBudget(IngestLimits()))
+        with self.assertRaises(IngestError):
+            self.inspect([("a.xml",'<r attr="'+("x"*8192)+'"/>')],replace(IngestLimits(),max_token_bytes=1024,chunk_bytes=512))

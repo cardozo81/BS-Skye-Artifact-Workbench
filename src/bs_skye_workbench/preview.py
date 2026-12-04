@@ -102,7 +102,7 @@ class Worker(threading.Thread):
                             self.events.put(("result",result))
                         elif action=="query":
                             method,pos,kwargs=args
-                            if method not in {"loads","items","snapshots","nodes","text_fragments","attributes","relations"}:
+                            if method not in {"loads","items","snapshots","nodes","text_fragments","attributes","relations","executions","audit"}:
                                 raise ValueError("Consulta não autorizada.")
                             self.events.put(("rows",getattr(service,method)(*pos,**kwargs)))
                     except Exception:
@@ -222,6 +222,8 @@ def launch(workspace: Path, *, repository_root: Path):
         "text_fragments":("Sequência","Texto"),
         "attributes":("Propriedade","Valor"),
         "relations":("ID","Relação","UUID referência","Nó destino","Estado"),
+        "executions":("ID","Operação","Início","Término","Duração (ms)","Estado","Código"),
+        "audit":("ID","Data","Operador","Evento","Execução"),
     }
     view=("loads",(),{})
     back_stack=[]
@@ -238,7 +240,7 @@ def launch(workspace: Path, *, repository_root: Path):
         if push:
             back_stack.append(view)
         view=(method,pos,dict(kwargs or {}))
-        heading.set({"loads":"Cargas","items":"Arquivos","snapshots":"Snapshots","nodes":"Estruturas","text_fragments":"Texto","attributes":"Propriedades XML","relations":"Relações"}[method])
+        heading.set({"loads":"Cargas","items":"Arquivos","snapshots":"Snapshots","nodes":"Estruturas","text_fragments":"Texto","attributes":"Propriedades XML","relations":"Relações","executions":"Execuções","audit":"Auditoria"}[method])
         set_busy(True)
         worker.requests.put(("query",view))
 
@@ -286,6 +288,26 @@ def launch(workspace: Path, *, repository_root: Path):
             else:
                 query(method,(row[0],),push=True)
 
+    def load_detail(method):
+        row=selected()
+        if row is not None and view[0]=="loads":
+            query(method,(row[0],),push=True)
+
+    def full_value():
+        row=selected()
+        if row is None:
+            return
+        detail=tk.Toplevel(root)
+        detail.title("Detalhes do registro")
+        detail.geometry("750x460")
+        text=tk.Text(detail,wrap="word",font=("Segoe UI",10))
+        bar=ttk.Scrollbar(detail,orient="vertical",command=text.yview)
+        text.configure(yscrollcommand=bar.set)
+        bar.pack(side="right",fill="y")
+        text.pack(fill="both",expand=True)
+        text.insert("1.0","\n\n".join(f"{title}:\n{'' if value is None else value}" for title,value in zip(specs[view[0]],row)))
+        text.configure(state="disabled")
+
     def section_changed(event=None):
         if snapshot_id is not None:
             query("nodes",(snapshot_id,),{"section":section.get()},push=True)
@@ -297,6 +319,13 @@ def launch(workspace: Path, *, repository_root: Path):
                           ("Propriedades",lambda:node_detail("attributes")),("Relações",lambda:node_detail("relations")),
                           ("Default",lambda:node_detail("default")),("Próxima página",next_page)]:
         button=ttk.Button(nav,text=label,command=command)
+        button.pack(side="left",padx=3)
+        buttons.append(button)
+
+    secondary=ttk.Frame(consult)
+    secondary.pack(fill="x")
+    for label,command in [("Execuções da carga",lambda:load_detail("executions")),("Auditoria da carga",lambda:load_detail("audit")),("Registro completo",full_value)]:
+        button=ttk.Button(secondary,text=label,command=command)
         button.pack(side="left",padx=3)
         buttons.append(button)
 
@@ -321,6 +350,12 @@ def launch(workspace: Path, *, repository_root: Path):
             values=list(row)
             if view[0]=="loads":
                 values[2]=format_utc(values[2])
+            elif view[0]=="executions":
+                for index in (2,3):
+                    if values[index] is not None:
+                        values[index]=format_utc(values[index])
+            elif view[0]=="audit":
+                values[1]=format_utc(values[1])
             table.insert("","end",iid=str(i),values=["" if v is None else str(v)[:2048] for v in values])
         status.set(f"{len(rows)} registro(s) nesta página. Duplo clique para aprofundar.")
 

@@ -9,6 +9,7 @@ from typing import BinaryIO, Callable
 import unicodedata
 from xml.parsers import expat
 import zipfile
+import zlib
 
 from .config import IngestLimits
 
@@ -69,7 +70,7 @@ def _directory_preflight(stream: BinaryIO, size: int, limits: IngestLimits):
     stream.seek(0)
     if stream.read(4) != b"PK\x03\x04":
         raise IngestError("ZIP_SIGNATURE")
-    return entries
+    return entries, offset
 
 
 def _member_key(info: zipfile.ZipInfo):
@@ -137,6 +138,62 @@ def _xml_parser(member: str, emit: Callable[[XmlEvent], None], limits: IngestLim
     return parser
 
 
+def _member_chunks(stream, archive, info, boundary, limits, check_cancel):
+    # Independently decode the raw stream: ZipExtFile may stop at a forged declared size.
+    with archive.open(info, "r"):
+        pass
+    stream.seek(info.header_offset)
+    raw = stream.read(30)
+    if len(raw) != 30:
+        raise IngestError("ZIP_LOCAL_HEADER")
+    sig, version, flags, method, _, _, crc, packed, unpacked, name_len, extra_len = struct.unpack("<4s5H3L2H",raw)
+    if (sig != b"PK\x03\x04" or flags != info.flag_bits or method != info.compress_type
+            or flags & ~0x080e or packed == 0xffffffff or unpacked == 0xffffffff):
+        raise IngestError("ZIP_LOCAL_HEADER")
+    start = info.header_offset + 30 + name_len + extra_len
+    end = start + info.compress_size
+    if end > boundary:
+        raise IngestError("ZIP_OVERLAP")
+    if flags & 8:
+        stream.seek(end)
+        descriptor = stream.read(boundary-end) if boundary-end in (12,16) else b""
+        if len(descriptor)==16 and descriptor[:4]==b"PK\x07\x08":
+            descriptor=descriptor[4:]
+        if len(descriptor)!=12 or struct.unpack("<3L",descriptor)!=(info.CRC,info.compress_size,info.file_size):
+            raise IngestError("ZIP_DESCRIPTOR")
+    elif end!=boundary or (crc,packed,unpacked)!=(info.CRC,info.compress_size,info.file_size):
+        raise IngestError("ZIP_LOCAL_HEADER")
+    stream.seek(start)
+    remaining=info.compress_size
+    decoder=zlib.decompressobj(-15) if method==zipfile.ZIP_DEFLATED else None
+    while remaining:
+        check_cancel()
+        data=stream.read(min(remaining,limits.chunk_bytes))
+        if not data:
+            raise IngestError("ZIP_MEMBER_SIZE")
+        remaining-=len(data)
+        if decoder is None:
+            yield data
+        else:
+            while data:
+                check_cancel()
+                out=decoder.decompress(data,limits.chunk_bytes)
+                if decoder.unused_data:
+                    raise IngestError("ZIP_DEFLATE_TRAILING")
+                data=decoder.unconsumed_tail
+                if out:
+                    yield out
+    if decoder is not None:
+        while True:
+            check_cancel()
+            out=decoder.decompress(b"",limits.chunk_bytes)
+            if not out:
+                break
+            yield out
+        if not decoder.eof or decoder.unused_data:
+            raise IngestError("ZIP_DEFLATE_INVALID")
+
+
 def inspect_archive(stream: BinaryIO, emit: Callable[[XmlEvent], None], *, budget: BatchBudget, check_cancel=lambda: None) -> ArchiveResult:
     """A posse do stream permanece no transporte; o consumidor deve tratar eventos como provisórios até o retorno."""
     limits = budget.limits
@@ -145,7 +202,7 @@ def inspect_archive(stream: BinaryIO, emit: Callable[[XmlEvent], None], *, budge
     budget.claim(size)
     if not 0 < size <= limits.max_archive_bytes:
         raise IngestError("ARCHIVE_SIZE")
-    expected = _directory_preflight(stream, size, limits)
+    expected, directory_offset = _directory_preflight(stream, size, limits)
     stream.seek(0)
     digest = hashlib.sha256()
     read = 0
@@ -182,27 +239,33 @@ def inspect_archive(stream: BinaryIO, emit: Callable[[XmlEvent], None], *, budge
                 parts = key.split("/")
                 if any(keys.get("/".join(parts[:n])) is False for n in range(1, len(parts))):
                     raise IngestError("ZIP_PATH_COLLISION")
+            offsets=sorted(info.header_offset for info in infos)
+            if offsets[0]!=0 or len(set(offsets))!=len(offsets) or offsets[-1]>=directory_offset:
+                raise IngestError("ZIP_OVERLAP")
+            boundaries=dict(zip(offsets,offsets[1:]+[directory_offset]))
             for info in infos:
                 is_xml = not info.is_dir() and PurePosixPath(info.filename).suffix.lower() == ".xml"
                 parser = _xml_parser(info.filename, emit, limits) if is_xml else None
-                count = 0
-                with archive.open(info, "r") as member:
-                    while chunk := member.read(limits.chunk_bytes):
-                        check_cancel()
-                        count += len(chunk)
-                        total += len(chunk)
-                        budget.expand(len(chunk))
-                        if count > limits.max_member_bytes or total > limits.max_expanded_bytes or count > info.file_size:
-                            raise IngestError("ZIP_EXPANSION_LIMIT")
-                        if parser:
-                            parser.Parse(chunk, False)
-                    if count != info.file_size:
-                        raise IngestError("ZIP_MEMBER_SIZE")
+                count = checksum = 0
+                for chunk in _member_chunks(stream,archive,info,boundaries[info.header_offset],limits,check_cancel):
+                    check_cancel()
+                    count += len(chunk)
+                    total += len(chunk)
+                    budget.expand(len(chunk))
+                    if count > limits.max_member_bytes or total > limits.max_expanded_bytes or count > info.file_size:
+                        raise IngestError("ZIP_EXPANSION_LIMIT")
+                    checksum=zlib.crc32(chunk,checksum)
                     if parser:
-                        parser.Parse(b"", True)
-                        xml_count += 1
-                        emit(XmlEvent(info.filename, "document_end"))
-    except (zipfile.BadZipFile, EOFError, NotImplementedError, expat.ExpatError, UnicodeError, LookupError) as exc:
+                        parser.Parse(chunk,False)
+                        if count-max(0,parser.CurrentByteIndex)>limits.max_token_bytes+limits.chunk_bytes:
+                            raise IngestError("XML_PENDING_TOKEN_LIMIT")
+                if count != info.file_size or checksum != info.CRC:
+                    raise IngestError("ZIP_MEMBER_INTEGRITY")
+                if parser:
+                    parser.Parse(b"",True)
+                    xml_count += 1
+                    emit(XmlEvent(info.filename,"document_end"))
+    except (zipfile.BadZipFile, EOFError, NotImplementedError, expat.ExpatError, zlib.error, UnicodeError, LookupError) as exc:
         raise IngestError("ZIP_OR_XML_INVALID") from None
     if not xml_count:
         raise IngestError("XML_MISSING")

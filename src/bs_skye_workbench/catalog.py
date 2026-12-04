@@ -174,10 +174,11 @@ class CatalogService:
             if cancelled():
                 raise Cancelled("CANCELLED")
         try:
+            with self.ops._transaction():
+                self.db.executemany("INSERT INTO catalog_items(load_id,execution_id,ordinal,original_name,original_path,state) VALUES (?,?,?,?,?,'PENDING')",
+                                    ((load,run,ordinal,path.name,str(path)) for ordinal,path in enumerate(sources,1)))
             for ordinal,path in enumerate(sources,1):
-                with self.ops._transaction():
-                    item=self.db.execute("INSERT INTO catalog_items(load_id,execution_id,ordinal,original_name,original_path,state) VALUES (?,?,?,?,?,'PENDING')",
-                                         (load,run,ordinal,path.name,str(path))).lastrowid
+                item=self.db.execute("SELECT id FROM catalog_items WHERE load_id=? AND ordinal=?",(load,ordinal)).fetchone()[0]
                 try:
                     check()
                     with self.opener(path) as source, self.ops._transaction():
@@ -185,6 +186,9 @@ class CatalogService:
                         count=self.db.execute("SELECT count(*) FROM snapshots WHERE item_id=? AND identity_state='PRESENT'",(item,)).fetchone()[0]
                         if count!=1:
                             raise IngestError("DEFINITION_IDENTITY_UNCONFIRMED")
+                        if not self.db.execute("""SELECT 1 FROM definition_entities e JOIN snapshots s ON s.id=e.snapshot_id
+                                                   WHERE s.item_id=? AND s.identity_state='PRESENT' LIMIT 1""",(item,)).fetchone():
+                            raise IngestError("DEFINITION_STRUCTURE_UNCONFIRMED")
                         self.db.execute("INSERT INTO artifact_contents VALUES (?,?) ON CONFLICT(sha256) DO NOTHING",(result.sha256,result.size_bytes))
                         if self.db.execute("SELECT size_bytes FROM artifact_contents WHERE sha256=?",(result.sha256,)).fetchone()[0]!=result.size_bytes:
                             raise IngestError("CONTENT_IDENTITY_CONFLICT")
@@ -207,7 +211,10 @@ class CatalogService:
             self.ops.finish_execution(run,state=ExecutionState.FAILED if failed or stopped else ExecutionState.SUCCEEDED,
                                       error_code="CATALOG_INCOMPLETE" if failed or stopped else None)
         except BaseException:
-            self.ops.finish_execution(run,state=ExecutionState.FAILED,error_code="CATALOG_ABORTED")
+            with self.ops._transaction():
+                self.db.execute("UPDATE catalog_items SET state='FAILED',error_code='CATALOG_ABORTED' WHERE execution_id=? AND state='PENDING'",(run,))
+            if run in self.ops._started:
+                self.ops.finish_execution(run,state=ExecutionState.FAILED,error_code="CATALOG_ABORTED")
             raise
         return BatchResult(load,len(sources),success,failed,stopped)
 
@@ -246,3 +253,9 @@ class CatalogService:
 
     def relations(self,node,*,after=0,limit=100):
         return self.db.execute("SELECT id,kind,reference_uuid,target_node_id,state FROM definition_relations WHERE source_node_id=? AND id>? ORDER BY id LIMIT ?",(node,after,self._limit(limit))).fetchall()
+
+    def executions(self,load,*,after=0,limit=100):
+        return self.db.execute("SELECT id,operation,started_utc,finished_utc,duration_ms,state,error_code FROM executions WHERE load_id=? AND id>? ORDER BY id LIMIT ?",(load,after,self._limit(limit))).fetchall()
+
+    def audit(self,load,*,after=0,limit=100):
+        return self.db.execute("SELECT id,occurred_utc,actor,event_code,execution_id FROM audit_events WHERE load_id=? AND id>? ORDER BY id LIMIT ?",(load,after,self._limit(limit))).fetchall()
