@@ -25,7 +25,7 @@ O DDL efetivo de v1 permanece igual; os valores de ambiente e modo foram congela
 - `executions`: carga, operação, ator, versão da aplicação, início UTC, término UTC, duração em milissegundos e estado. RUNNING pode transitar uma vez para SUCCEEDED, FAILED ou INTERRUPTED. Falha exige código; interrupção recuperada não inventa duração. Histórico terminal não é alterável ou removível pelo DML normal.
 - `audit_events`: eventos de auditoria vinculados à carga e, quando aplicável, a uma execução da mesma carga. Eventos append-only no DML normal, sem mensagens livres ou payloads. Não é um mecanismo criptográfico contra alteração direta da base.
 
-Abertura operacional continua bloqueada até prova Windows do candidato e aceite explícito de O1-L01. Estes objetos não substituem logs técnicos, histórico do Editor ou snapshots.
+O núcleo O1-L01 passou no gate Windows; a abertura de dados reais permanece bloqueada até o aceite macro do Catálogo. Estes objetos não substituem logs técnicos, histórico do Editor ou snapshots.
 
 ### Serviço de aplicação
 
@@ -39,4 +39,4 @@ A apresentação usa `timekeeping.py` e recurso IANA local `tzdata/sao_paulo.tzi
 
 Ao reabrir sob exclusividade, execuções RUNNING abandonadas passam atomicamente a INTERRUPTED, com auditoria do operador recuperador, código SESSION_INTERRUPTED e timestamp de detecção; não inventar duração ou horário real de interrupção. O histórico funcional de cargas, execução e auditoria permanece no SQLite. Logs técnicos separados em technical.log (JSONL de códigos internos e UTC), com rotação a 1 MiB e um backup; não constituem histórico funcional nem repetem métricas de execução. Falha de armazenamento pode impedir o registro; preservar a falha principal. A validação integral de quick_check e FKs pode exigir revisão de desempenho nos lotes de maior volume.
 
-A implementação é candidata, não homologação. Somente `probe-windows` e testes sintéticos acessam a abertura privada `_open_candidate` neste estágio.
+O núcleo foi validado em Windows na issue #1. A integração com ingestão e Catálogo é candidata até o gate macro; somente fluxos sintéticos antes desse aceite.

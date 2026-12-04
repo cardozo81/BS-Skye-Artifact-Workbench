@@ -1,0 +1,209 @@
+"""Ingestão estática ZIP/XML, sem extração no filesystem ou execução de conteúdo."""
+from dataclasses import dataclass
+import hashlib
+import ntpath
+from pathlib import PurePosixPath
+import stat
+import struct
+from typing import BinaryIO, Callable
+import unicodedata
+from xml.parsers import expat
+import zipfile
+
+from .config import IngestLimits
+
+
+class IngestError(ValueError):
+    """Código sanitizado; não carregar nomes ou conteúdo de arquivos."""
+
+
+@dataclass(frozen=True, slots=True)
+class XmlEvent:
+    member: str
+    kind: str
+    name: str = ""
+    attributes: tuple[tuple[str, str], ...] = ()
+    text: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class ArchiveResult:
+    sha256: str
+    size_bytes: int
+    expanded_bytes: int
+    xml_members: int
+
+
+class BatchBudget:
+    def __init__(self, limits: IngestLimits):
+        self.limits = limits
+        self.files = self.input_bytes = self.expanded_bytes = 0
+
+    def claim(self, size: int):
+        self.files += 1
+        self.input_bytes += size
+        if self.files > self.limits.max_files or self.input_bytes > self.limits.max_batch_bytes:
+            raise IngestError("BATCH_LIMIT")
+
+    def expand(self, size: int):
+        self.expanded_bytes += size
+        if self.expanded_bytes > self.limits.max_batch_expanded_bytes:
+            raise IngestError("BATCH_EXPANSION_LIMIT")
+
+
+def _directory_preflight(stream: BinaryIO, size: int, limits: IngestLimits):
+    # Standard EOCD; reject ZIP64, split archives, trailing payload and oversized central directory.
+    tail_size = min(size, 65557)
+    stream.seek(size - tail_size)
+    tail = stream.read(tail_size)
+    pos = tail.rfind(b"PK\x05\x06")
+    if pos < 0 or pos + 22 > len(tail):
+        raise IngestError("ZIP_DIRECTORY")
+    _, disk, directory_disk, entries_disk, entries, length, offset, comment = struct.unpack_from("<4s4H2LH", tail, pos)
+    if (disk or directory_disk or entries_disk != entries or entries == 65535
+            or length == 0xffffffff or offset == 0xffffffff or pos + 22 + comment != len(tail)
+            or offset + length != size - tail_size + pos):
+        raise IngestError("ZIP_UNSUPPORTED")
+    if not 1 <= entries <= limits.max_members or length > limits.max_directory_bytes:
+        raise IngestError("ZIP_MEMBER_LIMIT")
+    stream.seek(0)
+    if stream.read(4) != b"PK\x03\x04":
+        raise IngestError("ZIP_SIGNATURE")
+    return entries
+
+
+def _member_key(info: zipfile.ZipInfo):
+    name = info.orig_filename
+    if (not name or "\x00" in name or "\\" in name or name.startswith("/")
+            or any(ord(c) < 32 for c in name)):
+        raise IngestError("ZIP_PATH")
+    parts = name.rstrip("/").split("/")
+    if any(not p or p in (".", "..") or ntpath.isreserved(p) for p in parts):
+        raise IngestError("ZIP_PATH")
+    mode = (info.external_attr >> 16) & 0xffff
+    if stat.S_IFMT(mode) not in (0, stat.S_IFDIR if info.is_dir() else stat.S_IFREG):
+        raise IngestError("ZIP_LINK_OR_SPECIAL")
+    if info.external_attr & 0x400:  # DOS reparse attribute
+        raise IngestError("ZIP_LINK_OR_SPECIAL")
+    return "/".join(unicodedata.normalize("NFC", p).casefold() for p in parts)
+
+
+def _xml_parser(member: str, emit: Callable[[XmlEvent], None], limits: IngestLimits):
+    parser = expat.ParserCreate(namespace_separator="}")
+    parser.SetParamEntityParsing(expat.XML_PARAM_ENTITY_PARSING_NEVER)
+    depth = nodes = 0
+
+    def reject(*_):
+        raise IngestError("XML_DTD_OR_ENTITY")
+
+    def declaration(version, encoding, standalone):
+        if encoding and encoding.lower().replace("_", "-") not in ("utf-8", "utf8", "utf-16", "utf-16le", "utf-16be"):
+            raise IngestError("XML_ENCODING")
+
+    def start(name, attrs):
+        nonlocal depth, nodes
+        depth += 1
+        nodes += 1
+        if depth > limits.max_depth or nodes > limits.max_nodes or len(attrs) > limits.max_attributes:
+            raise IngestError("XML_STRUCTURE_LIMIT")
+        if len(name) + sum(len(k) + len(v) for k, v in attrs.items()) > limits.max_token_bytes:
+            raise IngestError("XML_TOKEN_LIMIT")
+        emit(XmlEvent(member, "start", name, tuple(attrs.items())))
+
+    def end(name):
+        nonlocal depth
+        emit(XmlEvent(member, "end", name))
+        depth -= 1
+
+    def chars(value):
+        if len(value) > limits.max_token_bytes:
+            raise IngestError("XML_TOKEN_LIMIT")
+        emit(XmlEvent(member, "text", text=value))
+
+    def namespace(prefix, uri):
+        if len(prefix or "") + len(uri or "") > limits.max_token_bytes:
+            raise IngestError("XML_TOKEN_LIMIT")
+        emit(XmlEvent(member, "namespace", prefix or "", text=uri or ""))
+
+    parser.XmlDeclHandler = declaration
+    parser.StartDoctypeDeclHandler = reject
+    parser.EntityDeclHandler = reject
+    parser.ExternalEntityRefHandler = reject
+    parser.SkippedEntityHandler = reject
+    parser.StartElementHandler = start
+    parser.EndElementHandler = end
+    parser.CharacterDataHandler = chars
+    parser.StartNamespaceDeclHandler = namespace
+    return parser
+
+
+def inspect_archive(stream: BinaryIO, emit: Callable[[XmlEvent], None], *, budget: BatchBudget, check_cancel=lambda: None) -> ArchiveResult:
+    """A posse do stream permanece no transporte; o consumidor deve tratar eventos como provisórios até o retorno."""
+    limits = budget.limits
+    stream.seek(0, 2)
+    size = stream.tell()
+    budget.claim(size)
+    if not 0 < size <= limits.max_archive_bytes:
+        raise IngestError("ARCHIVE_SIZE")
+    expected = _directory_preflight(stream, size, limits)
+    stream.seek(0)
+    digest = hashlib.sha256()
+    read = 0
+    while chunk := stream.read(limits.chunk_bytes):
+        check_cancel()
+        read += len(chunk)
+        if read > size:
+            raise IngestError("SOURCE_CHANGED")
+        digest.update(chunk)
+    if read != size:
+        raise IngestError("SOURCE_CHANGED")
+    stream.seek(0)
+    total = xml_count = 0
+    try:
+        with zipfile.ZipFile(stream) as archive:
+            infos = archive.infolist()
+            if len(infos) != expected:
+                raise IngestError("ZIP_DIRECTORY")
+            keys = {}
+            declared = 0
+            for info in infos:
+                key = _member_key(info)
+                if key in keys or info.flag_bits & 1 or info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                    raise IngestError("ZIP_MEMBER_UNSUPPORTED")
+                keys[key] = info.is_dir()
+                if info.is_dir() and info.file_size:
+                    raise IngestError("ZIP_DIRECTORY")
+                if info.file_size > limits.max_member_bytes or info.file_size > max(1, info.compress_size) * limits.max_ratio:
+                    raise IngestError("ZIP_EXPANSION_LIMIT")
+                declared += info.file_size
+                if declared > limits.max_expanded_bytes:
+                    raise IngestError("ZIP_EXPANSION_LIMIT")
+            for key in keys:
+                parts = key.split("/")
+                if any(keys.get("/".join(parts[:n])) is False for n in range(1, len(parts))):
+                    raise IngestError("ZIP_PATH_COLLISION")
+            for info in infos:
+                is_xml = not info.is_dir() and PurePosixPath(info.filename).suffix.lower() == ".xml"
+                parser = _xml_parser(info.filename, emit, limits) if is_xml else None
+                count = 0
+                with archive.open(info, "r") as member:
+                    while chunk := member.read(limits.chunk_bytes):
+                        check_cancel()
+                        count += len(chunk)
+                        total += len(chunk)
+                        budget.expand(len(chunk))
+                        if count > limits.max_member_bytes or total > limits.max_expanded_bytes or count > info.file_size:
+                            raise IngestError("ZIP_EXPANSION_LIMIT")
+                        if parser:
+                            parser.Parse(chunk, False)
+                    if count != info.file_size:
+                        raise IngestError("ZIP_MEMBER_SIZE")
+                    if parser:
+                        parser.Parse(b"", True)
+                        xml_count += 1
+                        emit(XmlEvent(info.filename, "document_end"))
+    except (zipfile.BadZipFile, EOFError, NotImplementedError, expat.ExpatError, UnicodeError, LookupError) as exc:
+        raise IngestError("ZIP_OR_XML_INVALID") from None
+    if not xml_count:
+        raise IngestError("XML_MISSING")
+    return ArchiveResult(digest.hexdigest(), size, total, xml_count)

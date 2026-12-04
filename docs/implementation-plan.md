@@ -10,9 +10,9 @@ Alvo exclusivo: Windows 11 / Python 3.13, execução offline e portátil. As dec
 |---|---|---|---|
 | O1 | [#1](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/1) | F3-02.02/03 — Núcleo operacional, persistência e observabilidade | F3-01 validada; F3-02.01 publicada |
 | O1 | [#2](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/2) | F3-03.01/02 — Ingestão segura e extração ZIP/XML | #1 concluída |
-| O1 | [#3](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/3) | F3-03.03/04/05/06 — Semântica, snapshots e Catálogo persistido | #2 concluída |
-| O1 | [#4](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/4) | F3-05.01/02 — Interface local, configuração e carga múltipla | #3 concluída |
-| O1 | [#5](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/5) | Gate O1 — Validação integrada e candidato Catálogo | #4 concluída |
+| O1 | [#3](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/3) | F3-03.03/04/05/06 — Semântica, snapshots e Catálogo persistido | #2 candidata revisada |
+| O1 | [#4](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/4) | F3-05.01/02 — Interface local, configuração e carga múltipla | #3 candidata revisada |
+| O1 | [#5](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/5) | Gate O1 — Validação integrada e candidato Catálogo | #4 candidata revisada |
 | O2 | [#6](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/6) | F3-04 — SQL Engine e correlação estática limitada | #5 concluída |
 | O2 | [#7](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/7) | F2-P02.02B/03 — Evidências de dialeto, codec e correlação positiva | #6 concluída |
 | O3 | [#8](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/8) | F3-06 — Revisão, aprovação e Generation Engine controlado | #7 concluída |
@@ -21,7 +21,7 @@ Alvo exclusivo: Windows 11 / Python 3.13, execução offline e portátil. As dec
 
 O1: Catálogo de Definitions, entrega vertical independente. O2: análise estática limitada e gate de evidência SQL. O3: geração controlada, condicionada à resolução de O2-G01 e autorização operacional específica. O4: distribuição portátil e validação integrada. O escopo futuro é condicional, não compromisso de implementação sem evidência.
 
-Uma issue é a unidade de execução, revisão e aceite, não necessariamente um único commit. Selecionar a primeira issue ainda não concluída, confirmar dependências e designar um executor; não iniciar a seguinte antes de fechar a anterior com motivo completed e evidências reais. Não usar palavras de fechamento automático em commits; fechar explicitamente depois dos testes/gates. Se houver bloqueio externo, registrar motivo e manter aberta. Replanejar explicitamente dependências em decisions.md caso uma distribuição parcial independente se torne necessária; não fechar uma issue bloqueada para avançar a fila. Não criar issues duplicadas para subatividades que já façam parte do lote. Documentos técnicos continuam canônicos por assunto.
+Uma issue é a unidade de execução, revisão e aceite, não necessariamente um único commit. Selecionar a primeira issue ainda não concluída, confirmar dependências e designar um executor; para #2–#4, iniciar a seguinte somente após publicar e revisar o candidato anterior, mantendo as issues abertas até aceite macro #5, conforme decisions.md. Nas demais dependências, exigir conclusão ou decisão explícita. Não usar palavras de fechamento automático em commits; fechar explicitamente depois dos testes/gates. Se houver bloqueio externo, registrar motivo e manter aberta. Replanejar explicitamente dependências em decisions.md caso uma distribuição parcial independente se torne necessária; não fechar uma issue bloqueada para avançar a fila. Não criar issues duplicadas para subatividades que já façam parte do lote. Documentos técnicos continuam canônicos por assunto.
 
 ## Onda 1 — Resultado esperado
 
@@ -37,7 +37,7 @@ Uma primeira versão funcional do Catálogo: inicializar diretório privado, par
 | D — Consulta e experiência | F3-05.01/02 | Consultas paginadas, histórico, detalhes, configuração e carga multi-ZIP; interface local desktop-first; prova de viabilidade do servidor e transporte antes da escolha definitiva | Operação local sem internet, sem edição manual de configuração; seleção múltipla segura, falhas explicáveis, progresso real e consulta a resultados persistidos |
 | E — Validação da onda | Gate O1 | Revisão integrada, regressão sintética, volume representativo e prova Windows do commit final; instruções de execução local | Critérios abaixo atendidos; limitações explícitas e nenhuma liberação SQL |
 
-Cada macrobloco da Onda 1 corresponde a uma issue. Pode conter commits sequenciais coerentes, revisados e testados conforme risco; não iniciar outra issue antes do gate de fechamento. Não iniciar executor concorrente.
+Cada macrobloco da Onda 1 corresponde a uma issue. Pode conter commits sequenciais coerentes, revisados e testados conforme risco; seguir o aceite macro e as dependências da tabela, sem fechar antes de evidência. Não iniciar executor concorrente.
 
 ## Decisões e pontos de risco a resolver durante a execução
 

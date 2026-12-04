@@ -11,3 +11,6 @@
 - Parametrização — Interface amigável e explícita, com seleção de múltiplos arquivos locais prevista; critérios e limites em ux.md. Não confundir viabilidade técnica com homologação.
 
 - Governança de execução — Fila de 10 issues sequenciais, quatro ondas, em implementation-plan.md. Issue é unidade de entrega e aceite; pode conter commits coerentes na main. Estado e evidências na issue, fechamento explícito após gate e início da seguinte somente após fechamento. Gates externos permanecem abertos quando não satisfeitos. Nenhum fechamento automático por commit.
+
+- O1-L01 — Gate Windows PASS reportado pelo proprietário: SHA f981d908adac40f4541b3521439692adc9e530ad, Python 3.13.14, SQLite 3.50.4, 43/43 testes, sem skips. Issue #1 concluída.
+- Aceite macro — Por determinação do proprietário após O1-L01, implementar #2, #3 e #4 sequencialmente, com um executor e revisão de cada candidato; concentrar execução de testes na entrega integrada #5. O candidato publicado/revisado da etapa anterior libera apenas implementação sintética da seguinte. Não fechar #2–#4 antes das evidências do gate #5; não liberar dados reais nem ignorar bloqueios de segurança. #6 depende do aceite de toda O1. Gates externos SQL e autorização de geração permanecem inalterados.

@@ -15,3 +15,7 @@ O adaptador nativo (ctypes/Win32) admite apenas caminho absoluto canônico em un
 A exclusividade usa handle do arquivo de lock sem compartilhamento, mantido até fechamento da conexão. A proteção visa terceiros sem as permissões do operador; não constitui sandbox contra outros processos do mesmo SID, SYSTEM ou administradores. A política é conservadora: volumes não NTFS, perfis redirecionados, ACLs fora da lista permitida ou diretórios com handles incompatíveis são recusados; não ampliar permissões automaticamente nem solicitar elevação. Somente a prova sintética no Windows de referência poderá liberar escrita operacional. Consultar persistence.md para recuperação e limites.
 
 Referências técnicas: https://docs.python.org/3.13/library/os.html#os.mkdir ; https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-createfilew ; https://learn.microsoft.com/windows/win32/api/aclapi/nf-aclapi-getsecurityinfo .
+
+## Ingestão candidata
+
+A leitura usa apenas streams locais seekable; não extrai membros para disco. A fase de UI deverá reutilizar o transporte local que mantém handles de leitura e recusa reparse points. Limites centrais, rejeição de ZIP64/multivolume, nomes ambíguos, links, criptografia e métodos não autorizados; validar CRC e contagem real dos bytes. XML por Expat incremental, apenas UTF-8/UTF-16, sem DTD, entidades declaradas ou referências externas; preservar nomes qualificados e eventos de texto. Não enviar conteúdo ou caminhos em diagnósticos públicos. Aceite exclusivamente sintético até gate macro.

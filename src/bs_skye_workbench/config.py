@@ -23,3 +23,28 @@ class Settings:
         if any(parent.exists() and not parent.is_dir() for parent in (resolved, *resolved.parents)):
             raise ValueError("O caminho de dados deve ser um diretório.")
         return cls(data_dir=resolved)
+
+
+@dataclass(frozen=True, slots=True)
+class IngestLimits:
+    max_files: int = 32
+    max_archive_bytes: int = 512 * 1024**2
+    max_batch_bytes: int = 2 * 1024**3
+    max_members: int = 128
+    max_directory_bytes: int = 4 * 1024**2
+    max_member_bytes: int = 512 * 1024**2
+    max_expanded_bytes: int = 1024**3
+    max_batch_expanded_bytes: int = 4 * 1024**3
+    max_ratio: int = 1000
+    max_depth: int = 128
+    max_nodes: int = 8_000_000
+    max_attributes: int = 128
+    max_token_bytes: int = 1024**2
+    chunk_bytes: int = 64 * 1024
+
+    def __post_init__(self):
+        from dataclasses import fields
+        if any(type(getattr(self, f.name)) is not int or getattr(self, f.name) <= 0 for f in fields(self)):
+            raise ValueError("Limites de ingestão devem ser inteiros positivos.")
+        if self.chunk_bytes > 1024**2 or self.max_token_bytes > 16 * 1024**2:
+            raise ValueError("Limite de memória de leitura excedido.")

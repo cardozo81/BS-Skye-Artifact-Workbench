@@ -10,7 +10,7 @@ python -m bs_skye_workbench --help
 
 Usar o runtime 3.13 previamente validado; conferir código de saída. Para verificar configuração, fornecer `check --data-dir` com caminho absoluto externo ao repositório. Não cria diretórios nem bancos. O caminho informado deve ser distinto também de ancestrais do repositório. Proteções específicas Windows (junctions/reparse points e permissões) requerem validação antes de qualquer escrita operacional; o comando check permanece sem escrita.
 
-Governança: um executor, escopo e SHA base definidos, revisão e testes antes do commit direto na main. Publicar somente caminhos revisados. Verificar head e árvore depois. Testes Windows exigem sincronização com SHA exato, sem sobrescrever trabalho local. Windows é o único ambiente-alvo. Testes em ambiente de desenvolvimento diferente, quando disponíveis, são evidência parcial e não exigem compatibilidade Linux. Sem dependências não justificadas, sem custos adicionais.
+Governança: um executor, escopo e SHA base definidos, revisão antes do commit direto na main e testes conforme a janela de aceite definida. Publicar somente caminhos revisados. Verificar head e árvore depois. Testes Windows exigem sincronização com SHA exato, sem sobrescrever trabalho local. Windows é o único ambiente-alvo. Testes em ambiente de desenvolvimento diferente, quando disponíveis, são evidência parcial e não exigem compatibilidade Linux. Sem dependências não justificadas, sem custos adicionais.
 
 ## Política de verificação orientada a mudanças e risco
 
@@ -18,7 +18,7 @@ Mudanças exclusivamente documentais: revisar conteúdo, links internos afetados
 
 ## Registro por issue
 
-Antes de implementar, consultar a fila do plano, dependência fechada como concluída, escopo, SHA base e executor designado. Registrar início na issue; commits devem referenciar seu número sem comandos de fechamento automático. Ao terminar, revisar conteúdo e hashes remotos, registrar testes efetivamente executados, plataforma, resultados, riscos e limitações. Fechar como concluída somente após todos os critérios obrigatórios e testes/gates críticos aplicáveis. Se houver falha ou bloqueio, manter aberta. O gate integrado de onda consolida os testes transversais; não substitui prova crítica necessária ao fechamento de um lote. Não repetir testes sem alteração ou risco.
+Antes de implementar, consultar a fila do plano, dependência conforme o plano, escopo, SHA base e executor designado. Registrar início na issue; commits devem referenciar seu número sem comandos de fechamento automático. Ao terminar, revisar conteúdo e hashes remotos, registrar testes efetivamente executados, plataforma, resultados, riscos e limitações. Fechar como concluída somente após todos os critérios obrigatórios e testes/gates críticos aplicáveis. Se houver falha ou bloqueio, manter aberta. O gate integrado de onda consolida os testes transversais e os controles críticos dos candidatos da mesma onda; não fechar lotes sem evidência. Após O1-L01, execução de testes de #2–#4 é agrupada em #5; preparar testes por risco durante cada implementação. Antes do gate, apenas candidatos sintéticos, não dados reais. Não repetir testes sem alteração ou risco.
 
 ## Prova sintética O1-L01
 
