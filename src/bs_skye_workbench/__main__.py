@@ -30,8 +30,17 @@ def main(argv: list[str] | None = None) -> int:
     check = commands.add_parser("check", help="Verificar configuração inicial")
     check.add_argument("--data-dir", type=Path, required=True, help="Diretório absoluto de dados, fora do repositório")
     commands.add_parser("probe-windows", help="Executar prova sintética local; não recebe dados do usuário")
+    preview = commands.add_parser("catalog-preview", help="Interface candidata exclusivamente sintética")
+    preview.add_argument("--workspace", type=Path, required=True)
     args = parser.parse_args(argv)
     repository_root = Path(__file__).resolve().parents[2]
+    if args.command == "catalog-preview":
+        try:
+            from .preview import launch
+            launch(args.workspace, repository_root=repository_root)
+        except (ValueError, OSError, RuntimeError, ImportError, sqlite3.Error):
+            parser.exit(2, "Interface candidata indisponível ou workspace sintético inválido.\n")
+        return 0
     if args.command == "probe-windows":
         try:
             _probe_windows(repository_root)
