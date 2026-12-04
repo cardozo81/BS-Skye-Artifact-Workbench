@@ -8,7 +8,7 @@ python -m unittest discover -s tests -v
 python -m bs_skye_workbench --help
 ```
 
-Usar o runtime 3.13 previamente validado; conferir código de saída. Para verificar configuração, fornecer `check --data-dir` com caminho absoluto externo ao repositório. Não cria diretórios nem bancos. O caminho informado deve ser distinto também de ancestrais do repositório. Proteções específicas Windows (junctions/reparse points e permissões) requerem validação antes de qualquer escrita operacional.
+Usar o runtime 3.13 previamente validado; conferir código de saída. Para verificar configuração, fornecer `check --data-dir` com caminho absoluto externo ao repositório. Não cria diretórios nem bancos. O caminho informado deve ser distinto também de ancestrais do repositório. Proteções específicas Windows (junctions/reparse points e permissões) requerem validação antes de qualquer escrita operacional; o comando check permanece sem escrita.
 
 Governança: um executor, escopo e SHA base definidos, revisão e testes antes do commit direto na main. Publicar somente caminhos revisados. Verificar head e árvore depois. Testes Windows exigem sincronização com SHA exato, sem sobrescrever trabalho local. Windows é o único ambiente-alvo. Testes em ambiente de desenvolvimento diferente, quando disponíveis, são evidência parcial e não exigem compatibilidade Linux. Sem dependências não justificadas, sem custos adicionais.
 
@@ -19,3 +19,7 @@ Mudanças exclusivamente documentais: revisar conteúdo, links internos afetados
 ## Registro por issue
 
 Antes de implementar, consultar a fila do plano, dependência fechada como concluída, escopo, SHA base e executor designado. Registrar início na issue; commits devem referenciar seu número sem comandos de fechamento automático. Ao terminar, revisar conteúdo e hashes remotos, registrar testes efetivamente executados, plataforma, resultados, riscos e limitações. Fechar como concluída somente após todos os critérios obrigatórios e testes/gates críticos aplicáveis. Se houver falha ou bloqueio, manter aberta. O gate integrado de onda consolida os testes transversais; não substitui prova crítica necessária ao fechamento de um lote. Não repetir testes sem alteração ou risco.
+
+## Prova sintética O1-L01
+
+Executar no Windows de referência, PowerShell não elevado, Python 3.13.14, clone limpo e SHA exato da main candidato, com PYTHONPATH apontando para src. Regressão transversal única justificada por migrações, serviços, configuração e CLI compartilhados: `python -m unittest discover -s tests -v` (sem skips no Windows). O teste de CLI cobre `python -m bs_skye_workbench probe-windows`; o comando não aceita caminho de dados, cria somente área temporária sintética e não equivale sozinho ao gate. Os testes específicos verificam token sem influência de USERNAME, NTFS/DACL privada, concorrência, recuperação, separação do repositório, UNC, junction em raiz e ancestral, base estranha e hard links. Junction e ACL de teste são criadas somente em área temporária com utilitários locais do Windows. Não executar em console elevado; não ajustar permissões reais. Se falhar, manter issue aberta, conservar evidências localmente e compartilhar somente resumo sanitizado, sem caminhos, SID, usuários, logs ou dados reais.

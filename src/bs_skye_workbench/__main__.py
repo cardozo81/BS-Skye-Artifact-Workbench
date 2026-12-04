@@ -1,7 +1,27 @@
 import argparse
 from pathlib import Path
+import sqlite3
+import tempfile
 
 from .config import Settings
+
+
+def _probe_windows(repository_root: Path) -> None:
+    from .domain.contracts import Environment, LoadContext, LoadMode
+    from .operational import ExecutionState
+    from .persistence.storage import _open_candidate
+    from .timekeeping import format_utc
+    from .windows import WindowsApi
+
+    WindowsApi().actor()  # Recusar outros sistemas antes de criar a área sintética.
+    with tempfile.TemporaryDirectory(prefix="bs-skye-probe-") as tmp:
+        data = Path(tmp).resolve() / "synthetic"
+        with _open_candidate(data, repository_root=repository_root, app_version="O1-L01-probe") as service:
+            load = service.create_load(LoadContext(LoadMode.CATALOG, Environment.DEV))
+            execution = service.start_execution(load, "SYNTHETIC_PROBE")
+            service.finish_execution(execution, state=ExecutionState.SUCCEEDED)
+        if format_utc("2026-12-04T12:00:00Z") != "04/12/2026 09:00:00":
+            raise RuntimeError("Fuso operacional inválido.")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -9,9 +29,18 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     check = commands.add_parser("check", help="Verificar configuração inicial")
     check.add_argument("--data-dir", type=Path, required=True, help="Diretório absoluto de dados, fora do repositório")
+    commands.add_parser("probe-windows", help="Executar prova sintética local; não recebe dados do usuário")
     args = parser.parse_args(argv)
+    repository_root = Path(__file__).resolve().parents[2]
+    if args.command == "probe-windows":
+        try:
+            _probe_windows(repository_root)
+        except (ValueError, OSError, RuntimeError, sqlite3.Error):
+            parser.exit(2, "Prova sintética Windows não passou; executar testes direcionados para diagnóstico local.\n")
+        print("Prova sintética Windows PASS. Nenhum dado operacional real foi aberto.")
+        return 0
     try:
-        Settings.from_path(args.data_dir, repository_root=Path(__file__).resolve().parents[2])
+        Settings.from_path(args.data_dir, repository_root=repository_root)
     except (ValueError, OSError, RuntimeError):
         parser.exit(2, "Configuração inválida. Selecione um diretório absoluto, externo ao repositório e sem conflito com arquivos existentes.\n")
     print("Configuração de caminho válida. Nenhum dado criado ou importado.")

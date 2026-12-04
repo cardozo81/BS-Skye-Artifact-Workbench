@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 import tempfile
@@ -21,3 +22,10 @@ class CliTests(unittest.TestCase):
     def test_invalid(self):
         self.assertEqual(self.run_cli("check", "--data-dir", "relative").returncode, 2)
         self.assertEqual(self.run_cli("check").returncode, 2)
+
+    def test_probe_refuses_user_paths(self):
+        self.assertEqual(self.run_cli("probe-windows", "--data-dir", "synthetic").returncode, 2)
+
+    def test_probe_platform(self):
+        result = self.run_cli("probe-windows")
+        self.assertEqual(result.returncode, 0 if os.name == "nt" else 2)

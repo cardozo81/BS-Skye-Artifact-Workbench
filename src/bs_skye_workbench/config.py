@@ -1,10 +1,16 @@
 from dataclasses import dataclass
 from pathlib import Path
+from typing import ClassVar
 
 
 @dataclass(frozen=True, slots=True)
 class Settings:
     data_dir: Path
+    DATABASE_NAME: ClassVar[str] = "workbench.sqlite3"
+    LOCK_NAME: ClassVar[str] = "workbench.lock"
+    LOG_NAME: ClassVar[str] = "technical.log"
+    BUSY_TIMEOUT_SECONDS: ClassVar[float] = 5.0
+    LOG_MAX_BYTES: ClassVar[int] = 1024 * 1024
 
     @classmethod
     def from_path(cls, data_dir: Path, *, repository_root: Path) -> "Settings":

@@ -110,3 +110,18 @@ class OperationalService:
             )
             self._audit(row[0], "EXECUTION_" + state.value, now, execution_id)
         del self._started[execution_id]
+
+    def _recover_abandoned(self) -> int:
+        """Somente o adaptador que detém exclusividade pode chamar no início da sessão."""
+        if self._started:
+            raise OperationError("Recuperação exige uma nova sessão exclusiva.")
+        now = utc_now()
+        with self._transaction():
+            rows = self._db.execute("SELECT id, load_id FROM executions WHERE state = 'RUNNING'").fetchall()
+            for execution_id, load_id in rows:
+                self._db.execute(
+                    "UPDATE executions SET state = 'INTERRUPTED', finished_utc = ?, error_code = 'SESSION_INTERRUPTED' WHERE id = ?",
+                    (now, execution_id),
+                )
+                self._audit(load_id, "EXECUTION_INTERRUPTED", now, execution_id)
+        return len(rows)

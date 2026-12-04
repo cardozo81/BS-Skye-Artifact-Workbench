@@ -4,7 +4,7 @@ Bancada local de engenharia para catalogar Definitions e correlacioná-las estat
 
 ## Estado
 
-F3-01 validada em Windows. Onda 1 iniciada: F3-02.01 implementa o schema SQLite v1 e migrações transacionais. Ainda não há abertura de base operacional, ingestão de artefatos nem geração SQL.
+F3-01 validada em Windows. Onda 1: O1-L01 implementa schema SQLite v2, serviços de cargas/execuções/auditoria, timezone offline e abertura Windows candidata para prova sintética. O gate Windows deve ser concluído antes da escrita operacional; não há ingestão de artefatos nem geração SQL. O estado e evidências do lote ficam na issue #1.
 
 ## Documentação
 

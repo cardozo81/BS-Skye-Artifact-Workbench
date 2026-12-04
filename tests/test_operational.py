@@ -72,3 +72,18 @@ class OperationalTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.service.start_execution(999, "TEST")
         self.assertFalse(self.db.in_transaction)
+
+    def test_recovery_does_not_invent_duration_and_is_atomic(self):
+        run = self.service.start_execution(self.service.create_load(self.context), "TEST")
+        with self.assertRaises(OperationError):
+            self.service._recover_abandoned()
+        new_session = OperationalService(self.db, actor="recovery", app_version="test")
+        with patch.object(new_session, "_audit", side_effect=sqlite3.OperationalError("synthetic")):
+            with self.assertRaises(sqlite3.OperationalError):
+                new_session._recover_abandoned()
+        self.assertEqual(self.db.execute("SELECT state FROM executions").fetchone(), ("RUNNING",))
+        self.assertEqual(new_session._recover_abandoned(), 1)
+        self.assertEqual(new_session._recover_abandoned(), 0)
+        self.assertEqual(self.db.execute("SELECT id, state, duration_ms, error_code, actor FROM executions").fetchone(),
+                         (run, "INTERRUPTED", None, "SESSION_INTERRUPTED", "synthetic"))
+        self.assertEqual(self.db.execute("SELECT actor FROM audit_events WHERE event_code='EXECUTION_INTERRUPTED'").fetchone(), ("recovery",))
