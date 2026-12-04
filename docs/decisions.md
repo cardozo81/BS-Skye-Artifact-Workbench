@@ -9,3 +9,5 @@
 - F2-P02.03 — Prova positiva real pendente. Não repetir diagnóstico da mesma amostra sem ganho informacional demonstrável; não substituir UUID por nome ou Text-ID.
 - Generation Engine — Geração operacional bloqueada até resolução dos gates e autorização explícita.
 - Parametrização — Interface amigável e explícita, com seleção de múltiplos arquivos locais prevista; critérios e limites em ux.md. Não confundir viabilidade técnica com homologação.
+
+- Governança de execução — Fila de 10 issues sequenciais, quatro ondas, em implementation-plan.md. Issue é unidade de entrega e aceite; pode conter commits coerentes na main. Estado e evidências na issue, fechamento explícito após gate e início da seguinte somente após fechamento. Gates externos permanecem abertos quando não satisfeitos. Nenhum fechamento automático por commit.

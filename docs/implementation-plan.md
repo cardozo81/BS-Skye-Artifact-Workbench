@@ -1,10 +1,29 @@
-# Onda 1 — Entrega vertical do Catálogo de Definitions
+# Plano de implementação — ondas e fila de entregas
 
-Estado: planejada; não constitui implementação nem homologação.
+A fila executável está nas issues do repositório. Este documento define o roadmap e gates; o estado, escopo detalhado e evidências de cada lote ficam na respectiva issue, sem duplicação de status.
 Base técnica: F3-02.01, commit d71b108c6b0b21766eff1fa1ec2565c8ab6f8474. F3-01 validada em Windows conforme decisions.md.
 Alvo exclusivo: Windows 11 / Python 3.13, execução offline e portátil. As decisões permanentes continuam nos documentos canônicos. ChatGPT orquestra e implementa via GitHub, salvo designação explícita de outro executor; main e commits sequenciais.
 
-## Resultado esperado
+## Fila sequencial de implementação
+
+| Onda | Issue | Entrega | Dependência |
+|---|---|---|---|
+| O1 | [#1](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/1) | F3-02.02/03 — Núcleo operacional, persistência e observabilidade | F3-01 validada; F3-02.01 publicada |
+| O1 | [#2](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/2) | F3-03.01/02 — Ingestão segura e extração ZIP/XML | #1 concluída |
+| O1 | [#3](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/3) | F3-03.03/04/05/06 — Semântica, snapshots e Catálogo persistido | #2 concluída |
+| O1 | [#4](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/4) | F3-05.01/02 — Interface local, configuração e carga múltipla | #3 concluída |
+| O1 | [#5](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/5) | Gate O1 — Validação integrada e candidato Catálogo | #4 concluída |
+| O2 | [#6](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/6) | F3-04 — SQL Engine e correlação estática limitada | #5 concluída |
+| O2 | [#7](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/7) | F2-P02.02B/03 — Evidências de dialeto, codec e correlação positiva | #6 concluída |
+| O3 | [#8](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/8) | F3-06 — Revisão, aprovação e Generation Engine controlado | #7 concluída |
+| O4 | [#9](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/9) | F3-07 — Distribuição portátil Windows | #8 concluída |
+| O4 | [#10](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/10) | F4-01 — Validação integrada, segurança e aceite final | #9 concluída |
+
+O1: Catálogo de Definitions, entrega vertical independente. O2: análise estática limitada e gate de evidência SQL. O3: geração controlada, condicionada à resolução de O2-G01 e autorização operacional específica. O4: distribuição portátil e validação integrada. O escopo futuro é condicional, não compromisso de implementação sem evidência.
+
+Uma issue é a unidade de execução, revisão e aceite, não necessariamente um único commit. Selecionar a primeira issue ainda não concluída, confirmar dependências e designar um executor; não iniciar a seguinte antes de fechar a anterior com motivo completed e evidências reais. Não usar palavras de fechamento automático em commits; fechar explicitamente depois dos testes/gates. Se houver bloqueio externo, registrar motivo e manter aberta. Replanejar explicitamente dependências em decisions.md caso uma distribuição parcial independente se torne necessária; não fechar uma issue bloqueada para avançar a fila. Não criar issues duplicadas para subatividades que já façam parte do lote. Documentos técnicos continuam canônicos por assunto.
+
+## Onda 1 — Resultado esperado
 
 Uma primeira versão funcional do Catálogo: inicializar diretório privado, parametrizar a carga, selecionar múltiplas Definitions, processar com limites e segurança, persistir conteúdo e proveniência, consultar estruturas, defaults, histórico e comentários, acompanhar resultado da carga e aprofundar erros. SQL ausente é não aplicável. Não executar SQL nem conectar a bancos de origem. Correlation Engine, codec operacional e geração não integram esta entrega.
 
@@ -18,7 +37,7 @@ Uma primeira versão funcional do Catálogo: inicializar diretório privado, par
 | D — Consulta e experiência | F3-05.01/02 | Consultas paginadas, histórico, detalhes, configuração e carga multi-ZIP; interface local desktop-first; prova de viabilidade do servidor e transporte antes da escolha definitiva | Operação local sem internet, sem edição manual de configuração; seleção múltipla segura, falhas explicáveis, progresso real e consulta a resultados persistidos |
 | E — Validação da onda | Gate O1 | Revisão integrada, regressão sintética, volume representativo e prova Windows do commit final; instruções de execução local | Critérios abaixo atendidos; limitações explícitas e nenhuma liberação SQL |
 
-Cada macrobloco pode reunir lotes adjacentes em um commit coerente, desde que dependências e critérios sejam preservados. Não acumular mudanças sem revisão nem iniciar executor concorrente.
+Cada macrobloco da Onda 1 corresponde a uma issue. Pode conter commits sequenciais coerentes, revisados e testados conforme risco; não iniciar outra issue antes do gate de fechamento. Não iniciar executor concorrente.
 
 ## Decisões e pontos de risco a resolver durante a execução
 
