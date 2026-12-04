@@ -1,0 +1,31 @@
+# Deny by default; explicit source and documentation trees only.
+*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/AGENTS.md
+!/docs/
+!/docs/**/*.md
+!/docs/**/
+!/src/
+!/src/**/
+!/src/**/*.py
+!/tests/
+!/tests/**/
+!/tests/**/*.py
+!/tests/fixtures/README.md
+# Never track generated or operational content, even inside allowed trees.
+__pycache__/
+.venv/
+private/
+operational/
+data/
+logs/
+artifacts/
+.env*
+*.db*
+*.sqlite*
+*.zip
+*.sql
+*.xml
+*.log
