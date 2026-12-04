@@ -4,7 +4,6 @@ Não abre arquivos, não identifica o operador e não concede acesso operacional
 O adaptador Windows deverá fornecer a identidade efetiva e a conexão autorizada.
 """
 from contextlib import contextmanager
-from datetime import UTC, datetime
 from enum import StrEnum
 import re
 import sqlite3
@@ -12,6 +11,7 @@ from time import monotonic_ns
 
 from .domain.contracts import LoadContext
 from .persistence.schema import APPLICATION_ID, SCHEMA_VERSION
+from .timekeeping import utc_now
 
 
 class OperationError(RuntimeError):
@@ -23,10 +23,6 @@ class ExecutionState(StrEnum):
     SUCCEEDED = "SUCCEEDED"
     FAILED = "FAILED"
     INTERRUPTED = "INTERRUPTED"
-
-
-def utc_now() -> str:
-    return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def _code(value: str) -> str:
