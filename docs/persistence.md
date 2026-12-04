@@ -16,4 +16,13 @@ Uma carga pode ter múltiplas ocorrências e o mesmo hash pode aparecer em difer
 
 Conexão SQLite dedicada, sem transação ativa e com fábrica de linhas padrão. `application_id` identifica o produto; `user_version` registra a versão. Recusar base estranha, versão futura ou objetos obrigatórios ausentes. Habilitar FKs e desabilitar trusted_schema. DDL exclusivamente interno, transação explícita e rollback integral em falha. Não usar executescript com commit implícito. Não editar uma migração já publicada; caso o domínio evolua, congelar a representação histórica e criar nova versão. A checagem de objetos não equivale a verificação criptográfica do esquema ou recuperação de corrupção.
 
-A abertura segura da base operacional, validação efetiva de caminhos Windows, UTC/ator, repositórios de aplicação e auditoria são lotes posteriores. Nenhum comando desta etapa cria uma base operacional; testes usam memória e arquivos temporários sintéticos. Não há política WAL, concorrência, retenção ou índices de consultas analíticas definida. Snapshots, entidades, propriedades, relações, defaults, histórico, comentários e execuções terão migrações posteriores; preservar ocorrências e resultados históricos.
+A abertura segura da base operacional, validação efetiva de caminhos Windows, UTC/ator, repositórios de aplicação e auditoria são lotes posteriores. Nenhum comando desta etapa cria uma base operacional; testes usam memória e arquivos temporários sintéticos. Não há política WAL, concorrência, retenção ou índices de consultas analíticas definida. Snapshots, entidades, propriedades, relações, defaults, histórico e comentários terão migrações posteriores; preservar ocorrências e resultados históricos.
+
+## F3-02.02/03 — schema v2 (incremento de O1-L01)
+
+O DDL efetivo de v1 permanece igual; os valores de ambiente e modo foram congelados na migração histórica. A migração verifica os objetos obrigatórios da versão de origem antes de avançar e os de cada versão criada dentro da mesma transação.
+
+- `executions`: carga, operação, ator, versão da aplicação, início UTC, término UTC, duração em milissegundos e estado. RUNNING pode transitar uma vez para SUCCEEDED, FAILED ou INTERRUPTED. Falha exige código; interrupção recuperada não inventa duração. Histórico terminal não é alterável ou removível pelo DML normal.
+- `audit_events`: eventos de auditoria vinculados à carga e, quando aplicável, a uma execução da mesma carga. Eventos append-only no DML normal, sem mensagens livres ou payloads. Não é um mecanismo criptográfico contra alteração direta da base.
+
+Abertura operacional continua bloqueada: faltam serviços, validação de identidade, caminhos, timezone, exclusividade, recuperação e prova Windows. Estes objetos não substituem logs técnicos, histórico do Editor ou snapshots.

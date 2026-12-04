@@ -1,13 +1,12 @@
 """DDL interno versionado; nunca recebe SQL importado."""
 import sqlite3
 
-from ..domain.contracts import Environment, LoadMode
-
 APPLICATION_ID = 0x42535742
-SCHEMA_VERSION = 1
-_ENVIRONMENTS = ", ".join(f"'{item.value}'" for item in Environment)
-_CATALOG = LoadMode.CATALOG.value
-_CORRELATION = LoadMode.CORRELATION.value
+SCHEMA_VERSION = 2
+# Valores históricos de v1: não derivar de enums de domínio mutáveis.
+_ENVIRONMENTS = "'DEV', 'UAT', 'SIT', 'HF', 'PRD'"
+_CATALOG = "CATALOG"
+_CORRELATION = "CORRELATION"
 
 _V1 = (
     f"""CREATE TABLE loads (
@@ -48,21 +47,79 @@ _V1 = (
         WHEN NEW.mode = '{_CATALOG}' AND EXISTS (SELECT 1 FROM load_artifacts WHERE load_id = OLD.id AND kind = 'SQL_SCRIPT')
         BEGIN SELECT RAISE(ABORT, 'SQL not applicable to catalog'); END""",
 )
-_MIGRATIONS = {1: _V1}
+_V2 = (
+    """CREATE TABLE executions (
+        id INTEGER PRIMARY KEY,
+        load_id INTEGER NOT NULL REFERENCES loads(id),
+        operation TEXT NOT NULL CHECK (length(trim(operation)) > 0),
+        actor TEXT NOT NULL CHECK (length(trim(actor)) > 0),
+        app_version TEXT NOT NULL CHECK (length(trim(app_version)) > 0),
+        started_utc TEXT NOT NULL CHECK (length(started_utc) > 0),
+        finished_utc TEXT,
+        duration_ms INTEGER CHECK (duration_ms >= 0),
+        state TEXT NOT NULL CHECK (state IN ('RUNNING', 'SUCCEEDED', 'FAILED', 'INTERRUPTED')),
+        error_code TEXT,
+        CHECK ((state = 'RUNNING' AND finished_utc IS NULL AND duration_ms IS NULL AND error_code IS NULL)
+            OR (state = 'SUCCEEDED' AND finished_utc IS NOT NULL AND duration_ms IS NOT NULL AND error_code IS NULL)
+            OR (state = 'FAILED' AND finished_utc IS NOT NULL AND duration_ms IS NOT NULL AND length(trim(error_code)) > 0 AND error_code IS NOT NULL)
+            OR (state = 'INTERRUPTED' AND finished_utc IS NOT NULL AND duration_ms IS NULL AND error_code IS NOT NULL AND length(trim(error_code)) > 0))
+    ) STRICT""",
+    "CREATE INDEX executions_load_idx ON executions(load_id)",
+    """CREATE TABLE audit_events (
+        id INTEGER PRIMARY KEY,
+        load_id INTEGER NOT NULL REFERENCES loads(id),
+        execution_id INTEGER REFERENCES executions(id),
+        actor TEXT NOT NULL CHECK (length(trim(actor)) > 0),
+        occurred_utc TEXT NOT NULL CHECK (length(occurred_utc) > 0),
+        event_code TEXT NOT NULL CHECK (length(trim(event_code)) > 0)
+    ) STRICT""",
+    "CREATE INDEX audit_events_load_idx ON audit_events(load_id)",
+    """CREATE TRIGGER audit_execution_load_insert BEFORE INSERT ON audit_events
+        WHEN NEW.execution_id IS NOT NULL AND (SELECT load_id FROM executions WHERE id = NEW.execution_id) != NEW.load_id
+        BEGIN SELECT RAISE(ABORT, 'audit execution load mismatch'); END""",
+    """CREATE TRIGGER audit_events_no_update BEFORE UPDATE ON audit_events
+        BEGIN SELECT RAISE(ABORT, 'audit events are append only'); END""",
+    """CREATE TRIGGER audit_events_no_delete BEFORE DELETE ON audit_events
+        BEGIN SELECT RAISE(ABORT, 'audit events are append only'); END""",
+    """CREATE TRIGGER executions_terminal_only BEFORE UPDATE ON executions
+        WHEN OLD.state != 'RUNNING' OR NEW.state = 'RUNNING'
+            OR NEW.id != OLD.id OR NEW.load_id != OLD.load_id OR NEW.operation != OLD.operation
+            OR NEW.actor != OLD.actor OR NEW.app_version != OLD.app_version OR NEW.started_utc != OLD.started_utc
+        BEGIN SELECT RAISE(ABORT, 'invalid execution transition'); END""",
+    """CREATE TRIGGER executions_no_delete BEFORE DELETE ON executions
+        BEGIN SELECT RAISE(ABORT, 'execution history is retained'); END""",
+)
+_MIGRATIONS = {1: _V1, 2: _V2}
 _REQUIRED_V1 = {
     ("table", "loads"), ("table", "artifact_contents"), ("table", "load_artifacts"),
     ("index", "load_artifacts_content_idx"),
     ("trigger", "catalog_no_sql_insert"), ("trigger", "catalog_no_sql_update"),
     ("trigger", "catalog_no_sql_mode"),
 }
+_REQUIRED_V2 = _REQUIRED_V1 | {
+    ("table", "executions"), ("table", "audit_events"),
+    ("index", "executions_load_idx"), ("index", "audit_events_load_idx"),
+    ("trigger", "audit_execution_load_insert"), ("trigger", "audit_events_no_update"),
+    ("trigger", "audit_events_no_delete"), ("trigger", "executions_terminal_only"),
+    ("trigger", "executions_no_delete"),
+}
+_REQUIRED = {1: _REQUIRED_V1, 2: _REQUIRED_V2}
 
 
 class SchemaError(RuntimeError):
     """Base incompatível ou conexão inadequada para migração."""
 
 
+def _check_objects(connection: sqlite3.Connection, version: int) -> None:
+    objects = set(connection.execute("SELECT type, name FROM sqlite_schema"))
+    if not _REQUIRED[version] <= objects:
+        raise SchemaError("Estrutura obrigatória do banco incompleta.")
+
+
 def migrate(connection: sqlite3.Connection) -> int:
     """Migra uma conexão dedicada já aberta; não resolve caminhos nem importa dados."""
+    if sqlite3.sqlite_version_info < (3, 37, 0):
+        raise SchemaError("SQLite 3.37 ou superior é obrigatório.")
     if connection.in_transaction:
         raise SchemaError("A migração exige uma conexão sem transação ativa.")
     connection.execute("PRAGMA foreign_keys = ON")
@@ -84,13 +141,13 @@ def migrate(connection: sqlite3.Connection) -> int:
             connection.execute(f"PRAGMA application_id = {APPLICATION_ID}")
         elif app_id != APPLICATION_ID:
             raise SchemaError("Identidade de banco incompatível.")
+        else:
+            _check_objects(connection, version)
         for target in range(version + 1, SCHEMA_VERSION + 1):
             for statement in _MIGRATIONS[target]:
                 connection.execute(statement)
             connection.execute(f"PRAGMA user_version = {target}")
-        objects = set(connection.execute("SELECT type, name FROM sqlite_schema"))
-        if not _REQUIRED_V1 <= objects:
-            raise SchemaError("Estrutura obrigatória do banco incompleta.")
+            _check_objects(connection, target)
         connection.execute("COMMIT")
     except BaseException:
         if connection.in_transaction:

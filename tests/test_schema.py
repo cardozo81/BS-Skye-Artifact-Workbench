@@ -29,13 +29,13 @@ class SchemaTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "synthetic.sqlite"
             with closing(sqlite3.connect(path)) as db:
-                self.assertEqual(schema.migrate(db), 1)
+                self.assertEqual(schema.migrate(db), schema.SCHEMA_VERSION)
                 db.execute("INSERT INTO artifact_contents VALUES (?, ?)", ("a" * 64, 1))
                 db.commit()
             with closing(sqlite3.connect(path)) as db:
-                self.assertEqual(schema.migrate(db), 1)
+                self.assertEqual(schema.migrate(db), schema.SCHEMA_VERSION)
                 self.assertEqual(db.execute("PRAGMA application_id").fetchone()[0], schema.APPLICATION_ID)
-                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 1)
+                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], schema.SCHEMA_VERSION)
                 self.assertEqual(db.execute("SELECT count(*) FROM artifact_contents").fetchone()[0], 1)
                 self.assertEqual(db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
                 self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
@@ -80,7 +80,7 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(self.db.execute("PRAGMA application_id").fetchone()[0], 0)
         self.assertEqual(self.db.execute("SELECT count(*) FROM sqlite_schema").fetchone()[0], 0)
         self.assertFalse(self.db.in_transaction)
-        self.assertEqual(schema.migrate(self.db), 1)
+        self.assertEqual(schema.migrate(self.db), schema.SCHEMA_VERSION)
 
     def test_content_dedup_preserves_occurrences(self):
         schema.migrate(self.db)
