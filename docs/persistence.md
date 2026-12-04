@@ -25,4 +25,8 @@ O DDL efetivo de v1 permanece igual; os valores de ambiente e modo foram congela
 - `executions`: carga, operação, ator, versão da aplicação, início UTC, término UTC, duração em milissegundos e estado. RUNNING pode transitar uma vez para SUCCEEDED, FAILED ou INTERRUPTED. Falha exige código; interrupção recuperada não inventa duração. Histórico terminal não é alterável ou removível pelo DML normal.
 - `audit_events`: eventos de auditoria vinculados à carga e, quando aplicável, a uma execução da mesma carga. Eventos append-only no DML normal, sem mensagens livres ou payloads. Não é um mecanismo criptográfico contra alteração direta da base.
 
-Abertura operacional continua bloqueada: faltam serviços, validação de identidade, caminhos, timezone, exclusividade, recuperação e prova Windows. Estes objetos não substituem logs técnicos, histórico do Editor ou snapshots.
+Abertura operacional continua bloqueada: faltam integração dos serviços, validação de identidade, caminhos, timezone, exclusividade, recuperação e prova Windows. Estes objetos não substituem logs técnicos, histórico do Editor ou snapshots.
+
+### Serviço de aplicação
+
+`operational.py` centraliza criação de carga, início e conclusão de execução em conexão dedicada já migrada. Cada operação e seu evento de auditoria são atômicos; falha em qualquer etapa causa rollback. UTC é registrado em ISO 8601 com milissegundos; duração usa relógio monotônico, não diferença de relógio civil. Só a sessão que iniciou a execução pode finalizá-la; não inferir duração de uma execução após reinício. Identidade e versão são fornecidas pelo adaptador de abertura ainda não implementado. Sem API de abertura operacional, sem ingestão de arquivos.
