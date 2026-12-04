@@ -4,11 +4,12 @@ Bancada local de engenharia para catalogar Definitions e correlacioná-las estat
 
 ## Estado
 
-Fundação F3-01: contratos de carga, configuração de diretório operacional e CLI de verificação. Não importa artefatos, não cria banco e não gera SQL nesta etapa. A validação Windows é distinta dos testes de desenvolvimento.
+F3-01 validada em Windows. Onda 1 iniciada: F3-02.01 implementa o schema SQLite v1 e migrações transacionais. Ainda não há abertura de base operacional, ingestão de artefatos nem geração SQL.
 
 ## Documentação
 
 - [Arquitetura e regras canônicas](docs/architecture.md)
+- [Persistência e migrações](docs/persistence.md)
 - [Segurança](docs/security.md)
 - [Desenvolvimento e testes](docs/development.md)
 - [Decisões e controles de passagem](docs/decisions.md)
