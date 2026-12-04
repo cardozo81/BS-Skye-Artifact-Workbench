@@ -2,7 +2,7 @@
 import sqlite3
 
 APPLICATION_ID = 0x42535742
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 # Valores históricos de v1: não derivar de enums de domínio mutáveis.
 _ENVIRONMENTS = "'DEV', 'UAT', 'SIT', 'HF', 'PRD'"
 _CATALOG = "CATALOG"
@@ -89,7 +89,91 @@ _V2 = (
     """CREATE TRIGGER executions_no_delete BEFORE DELETE ON executions
         BEGIN SELECT RAISE(ABORT, 'execution history is retained'); END""",
 )
-_MIGRATIONS = {1: _V1, 2: _V2}
+_V3 = (
+    """CREATE TABLE catalog_items (
+        id INTEGER PRIMARY KEY,
+        load_id INTEGER NOT NULL REFERENCES loads(id),
+        execution_id INTEGER NOT NULL REFERENCES executions(id),
+        ordinal INTEGER NOT NULL CHECK(ordinal > 0),
+        original_name TEXT NOT NULL,
+        original_path TEXT NOT NULL,
+        state TEXT NOT NULL CHECK(state IN ('PENDING','SUCCEEDED','FAILED','CANCELLED')),
+        artifact_id INTEGER REFERENCES load_artifacts(id),
+        error_code TEXT,
+        UNIQUE(load_id, ordinal),
+        CHECK((state='PENDING' AND artifact_id IS NULL AND error_code IS NULL)
+           OR (state='SUCCEEDED' AND artifact_id IS NOT NULL AND error_code IS NULL)
+           OR (state IN ('FAILED','CANCELLED') AND artifact_id IS NULL AND error_code IS NOT NULL))
+    ) STRICT""",
+    """CREATE TABLE snapshots (
+        id INTEGER PRIMARY KEY,
+        item_id INTEGER NOT NULL REFERENCES catalog_items(id),
+        member_name TEXT NOT NULL,
+        root_uuid TEXT,
+        identity_state TEXT NOT NULL DEFAULT 'INDETERMINATE'
+            CHECK(identity_state IN ('PRESENT','ABSENT','EMPTY','AMBIGUOUS','INDETERMINATE')),
+        UNIQUE(item_id, member_name)
+    ) STRICT""",
+    """CREATE TABLE xml_nodes (
+        id INTEGER PRIMARY KEY,
+        snapshot_id INTEGER NOT NULL REFERENCES snapshots(id),
+        parent_id INTEGER REFERENCES xml_nodes(id),
+        seq INTEGER NOT NULL,
+        end_seq INTEGER,
+        namespace TEXT NOT NULL,
+        name TEXT NOT NULL,
+        section TEXT NOT NULL CHECK(section IN ('CURRENT','HISTORY','COMMENTS')),
+        UNIQUE(snapshot_id,seq)
+    ) STRICT""",
+    "CREATE INDEX xml_nodes_parent_name_idx ON xml_nodes(parent_id,namespace,name)",
+    "CREATE INDEX xml_nodes_snapshot_name_idx ON xml_nodes(snapshot_id,section,namespace,name,id)",
+    """CREATE TABLE xml_attributes (
+        node_id INTEGER NOT NULL REFERENCES xml_nodes(id),
+        name TEXT NOT NULL,
+        value TEXT NOT NULL,
+        PRIMARY KEY(node_id,name)
+    ) STRICT""",
+    """CREATE TABLE xml_text (
+        node_id INTEGER NOT NULL REFERENCES xml_nodes(id),
+        seq INTEGER NOT NULL,
+        value TEXT NOT NULL,
+        PRIMARY KEY(node_id,seq)
+    ) STRICT""",
+    """CREATE TABLE xml_namespaces (
+        snapshot_id INTEGER NOT NULL REFERENCES snapshots(id),
+        seq INTEGER NOT NULL,
+        prefix TEXT NOT NULL,
+        uri TEXT NOT NULL,
+        PRIMARY KEY(snapshot_id,seq)
+    ) STRICT""",
+    """CREATE TABLE definition_entities (
+        node_id INTEGER PRIMARY KEY REFERENCES xml_nodes(id),
+        snapshot_id INTEGER NOT NULL REFERENCES snapshots(id),
+        kind TEXT NOT NULL,
+        uuid TEXT,
+        identity_state TEXT NOT NULL
+            CHECK(identity_state IN ('PRESENT','ABSENT','EMPTY','AMBIGUOUS','INDETERMINATE'))
+    ) STRICT""",
+    "CREATE INDEX definition_entities_lookup_idx ON definition_entities(snapshot_id,kind,uuid)",
+    """CREATE TABLE definition_relations (
+        id INTEGER PRIMARY KEY,
+        snapshot_id INTEGER NOT NULL REFERENCES snapshots(id),
+        source_node_id INTEGER NOT NULL REFERENCES xml_nodes(id),
+        relation_node_id INTEGER NOT NULL REFERENCES xml_nodes(id),
+        kind TEXT NOT NULL,
+        reference_uuid TEXT,
+        target_node_id INTEGER REFERENCES definition_entities(node_id),
+        state TEXT NOT NULL CHECK(state IN ('PRESENT','ABSENT','EMPTY','AMBIGUOUS','UNRESOLVED','INDETERMINATE')),
+        UNIQUE(relation_node_id)
+    ) STRICT""",
+    "CREATE INDEX definition_relations_source_idx ON definition_relations(source_node_id,kind)",
+    """CREATE TABLE attribute_defaults (
+        node_id INTEGER PRIMARY KEY REFERENCES definition_entities(node_id),
+        state TEXT NOT NULL CHECK(state IN ('PRESENT','ABSENT','EMPTY','AMBIGUOUS','UNRESOLVED','INDETERMINATE')),
+        value_node_id INTEGER REFERENCES xml_nodes(id)
+    ) STRICT""",
+)
+_MIGRATIONS = {1: _V1, 2: _V2, 3: _V3}
 _REQUIRED_V1 = {
     ("table", "loads"), ("table", "artifact_contents"), ("table", "load_artifacts"),
     ("index", "load_artifacts_content_idx"),
@@ -103,7 +187,14 @@ _REQUIRED_V2 = _REQUIRED_V1 | {
     ("trigger", "audit_events_no_delete"), ("trigger", "executions_terminal_only"),
     ("trigger", "executions_no_delete"),
 }
-_REQUIRED = {1: _REQUIRED_V1, 2: _REQUIRED_V2}
+_REQUIRED_V3 = _REQUIRED_V2 | {
+    ("table", name) for name in ("catalog_items","snapshots","xml_nodes","xml_attributes","xml_text",
+                                "xml_namespaces","definition_entities","definition_relations","attribute_defaults")
+} | {
+    ("index", name) for name in ("xml_nodes_parent_name_idx","xml_nodes_snapshot_name_idx",
+                                 "definition_entities_lookup_idx","definition_relations_source_idx")
+}
+_REQUIRED = {1: _REQUIRED_V1, 2: _REQUIRED_V2, 3: _REQUIRED_V3}
 
 
 class SchemaError(RuntimeError):

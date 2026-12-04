@@ -7,6 +7,9 @@ from bs_skye_workbench.persistence import schema
 
 class SchemaV2Tests(unittest.TestCase):
     def setUp(self):
+        version = patch.object(schema, "SCHEMA_VERSION", 2)
+        version.start()
+        self.addCleanup(version.stop)
         self.db = sqlite3.connect(":memory:")
         self.addCleanup(self.db.close)
 
