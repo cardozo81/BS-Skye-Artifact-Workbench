@@ -14,6 +14,7 @@ F3-01 validada em Windows. Onda 1 iniciada: F3-02.01 implementa o schema SQLite 
 - [Desenvolvimento e testes](docs/development.md)
 - [Decisões e controles de passagem](docs/decisions.md)
 - [Experiência e parametrização](docs/ux.md)
+- [Plano de implementação](docs/implementation-plan.md)
 - [Orientação a agentes de IA](AGENTS.md)
 
 Este repositório público contém exclusivamente código, documentação sanitizada e material sintético. Os dados operacionais e privados ficam fora dele.
