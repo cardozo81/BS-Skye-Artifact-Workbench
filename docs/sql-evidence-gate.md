@@ -1,0 +1,53 @@
+# O2-G01 — Protocolo consolidado de evidências (#7)
+
+## Base e limite
+
+A #6 é uma entrega de análise estática sintética; não confirma dialeto, papéis, equivalência funcional ou codec. A investigação anterior F2-P02.02A foi encerrada sem candidato positivo real (quatro scripts, 16 blocos autorizados, cobertura observada de raízes 100%, 16 atributos ausentes, conforme registro anterior do proprietário). Não repetir esse acervo sem nova evidência. Não inferir SGBD a partir de UUID_TO_BIN. Não enviar Definition, SQL, UUID, nome interno, hash de artefato real, caminho privado, credencial, identificação de servidor ou log bruto ao repositório/serviços externos. Não conectar o Workbench a bancos. Nenhuma geração ou execução SQL.
+
+## Pacote único de evidência
+
+Obter de fonte autorizada, local, com contexto e revisão coerentes. Manter os originais e comprovantes privados. A resposta sanitizada pode ser preparada a partir de documentação oficial interna ou confirmação autorizada do responsável técnico, sem consulta executada pelo Workbench. Não exigir acesso novo a banco nem expor metadados confidenciais; se uma informação não puder ser compartilhada, registrar PENDENTE ou confirmar localmente em vez de presumir.
+
+| ID | Evidência exigida | Critério |
+|---|---|---|
+| E01 | SGBD e versão efetivos no destino | Identificação autorizada, não inferência lexical |
+| E02 | SQL Mode efetivo e NO_BACKSLASH_ESCAPES | Semântica efetiva do contexto de destino; indicar ativo/inativo e outros modos relevantes |
+| E03 | Charset de cliente/conexão e coluna, encoding/BOM dos arquivos | Contrato de bytes e conversão conhecido; distinguir encoding de arquivo e charset SQL |
+| E04 | Tipo/capacidade de value_field e semântica de vazio | Limites em bytes/caracteres, NULL versus literal vazio, regras de conversão e preservação |
+| E05 | Função/expressão geradora e guard | Papéis comprovados, argumentos/retorno, preservação literal e condição de existência; não executar expressão importada |
+| E06 | Gramática real e mapeamento de papéis | Recuperar fonte dos probes já validados e exemplos abstratos sem conteúdo corporativo; revisão do fonte antes de incorporar |
+| E07 | Par real autorizado Definition × SQL | Mesma revisão/contexto: UUID raiz exato e único, UUID atributo exato e único na mesma Definition; brick e Text-ID coerentes; default direto não vazio; value_field originalmente vazio; bloco autorizado |
+| E08 | Cobertura de carga e revisão | Completa/determinada nos dois sentidos no escopo de geração; nenhum item falho, desconhecido ou ambíguo tratado como sucesso |
+| E09 | Literal Codec | Após E01–E05, contrato documentado e testes de representabilidade: apóstrofo, barra invertida, CRLF, espaços, zero, false, caracteres multibyte, limite e rejeição sem perda |
+
+## Recuperação de evidência anterior
+
+O proprietário já recuperou f2_p01_probe_v0_3.py e f2_p02_sql_probe_v0_3.py com integridade validada localmente. O fonte não está acessível neste contexto. Reutilizar o fonte original se revisado e sanitizado; não executar novamente contra o acervo anterior só para reconstruir regras. Não copiar o arquivo para o repositório antes da revisão de confidencialidade. Hash do código diagnóstico sanitizado pode ser verificado localmente; não é hash de dados reais.
+
+## Retorno sanitizado para revisão
+
+Preencher apenas o permitido, sem colar SQL/XML real. Para E07, informar cada verificação como PASS/FAIL/UNKNOWN, sem os valores das identidades. Um único caso positivo não prova cobertura global; E08 é independente. Declaração de PASS sem evidência autorizada não substitui validação. Anexar apenas código diagnóstico revisado e sanitizado (não artefatos ou logs reais). E09 será derivado do contrato efetivo, não de uma escolha arbitrária de encoding ou dialeto.
+
+```text
+E01 SGBD/versão:
+E02 modos relevantes / NO_BACKSLASH_ESCAPES:
+E03 charsets e encoding/BOM:
+E04 tipo/capacidade/unidade/semântica de vazio:
+E05 contrato da expressão geradora/guard:
+E06 fonte do probe recuperado: SIM/NÃO
+E07 caso novo autorizado: SIM/NÃO
+    contexto/revisão coerentes:
+    UUID raiz exato/único:
+    UUID atributo local exato/único:
+    brick coerente:
+    Text-ID coerente:
+    default direto não vazio:
+    value_field originalmente vazio:
+    marcador e bloco autorizados:
+E08 cobertura bidirecional determinada e completa:
+E09 codec: PENDENTE DE REVISÃO
+```
+
+## Saída do gate
+
+Enquanto qualquer premissa necessária estiver indeterminada, #7 permanece aberta, #8 bloqueada, geração operacional proibida. Documentar evidências efetivamente obtidas e lacunas; quando suficiente, atualizar parser/mapeamento e validar a integração local com dados autorizados e codec comprovado. Não habilitar geração por flag, aprovação visual, fixture sintética ou simples preenchimento de checklist. A autorização específica de geração continua necessária na #8. Testes de implementação agrupados por entrega macro, sem repetir volume O1/O2 sem mudança que o justifique.

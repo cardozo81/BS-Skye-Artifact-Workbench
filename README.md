@@ -4,7 +4,7 @@ Bancada local de engenharia para catalogar Definitions e correlacioná-las estat
 
 ## Estado
 
-Onda 1: Catálogo sintético aprovado pelo proprietário em Windows, SHA `a724e16cbffb7a2275b221487eedaa59afe06858`, 55 testes, gate integrado com XML >200 MiB e interface Tkinter/ttk. Candidato, não distribuição operacional. Onda 2: análise estática limitada; dialeto, codec e evidência positiva real pendentes. Não utilizar dados reais pela aplicação candidata, não executar SQL importado e não gerar scripts operacionais. Consulte docs/implementation-plan.md e docs/decisions.md.
+Onda 1: Catálogo sintético aprovado em Windows. Onda 2: análise estática limitada e interface de correlação candidatas aprovadas (#6); regressão de 66 testes e gate de volume no SHA 18a8c4a4bda3fcd8492d3143caf87a4aeeb25478, ajuste visual aprovado no SHA aa893e3c4d7c24b436e0b892aa8ff07490351511. #7 é gate externo de evidência semântica e codec; não há candidatos reais confirmados. Não utilizar dados reais pela aplicação candidata, não executar SQL importado e não gerar scripts operacionais. Consulte docs/decisions.md e docs/sql-evidence-gate.md.
 
 ## Documentação
 
@@ -15,6 +15,8 @@ Onda 1: Catálogo sintético aprovado pelo proprietário em Windows, SHA `a724e1
 - [Decisões e controles de passagem](docs/decisions.md)
 - [Experiência e parametrização](docs/ux.md)
 - [Plano de implementação](docs/implementation-plan.md)
+- [Gate de evidência SQL](docs/sql-evidence-gate.md)
+- [Contrato de geração](docs/generation-contract.md)
 - [Orientação a agentes de IA](AGENTS.md)
 
 Este repositório público contém exclusivamente código, documentação sanitizada e material sintético. Os dados operacionais e privados ficam fora dele.
