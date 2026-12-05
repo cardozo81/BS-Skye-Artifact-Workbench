@@ -1,0 +1,9 @@
+# SQL Engine — incremento lexical/estrutural O2-L01
+
+Este incremento não constitui o parser homologado do subconjunto real. O fonte do probe F2-P02 v0.3 não estava acessível neste contexto; não reproduzir gramática ou papéis por suposição. F2-P02.02B/03 permanecem pendentes.
+
+- Leitura de stream binário seekable, hash SHA-256, offsets em bytes [início, fim), sem reescrever ou executar SQL. Limite conservador por arquivo de 8 MiB; ASCII sem BOM ou UTF-8/UTF-16 com BOM. Não adivinhar encoding de texto não ASCII sem BOM.
+- Lexer conservador: strings com aspas simples duplicadas, identificadores simples/backtick, comentários e separadores; recusa escapes dependentes de SQL Mode, aspas duplas, comentários executáveis e tokens desconhecidos. Marcador autorizado somente como comentário lexical antes de uma instrução; não em string, comentário de linha ou instrução corrente. Instrução deve terminar com ponto e vírgula.
+- Prova estrutural sintética: INSERT INTO com lista de colunas explícita, SELECT com projeções separadas por vírgula no nível externo, FROM DUAL opcional, WHERE NOT EXISTS como guard estrutural. Identifica o span da projeção de value_field pela lista de colunas, não pela posição fixa. Mantém spans das expressões/guard, não atribui significado a eles.
+- Resultado sempre INDETERMINATE ou UNSUPPORTED. Nenhuma elegibilidade, comparação UUID, validação da expressão geradora, codec, revisão ou geração nesta etapa. Outros formatos exigem evidência; o subconjunto acima é uma hipótese sintética de desenvolvimento, não prova da gramática real.
+- Testes preparados para offsets, BOM, marcador, ordem, conteúdo preenchido, guard, limites e rejeições. Execução consolidada com gate macro #6. A integração com transporte Windows, persistência de resultados, correlação bidirecional e interface fica nos próximos incrementos da mesma issue.
