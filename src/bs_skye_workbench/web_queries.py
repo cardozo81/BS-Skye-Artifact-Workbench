@@ -15,7 +15,8 @@ def fields(db, load, after=0, snapshot=None, *, artifact=None, default_state=Non
     return db.execute("""SELECT e.node_id,c.original_name,coalesce(b.value,'—'),coalesce(a.value,'—'),
                 e.uuid,e.identity_state,coalesce(d.state,'INDETERMINATE'),
                 CASE WHEN d.value_node_id IS NULL THEN NULL ELSE
-                    (SELECT substr(t.value,1,?) FROM xml_text t WHERE t.node_id=d.value_node_id ORDER BY seq LIMIT 1) END
+                    (SELECT substr(group_concat(piece,''),1,?) FROM
+                        (SELECT substr(t.value,1,?) AS piece FROM xml_text t WHERE t.node_id=d.value_node_id ORDER BY seq LIMIT 40)) END
         FROM definition_entities e JOIN snapshots s ON s.id=e.snapshot_id
         JOIN catalog_items c ON c.id=s.item_id JOIN xml_nodes n ON n.id=e.node_id
         LEFT JOIN xml_attributes a ON a.node_id=e.node_id AND a.name='name'
@@ -25,7 +26,7 @@ def fields(db, load, after=0, snapshot=None, *, artifact=None, default_state=Non
         AND c.state='SUCCEEDED' AND e.kind='ProductPolicyAttribute'
         AND e.node_id>? AND (? IS NULL OR s.id=?)
         AND (? IS NULL OR coalesce(d.state,'INDETERMINATE')=?)
-        ORDER BY e.node_id LIMIT ?""",(PREVIEW,load,load,artifact,artifact,after,snapshot,snapshot,default_state,default_state,PAGE)).fetchall()
+        ORDER BY e.node_id LIMIT ?""",(PREVIEW,PREVIEW,load,load,artifact,artifact,after,snapshot,snapshot,default_state,default_state,PAGE)).fetchall()
 
 
 def field_detail(db, node):
@@ -59,6 +60,29 @@ def text_preview(db,node,after=0):
     # Limit each fragment and label truncation, never normalize literal whitespace.
     return db.execute("""SELECT seq,substr(value,1,?),length(value)
         FROM xml_text WHERE node_id=? AND seq>? ORDER BY seq LIMIT ?""",(PREVIEW,node,after,PAGE)).fetchall()
+
+
+def literal_piece(db,node,seq=0,offset=0):
+    """Read one exact, bounded slice without joining/truncating hidden gaps."""
+    if type(seq) is not int or not 0<=seq<2**63 or type(offset) is not int or not 0<=offset<2**63-1:
+        raise ValueError("Posição de texto inválida.")
+    row=db.execute("""SELECT seq,length(value),substr(value,?,4096) FROM xml_text
+        WHERE node_id=? AND seq>=? ORDER BY seq LIMIT 1""",(offset+1,node,seq)).fetchone()
+    if row is None:
+        if offset:
+            raise ValueError("Posição de texto inválida.")
+        return {"text":"","seq":None,"offset":0,"length":0,"next":None}
+    actual,length,value=row
+    if offset and (actual!=seq or offset>=length):
+        raise ValueError("Posição de texto inválida.")
+    next_offset=offset+len(value)
+    if next_offset<length:
+        next_piece={"seq":actual,"offset":next_offset}
+    else:
+        following=db.execute("SELECT seq FROM xml_text WHERE node_id=? AND seq>? ORDER BY seq LIMIT 1",
+                             (node,actual)).fetchone()
+        next_piece={"seq":following[0],"offset":0} if following else None
+    return {"text":value,"seq":actual,"offset":offset,"length":length,"next":next_piece}
 
 
 def batch_review(db,load,after=0):
