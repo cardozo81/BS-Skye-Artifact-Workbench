@@ -296,3 +296,25 @@ class FunctionalQueries(unittest.TestCase):
             if position is None:
                 break
         self.assertEqual("".join(pieces),text+"0 false ")
+
+    def test_default_type_column_uses_full_persisted_literal_and_preserves_it(self):
+        row=fields(self.db,self.c)[0]
+        self.assertEqual(len(row),9)
+        self.assertIn("String",row[8])
+        node=field_detail(self.db,row[0])["identity"][7]
+        self.db.execute("DELETE FROM xml_text WHERE node_id=?",(node,))
+        self.db.executemany("INSERT INTO xml_text VALUES (?,?,?)",[(node,1," 12,"),(node,2,"50 ")])
+        current=fields(self.db,self.c)[0]
+        self.assertEqual(current[7]," 12,50 ")
+        self.assertIn("Numérico",current[8])
+        self.assertIn("12.50",current[8])
+        self.assertIn("revisar",current[8])
+        info=field_detail(self.db,row[0])["default_type"]
+        self.assertEqual((info["kind"],info["suggestion"],info["outer_whitespace"]),("NUMERIC","12.50",True))
+        self.db.execute("DELETE FROM xml_text WHERE node_id=?",(node,))
+        self.db.executemany("INSERT INTO xml_text VALUES (?,?,?)",[(node,1,"  %"),(node,2,"{{x}} ")])
+        current=fields(self.db,self.c)[0]
+        self.assertEqual(current[7],"  %{{x}} ")
+        self.assertIn("Função",current[8])
+        self.assertIn("revisar",current[8])
+        self.assertEqual(field_detail(self.db,row[0])["default_type"]["prefix"],"%{{")
