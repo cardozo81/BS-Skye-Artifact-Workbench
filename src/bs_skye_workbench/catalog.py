@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 import re
 import sqlite3
+from time import perf_counter
 from uuid import UUID
 
 from .config import IngestLimits
@@ -59,8 +60,12 @@ class SnapshotWriter:
         self.namespaces = []
         self.ends = []
         self.chars = 0
+        self.flush_seconds = 0.0
+        self.resolution_seconds = 0.0
+        self.node_count = 0
 
     def flush(self):
+        started = perf_counter()
         self.db.executemany(
             "INSERT INTO xml_nodes(id,snapshot_id,parent_id,seq,end_seq,namespace,name,section) VALUES (?,?,?,?,?,?,?,?)",
             self.nodes)
@@ -75,6 +80,7 @@ class SnapshotWriter:
         self.namespaces.clear()
         self.ends.clear()
         self.chars = 0
+        self.flush_seconds += perf_counter() - started
 
     def emit(self, event: XmlEvent):
         if self.snapshot is None:
@@ -93,6 +99,7 @@ class SnapshotWriter:
                 section = "HISTORY" if name == "History" else "COMMENTS"
             node = self.next_id
             self.next_id += 1
+            self.node_count += 1
             row = [node,self.snapshot,parent[0] if parent else None,self.seq,None,ns,name,section]
             self.nodes.append(row)
             self.pending[node] = row
@@ -113,7 +120,11 @@ class SnapshotWriter:
             if self.stack:
                 raise IngestError("XML_INCOMPLETE")
             self.flush()
-            resolve_snapshot(self.db,self.snapshot)
+            started = perf_counter()
+            try:
+                resolve_snapshot(self.db,self.snapshot)
+            finally:
+                self.resolution_seconds += perf_counter() - started
             self.snapshot = None
         if (len(self.nodes)+len(self.attributes)+len(self.text)+len(self.namespaces)+len(self.ends)
                 >= self.MAX_ROWS or self.chars >= self.MAX_CHARS):
@@ -215,11 +226,12 @@ class BatchResult:
 
 
 class CatalogService:
-    def __init__(self, operational: OperationalService, *, limits=IngestLimits(), opener=open_local_source):
+    def __init__(self, operational: OperationalService, *, limits=IngestLimits(), opener=open_local_source, report_metric=lambda metric:None):
         self.ops=operational
         self.db=operational._db
         self.limits=limits
         self.opener=opener
+        self.report_metric=report_metric
 
     def ingest(self, context: LoadContext, sources, *, progress=lambda done,total:None, cancelled=lambda:False):
         if context.mode is not LoadMode.CATALOG:
@@ -244,10 +256,21 @@ class CatalogService:
                                     ((load,run,ordinal,path.name,path.original_path or "") for ordinal,path in enumerate(sources,1)))
             for ordinal,path in enumerate(sources,1):
                 item=self.db.execute("SELECT id FROM catalog_items WHERE load_id=? AND ordinal=?",(load,ordinal)).fetchone()[0]
+                started=perf_counter()
+                archive_seconds=0.0
+                writer=None
+                expanded=0
+                metric_state="SUCCEEDED"
                 try:
                     check()
                     with self.opener(path.path) as source, self.ops._transaction():
-                        result=inspect_archive(source,SnapshotWriter(self.db,item).emit,budget=budget,check_cancel=check)
+                        writer=SnapshotWriter(self.db,item)
+                        archive_started=perf_counter()
+                        try:
+                            result=inspect_archive(source,writer.emit,budget=budget,check_cancel=check)
+                        finally:
+                            archive_seconds=perf_counter()-archive_started
+                        expanded=result.expanded_bytes
                         root_counts=dict(self.db.execute("""SELECT n.name,count(*) FROM xml_nodes n JOIN snapshots s ON s.id=n.snapshot_id
                             WHERE s.item_id=? AND n.parent_id IS NULL GROUP BY n.name""",(item,)))
                         if root_counts.get("Product",0)+root_counts.get("Definition",0)!=1 or any(root_counts.get(k,0)>1 for k in ("History","Comments")):
@@ -270,6 +293,7 @@ class CatalogService:
                     success+=1
                 except (IngestError,OSError,WindowsControlError) as exc:
                     state="CANCELLED" if isinstance(exc,Cancelled) else "FAILED"
+                    metric_state=state
                     code=str(exc) if isinstance(exc,IngestError) and re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}",str(exc)) else "SOURCE_IO_ERROR"
                     with self.ops._transaction():
                         self.db.execute("UPDATE catalog_items SET state=?,error_code=? WHERE id=?",(state,code,item))
@@ -278,6 +302,14 @@ class CatalogService:
                         stopped+=1
                     else:
                         failed+=1
+                # Sanitized, bounded telemetry for the active session; no payloads.
+                self.report_metric({"ordinal":ordinal,"state":metric_state,
+                    "total_ms":round((perf_counter()-started)*1000),
+                    "archive_ms":round(archive_seconds*1000),
+                    "sqlite_flush_ms":round(writer.flush_seconds*1000) if writer else 0,
+                    "resolution_ms":round(writer.resolution_seconds*1000) if writer else 0,
+                    "observed_nodes":writer.node_count if writer else 0,
+                    "expanded_bytes":expanded})
                 progress(ordinal,len(sources))
             self.ops.finish_execution(run,state=ExecutionState.FAILED if failed or stopped else ExecutionState.SUCCEEDED,
                                       error_code="CATALOG_INCOMPLETE" if failed or stopped else None)
@@ -313,7 +345,7 @@ class CatalogService:
     def nodes(self,snapshot,*,section="CURRENT",after=0,limit=100):
         if section not in ("CURRENT","HISTORY","COMMENTS"):
             raise ValueError("Seção inválida.")
-        return self.db.execute("""SELECT n.id,n.parent_id,n.name,n.namespace,e.uuid,e.identity_state,d.state,d.value_node_id
+        return self.db.execute("""SELECT n.id,n.parent_id,n.name,n.namespace,e.uuid,e.identity_state,CASE WHEN e.kind='ProductPolicyAttribute' THEN coalesce(d.state,'INDETERMINATE') ELSE d.state END,d.value_node_id
               FROM xml_nodes n LEFT JOIN definition_entities e ON e.node_id=n.id LEFT JOIN attribute_defaults d ON d.node_id=n.id
               WHERE n.snapshot_id=? AND n.section=? AND n.id>? ORDER BY n.id LIMIT ?""",(snapshot,section,after,self._limit(limit))).fetchall()
 
