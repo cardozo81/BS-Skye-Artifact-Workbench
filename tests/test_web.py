@@ -279,3 +279,20 @@ class FunctionalQueries(unittest.TestCase):
         self.assertEqual(fields(self.db,self.c,default_state="INDETERMINATE")[0][0],node)
         self.assertEqual(field_detail(self.db,node)["identity"][6],"INDETERMINATE")
         self.assertIsNone(field_detail(self.db,node)["default_preview"])
+
+    def test_literal_piece_preserves_long_fragments_and_whitespace(self):
+        node=field_detail(self.db,fields(self.db,self.c)[0][0])["identity"][7]
+        text=" 0 false "+("á"*9000)+"\n "
+        self.db.execute("DELETE FROM xml_text WHERE node_id=?",(node,))
+        self.db.executemany("INSERT INTO xml_text VALUES (?,?,?)",[(node,1,text),(node,2,"0 false ")])
+        pieces=[]
+        position={}
+        while True:
+            result=query(self.ops,self.catalog,self.correlation,
+                {"view":"literal_piece","mode":"CATALOG","id":node,**position})
+            pieces.append(result["text"])
+            self.assertLessEqual(len(result["text"]),4096)
+            position=result["next"]
+            if position is None:
+                break
+        self.assertEqual("".join(pieces),text+"0 false ")
