@@ -106,3 +106,8 @@ Base 05095b18a1a0f4f017f64d4160e387fed4dbf689. Procedimento scripts/accept-op1-d
 ## OP1 — consulta multi-Definition e aceite anterior
 
 Proprietário aprovou versão 4ae7254a44d191b9391169ab680243bb934283b5: Windows Python 3.13.14/SQLite 3.50.4, testes focados 26/26, runtime, pacote reproduzível, manifesto, isolamento e preservação binária da base v7 PASS. Não implica aceite da correlação/geração ou de desempenho em escala. Incremento seguinte reutiliza o procedimento accept-op1-default-types.ps1 atualizado; test_web cobre seleção por ocorrência, filtros combinados, IDs inválidos/fora da seleção, paginação e ausência de escrita. Provar visualmente seleção de várias versões e filtro por uma delas; sem reimportação ou novo benchmark de volume por esta alteração.
+
+
+## OP2-A — aceite focal de diagnóstico
+
+Base aceita 8f43e91d86ce5136015f3fe77f8b2dfc51ffe90c: Windows Python 3.13.14/SQLite 3.50.4, 27/27 testes focados, pacote reproduzível, manifesto, isolamento e preservação v7 PASS, consulta multi-Definition aprovada. O procedimento scripts/accept-op2-review.ps1 agrupa test_review_plan.py, test_recovered_shape.py e test_web.py, distribuição versionada e abertura do acervo preservado. Verificar caso positivo sintético (apenas candidato), raiz fora do escopo, atributo ausente, versão alternativa, nome divergente de UUID, Text-ID, revisão humana do default e ausência de escrita. Consultar revisão operacional já registrada, sem reimportação; informar somente contagens por motivo, sem payloads ou identidades. Não repetir benchmark de volume por consulta. Geração e confirmação semântica real permanecem bloqueadas.
