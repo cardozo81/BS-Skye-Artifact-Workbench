@@ -25,7 +25,7 @@ $oldBytecode=$env:PYTHONDONTWRITEBYTECODE
 $oldLocation=Get-Location
 New-Item -ItemType Directory -Path $base | Out-Null
 try {
-    Write-Host '=== OP1 - TIPOS PROVAVEIS E FILTROS DE DEFAULT ==='
+    Write-Host '=== OP1 - TIPOS PROVAVEIS E CAMPOS MULTI-DEFINITION ==='
     if (Test-Path -LiteralPath $installed) { throw 'Version directory already exists. Preserve it; do not overwrite.' }
     if (-not (Test-Path -LiteralPath (Join-Path $workspace 'analysis-workspace.v1') -PathType Leaf) -or -not (Test-Path -LiteralPath $db -PathType Leaf)) { throw 'Existing operational workspace not found. Preserve it; do not create replacement data.' }
     if (Test-Path -LiteralPath ($db+'-journal')) { throw 'Database journal exists. Close previous session and preserve diagnostics.' }
@@ -97,7 +97,7 @@ try {
     Write-Host '=== 4 - CONSULTA DO ACERVO OPERACIONAL PRESERVADO ==='
     Write-Host ('Launcher permanente: '+(Join-Path $installed 'INICIAR.cmd'))
     Write-Host ('Dados permanentes: '+(Join-Path $env:LOCALAPPDATA 'BS-Skye-Workbench-Data'))
-    Write-Host 'Abra uma versao ja importada e consulte Campos. Combine Situacao do default e Tipo provavel; confira Funcao, Numerico e sugestoes decimais. Nao reimporte apenas para atualizar a classificacao.'
+    Write-Host 'No Catalogo, marque duas ou mais versoes e use Consultar campos selecionados. Combine Definition / versao, Situacao do default e Tipo provavel; confira propriedades, paginacao e retorno. Nao reimporte apenas para consultar ou classificar.'
     & $embedded -B -m bs_skye_workbench workbench-analysis --workspace $workspace
     if ($LASTEXITCODE -ne 0) { throw 'Analysis launch failed.' }
     Write-Host 'Session closed. Report only sanitized acceptance and, if a new authorized import was needed, aggregate transfer/processing/flush/resolution times. Do not share real values, names or identifiers.'
