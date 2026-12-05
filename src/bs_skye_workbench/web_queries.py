@@ -2,9 +2,22 @@
 from datetime import UTC, date, datetime, time, timedelta
 
 from .timekeeping import format_utc, sao_paulo_zone
+from .functional_review import classify_default
 
 PAGE = 40
 PREVIEW = 1000
+
+DEFAULT_TYPES = {"STRING":"String", "NUMERIC":"Numérico", "FUNCTION":"Função (possível)",
+                 "INDETERMINATE":"Indeterminado", "NOT_APPLICABLE":"Não aplicável"}
+
+
+def default_type_label(info):
+    label=DEFAULT_TYPES[info["kind"]]
+    if info["suggestion"] is not None:
+        label+=" · ponto sugerido: "+(info["suggestion"] if len(info["suggestion"])<=80 else "ver propriedades")
+    if info["review"]:
+        label+=" · revisar"
+    return label
 
 
 def fields(db, load, after=0, snapshot=None, *, artifact=None, default_state=None):
@@ -12,11 +25,12 @@ def fields(db, load, after=0, snapshot=None, *, artifact=None, default_state=Non
         raise ValueError("Filtro de Default Value inválido.")
     if load is None and artifact is None:
         raise ValueError("Selecione uma versão ou carga.")
-    return db.execute("""SELECT e.node_id,c.original_name,coalesce(b.value,'—'),coalesce(a.value,'—'),
+    rows=db.execute("""SELECT e.node_id,c.original_name,coalesce(b.value,'—'),coalesce(a.value,'—'),
                 e.uuid,e.identity_state,coalesce(d.state,'INDETERMINATE'),
                 CASE WHEN d.value_node_id IS NULL THEN NULL ELSE
                     (SELECT substr(group_concat(piece,''),1,?) FROM
-                        (SELECT substr(t.value,1,?) AS piece FROM xml_text t WHERE t.node_id=d.value_node_id ORDER BY seq LIMIT 40)) END
+                        (SELECT substr(t.value,1,?) AS piece FROM xml_text t WHERE t.node_id=d.value_node_id ORDER BY seq LIMIT 40)) END,
+                d.value_node_id
         FROM definition_entities e JOIN snapshots s ON s.id=e.snapshot_id
         JOIN catalog_items c ON c.id=s.item_id JOIN xml_nodes n ON n.id=e.node_id
         LEFT JOIN xml_attributes a ON a.node_id=e.node_id AND a.name='name'
@@ -27,6 +41,7 @@ def fields(db, load, after=0, snapshot=None, *, artifact=None, default_state=Non
         AND e.node_id>? AND (? IS NULL OR s.id=?)
         AND (? IS NULL OR coalesce(d.state,'INDETERMINATE')=?)
         ORDER BY e.node_id LIMIT ?""",(PREVIEW,PREVIEW,load,load,artifact,artifact,after,snapshot,snapshot,default_state,default_state,PAGE)).fetchall()
+    return [(*row[:8],default_type_label(classify_default(db,row[6],row[8]))) for row in rows]
 
 
 def field_detail(db, node):
@@ -44,7 +59,8 @@ def field_detail(db, node):
     return {"identity":identity,"properties":properties(db,node),"xml_attributes":element_attributes(db,node),
             "relations":db.execute("""SELECT id,kind,reference_uuid,target_node_id,state
                 FROM definition_relations WHERE source_node_id=? ORDER BY id LIMIT ?""",(node,PAGE)).fetchall(),
-            "default_preview":text_preview(db,identity[7]) if identity[7] is not None else None}
+            "default_preview":text_preview(db,identity[7]) if identity[7] is not None else None,
+            "default_type":classify_default(db,identity[6],identity[7])}
 
 
 def properties(db,node,after=0):
