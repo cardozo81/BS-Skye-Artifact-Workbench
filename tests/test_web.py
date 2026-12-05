@@ -318,3 +318,32 @@ class FunctionalQueries(unittest.TestCase):
         self.assertIn("Função",current[8])
         self.assertIn("revisar",current[8])
         self.assertEqual(field_detail(self.db,row[0])["default_type"]["prefix"],"%{{")
+
+    def test_combined_type_filter_across_pages(self):
+        from uuid import UUID
+        from test_catalog import VALUE
+        target=str(UUID(int=999))
+        def attr(index,ref):
+            return (f"<ProductPolicyAttribute name='synthetic-{index}'><UUID>{UUID(int=index)}</UUID>"
+                    f"<DefinitionValueRelation><DefinitionValueUUID>{ref}</DefinitionValueUUID>"
+                    "</DefinitionValueRelation></ProductPolicyAttribute>")
+        extra="".join(attr(i,VALUE if i<=45 else target) for i in range(1,89))
+        extra+=f"<ProductValue><UUID>{target}</UUID><Value> %{{synthetic}} </Value></ProductValue>"
+        self.data["filter.zip"]=packed(sample(extra=extra)).getvalue()
+        load=self.catalog.ingest(LoadContext(LoadMode.CATALOG,Environment.DEV),
+                                 [Path.cwd()/"filter.zip"]).load_id
+        first=fields(self.db,load,default_state="PRESENT",default_type="FUNCTION")
+        self.assertEqual(len(first),40)
+        self.assertTrue(all(r[8].startswith("Função") for r in first))
+        second=fields(self.db,load,first[-1][0],default_state="PRESENT",default_type="FUNCTION")
+        self.assertEqual(len(second),3)
+        self.assertFalse(set(r[0] for r in first)&set(r[0] for r in second))
+        self.assertEqual(fields(self.db,load,second[-1][0],default_type="FUNCTION"),[])
+        self.assertEqual(fields(self.db,load,default_state="EMPTY",default_type="FUNCTION"),[])
+        self.assertEqual(fields(self.db,self.c,default_type="FUNCTION"),[])
+        version=self.db.execute("SELECT id FROM load_artifacts WHERE load_id=?",(load,)).fetchone()[0]
+        self.assertEqual(query(self.ops,self.catalog,self.correlation,
+            {"view":"catalog_fields","id":version,"default_state":"PRESENT","default_type":"FUNCTION"}),first)
+        for invalid in ("UNKNOWN",[],True):
+            with self.assertRaises(ValueError):
+                fields(self.db,load,default_type=invalid)
