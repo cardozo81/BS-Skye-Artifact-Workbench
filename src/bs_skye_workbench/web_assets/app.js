@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const token=location.hash.slice(1)||sessionStorage.getItem("workbenchToken")||"";
 if(location.hash){sessionStorage.setItem("workbenchToken",token);history.replaceState(null,"",location.pathname);}
-let mode=null, area="home", load=null, loadLabel="", envs=[], maxFiles=32, busy=false, ingesting=false, closed=false, stack=[], current=null;
+let operational=false, mode=null, area="home", load=null, loadLabel="", envs=[], maxFiles=32, busy=false, ingesting=false, closed=false, stack=[], current=null;
 let catalogFilters={}, catalogAfter=0, catalogFocus=null, editingLot=null;
 const catalogSelection=new Map();
 const ICONS={catalog:"M4 5h6l2 2h8v12H4z M4 9h16",correlation:"M8 4h10v16H6V6z M9 10h6 M9 14h6 M9 17h4",home:"M3 11l9-8 9 8 M5 10v10h14V10 M10 20v-6h4v6",lotsNav:"M4 5h16v4H4z M4 12h16v7H4z M8 15h8",versions:"M6 4h12v13H6z M3 7v13h12 M9 8h6 M9 12h6",auditAll:"M12 3l8 4v6c0 4-5 7-8 8-3-1-8-4-8-8V7z M8 12l3 3 5-6"};
@@ -80,7 +80,7 @@ function fileList(c,kind){
     if(busy||closed)return;
     if(added.some(f=>!f.name.toLowerCase().endsWith(kind))){fail(Error("Selecione somente arquivos "+kind+"."));return;}
     const merged=[...group.files];
-    for(const file of added)if(!merged.some(f=>f.name===file.name))merged.push(file);
+    for(const file of added)if(operational||!merged.some(f=>f.name===file.name))merged.push(file);
     if(merged.length>maxFiles){fail(Error("Limite de "+maxFiles+" arquivos por lote."));return;}
     group.files=merged;render();
   }
@@ -105,13 +105,14 @@ async function uploadFiles(files){
     totalLabel.textContent=size(completed+loaded)+" de "+size(bytes)+" transferidos";
     label.textContent=loaded===file.size?"Verificando integridade de "+file.name+"…":"Enviando "+file.name+" · "+size(loaded)+" de "+size(file.size);
   }
-  function transfer(file){
+  const ids=[];
+  function transfer(file,id){
     return new Promise((resolve,reject)=>{
       const xhr=new XMLHttpRequest();active=xhr;
       xhr.open("POST","/upload");xhr.timeout=130000;
       xhr.setRequestHeader("Content-Type","application/octet-stream");
       xhr.setRequestHeader("Authorization","Bearer "+token);
-      xhr.setRequestHeader("X-Artifact-Name",file.name);
+      xhr.setRequestHeader(operational?"X-Upload-Id":"X-Artifact-Name",id);
       xhr.upload.onprogress=e=>update(file,Math.min(file.size,e.loaded));
       xhr.onload=()=>{
         let data;try{data=JSON.parse(xhr.responseText);}catch(e){reject(Error("Resposta de upload inválida. [UPLOAD_RESPONSE]"));return;}
@@ -129,10 +130,12 @@ async function uploadFiles(files){
     await api({op:"upload_reset"});check();
     for(const file of files){
       label.textContent="Validando seleção: "+file.name+"…";check();
-      await api({op:"upload_check",name:file.name,size:file.size});check();
+      const reservation=await api({op:"upload_check",name:file.name,size:file.size});check();
+      ids.push(operational?reservation.id:file.name);
     }
-    for(const file of files){check();update(file,0);await transfer(file);check();update(file,file.size);completed+=file.size;}
+    for(const [index,file] of files.entries()){check();update(file,0);await transfer(file,ids[index]);check();update(file,file.size);completed+=file.size;}
     $("status").replaceChildren();
+    return ids;
   }catch(e){
     // Server is serial: after abort, reset the session's earlier verified names.
     try{await api({op:"upload_reset"});}catch(resetError){throw Error(e.message+" A limpeza da autorização não foi confirmada; reinicie a sessão local. [UPLOAD_RESET]");}
@@ -148,15 +151,16 @@ function prepare(){
   if(mode==="CORRELATION"){const s=card("Scripts SQL de destino"),[dl,ds]=envSelect("Ambiente de destino");d=ds;s.append(dl,el("p","Selecione os arquivos SQL para enviar:","muted"));si=fileList(s,".sql");grid.append(s);}
   $("screen").append(grid);
   const review=card("Revisão da carga"),msg=el("p"),run=btn("Revisar e processar",async()=>{
-    const zips=zi.files.map(f=>f.name),scripts=si.files.map(f=>f.name);
+    const nz=zi.files.length,ns=si.files.length;
     const origin=o.value,destination=d?.value||null;
-    if(!confirm("Processar "+zips.length+" ZIP(s), origem "+origin+(d?" e "+scripts.length+" SQL(s), destino "+destination:"")+"? Os originais não serão modificados."))return;
-    await uploadFiles([...zi.files,...si.files]);
+    if(!confirm("Processar "+nz+" ZIP(s), origem "+origin+(d?" e "+ns+" SQL(s), destino "+destination:"")+"? Os originais não serão modificados."))return;
+    const ids=await uploadFiles([...zi.files,...si.files]);
+    const zips=ids.slice(0,nz),scripts=ids.slice(nz);
     const result=await job({op:"ingest",mode,origin,destination,zips,scripts});
     load=result.load;loadLabel="Carga "+load+" | "+origin+(d?" → "+destination:"");stack=[];await openView(mode==="CORRELATION"?"report":"fields",load,0,{},false);
     $("status").replaceChildren(el("div","Carga concluída: "+result.succeeded+" processado(s), "+result.failed+" falha(s), "+result.cancelled+" cancelado(s).","info"));
   },"primary");
-  review.append(msg,run,el("p","Upload local habilitado para teste: somente os arquivos sintéticos originais do gate serão aceitos. Cada nova importação cria uma versão, mesmo com conteúdo idêntico.","muted"));$("screen").append(review);
+  review.append(msg,run,el("p",operational?"Análise local — sem geração ou execução SQL. Cada nova importação cria uma versão.":"Upload local habilitado para teste: somente os arquivos sintéticos originais do gate serão aceitos. Cada nova importação cria uma versão, mesmo com conteúdo idêntico.","muted"));$("screen").append(review);
   function check(){const nz=zi.files.length,ns=si.files.length;msg.textContent=nz+" ZIP(s)"+(d?" · "+ns+" SQL(s)":"")+" · "+size([...zi.files,...si.files].reduce((n,f)=>n+f.size,0))+" selecionado(s). "+(!o.value||!nz||(d&&(!d.value||!ns))?"Preencha os ambientes e selecione os arquivos obrigatórios.":"Pronto para revisar e processar.");run.disabled=!o.value||!nz||(d&&(!d.value||!ns))||nz+ns>maxFiles;}
   zi.onchange=check;si.onchange=check;for(const input of [o,...(d?[d]:[])])input.addEventListener("change",check);check();
 }
@@ -357,7 +361,7 @@ async function prepareLotReview(id){
   area="module";mode="CORRELATION";load=null;current=null;stack=[];
   title("Nova revisão SQL","Lote "+r[2]+" · revisão "+r[5]+" · origem "+r[4]+". "+detail.members.length+" versões reutilizadas.");
   const c=card("Scripts de destino"),[dl,d]=envSelect("Ambiente de destino");c.append(dl);const si=fileList(c,".sql");$("screen").append(c);
-  const run=btn("Analisar scripts",async()=>{const scripts=si.files.map(f=>f.name);if(!confirm("Analisar "+scripts.length+" script(s) usando a composição congelada?"))return;await uploadFiles(si.files);const result=await job({op:"ingest",mode:"CORRELATION",origin:r[4],destination:d.value,revision:id,zips:[],scripts});load=result.load;loadLabel="Carga "+load+" | "+r[4]+" → "+d.value;await openView("report",load,0,{},false);},"primary");
+  const run=btn("Analisar scripts",async()=>{if(!confirm("Analisar "+si.files.length+" script(s) usando a composição congelada?"))return;const scripts=await uploadFiles(si.files);const result=await job({op:"ingest",mode:"CORRELATION",origin:r[4],destination:d.value,revision:id,zips:[],scripts});load=result.load;loadLabel="Carga "+load+" | "+r[4]+" → "+d.value;await openView("report",load,0,{},false);},"primary");
   function check(){run.disabled=!d.value||!si.files.length||si.files.length>maxFiles;}si.onchange=check;d.onchange=check;check();$("screen").append(run,btn("← Escolher outro lote",()=>lotList(0,true)));
 }
 async function workspaceAudit(after=0){
@@ -403,4 +407,4 @@ for(const id of ["home","versions","lotsNav","auditAll"]){const node=$(id),label
 $("new").onclick=()=>{if(!busy&&mode){if(mode==="CORRELATION")reviewHome();else prepare();}};
 $("history").onclick=()=>{if(!busy&&mode)historyView().catch(fail);};
 $("exit").onclick=async()=>{if(busy||!confirm("Encerrar a sessão local?"))return;try{await api({op:"close"});closed=true;sessionStorage.removeItem("workbenchToken");lock(true);$("screen").replaceChildren(el("h1","Sessão encerrada"),el("p","Feche esta aba. Os resultados permanecem no armazenamento local."));}catch(e){fail(e);}};
-(async()=>{lock(true);try{for(;;){const s=await api({op:"status"});if(s.phase==="ready"||s.phase==="done"||s.phase==="error")break;if(s.phase==="fatal")throw Error(s.message);await pause();}const f=await api({op:"fixtures"});envs=f.environments;maxFiles=f.max_files;home();}catch(e){fail(e);}finally{lock(false);}})();
+(async()=>{lock(true);try{for(;;){const s=await api({op:"status"});if(s.phase==="ready"||s.phase==="done"||s.phase==="error")break;if(s.phase==="fatal")throw Error(s.message);await pause();}const f=await api({op:"fixtures"});envs=f.environments;maxFiles=f.max_files;operational=f.operational===true;home();}catch(e){fail(e);}finally{lock(false);}})();

@@ -1,4 +1,4 @@
-"""Offline loopback HTML candidate. Only manifest-verified synthetic fixtures."""
+"""Offline loopback HTML. Synthetic preview and internal OP1 analysis candidate."""
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from queue import Queue
@@ -14,6 +14,7 @@ from .catalog import CatalogService
 from .correlation import CorrelationService
 from .lots import LotService, SelectionError
 from .upload_stage import StageError, open_stage
+from .upload_contract import UploadReservations
 from .windows import WindowsControlError
 from .domain.contracts import LoadMode, LoadContext, Environment
 from .persistence.storage import _open_candidate
@@ -150,7 +151,8 @@ def query(ops, catalog, correlation, request):
 
 class Session:
     """One connection, one queued operation; UI may poll/cancel while processing."""
-    def __init__(self,workspace,repository_root,stage):
+    def __init__(self,workspace,repository_root,stage,*,operational=False):
+        self.operational=operational
         self.stage=stage
         self.workspace=workspace
         self.repository_root=repository_root
@@ -216,17 +218,26 @@ class Session:
                             context=LoadContext(mode,Environment(request.get("origin")),
                                 Environment(request.get("destination")) if mode is LoadMode.CORRELATION else None)
                             staged=request["_staged"]
-                            allowed=verify_workspace(self.workspace,repository_root=self.repository_root)
+                            allowed=None if self.operational else verify_workspace(self.workspace,repository_root=self.repository_root)
                             revision=request.get("revision")
                             if revision is not None and (mode is not LoadMode.CORRELATION or request.get("zips")!=[]):
                                 raise SelectionError("Uma revisão de lote recebe somente scripts SQL.")
                             zip_names=[] if revision is not None else request.get("zips")
                             script_names=request.get("scripts") if mode is LoadMode.CORRELATION else []
                             # Revalidate manifest; process the received bytes, never the fixture path.
-                            if revision is None:
-                                selected_paths(zip_names,allowed,".zip")
-                            if mode is LoadMode.CORRELATION:
-                                selected_paths(script_names,allowed,".sql")
+                            if self.operational:
+                                for names,suffix,required in ((zip_names,".zip",revision is None),
+                                        (script_names,".sql",mode is LoadMode.CORRELATION)):
+                                    if (type(names) is not list or (required and not names)
+                                            or (not required and names)
+                                            or len(set(names))!=len(names)
+                                            or any(n not in staged or not staged[n].name.lower().endswith(suffix) for n in names)):
+                                        raise SelectionError("Seleção inválida.")
+                            else:
+                                if revision is None:
+                                    selected_paths(zip_names,allowed,".zip")
+                                if mode is LoadMode.CORRELATION:
+                                    selected_paths(script_names,allowed,".sql")
                             if set(zip_names+script_names)!=set(staged):
                                 raise SelectionError("Seleção não corresponde à transferência.")
                             zips=[staged[n] for n in zip_names]
@@ -259,7 +270,7 @@ class Session:
                                 outcome={"phase":"error","message":"Limpeza temporária não confirmada. Os resultados persistidos permanecem; encerre e reabra a sessão."}
                     self.change(**outcome)
         except Exception:
-            self.change(phase="fatal",message="Não foi possível abrir o armazenamento sintético.")
+            self.change(phase="fatal",message="Não foi possível abrir o armazenamento local.")
 
     def close(self):
         self.cancel.set()
@@ -274,6 +285,10 @@ class LocalServer(HTTPServer):
         self.stage=stage
         self.token=token_urlsafe(32)
         from .transport import open_local_source
+        self.operational=getattr(session,"operational",False)
+        if self.operational and sources:
+            raise ValueError("Modos de origem incompatíveis.")
+        self.reservations=UploadReservations(stage) if self.operational else None
         self.approved={}
         for p in sources.values():
             with open_local_source(p) as stream:
@@ -386,7 +401,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             if self.path=="/upload":
-                self.receive_fixture()
+                if self.server.operational:
+                    self.receive_operational()
+                else:
+                    self.receive_fixture()
                 return
             if self.headers.get("Transfer-Encoding") or self.headers.get_content_type()!="application/json":
                 raise ValueError("Formato recusado.")
@@ -410,19 +428,27 @@ class Handler(BaseHTTPRequestHandler):
             if op=="status":
                 value=session.status()
             elif op=="fixtures":
-                value={"environments":[e.value for e in Environment],"max_files":IngestLimits().max_files}
+                value={"environments":[e.value for e in Environment],"max_files":IngestLimits().max_files,
+                       "operational":self.server.operational}
             elif op=="upload_reset":
                 if session.status()["phase"] not in ("ready","done","error"):
                     raise UploadRejected("UPLOAD_BUSY","Existe uma operação em andamento.")
                 self.server.stage.reset()
+                if self.server.reservations is not None:
+                    self.server.reservations.reset()
                 value={"ok":True}
             elif op=="upload_check":
                 name=req.get("name")
                 if type(name) is not str:
                     raise UploadRejected("UPLOAD_NAME","Nome de arquivo inválido.")
-                self.server.stage.remove(name)
-                self.check_fixture(name,req.get("size"))
-                value={"ok":True}
+                if self.server.operational:
+                    if session.status()["phase"] not in ("ready","done","error"):
+                        raise UploadRejected("UPLOAD_BUSY","Existe uma operação em andamento.")
+                    value={"ok":True,"id":self.server.reservations.reserve(name,req.get("size"))}
+                else:
+                    self.server.stage.remove(name)
+                    self.check_fixture(name,req.get("size"))
+                    value={"ok":True}
             elif op=="cancel":
                 session.request_cancel()
                 value={"ok":True}
@@ -439,6 +465,8 @@ class Handler(BaseHTTPRequestHandler):
                     names=zips+scripts
                     if not names or len(names)>IngestLimits().max_files or not all(type(n) is str and n in self.server.stage.entries for n in names):
                         raise ValueError("Arquivo não enviado.")
+                    if self.server.reservations is not None and self.server.reservations.pending:
+                        raise ValueError("Transferências pendentes.")
                     req["_staged"]=self.server.stage.select(names)
                 value={"job":session.submit(req)}
                 if op=="ingest":
@@ -469,6 +497,35 @@ class Handler(BaseHTTPRequestHandler):
             raise UploadRejected("UPLOAD_SIZE","O tamanho difere do arquivo sintético autorizado. Selecione a fixture deste workspace.")
         self.server.stage.budget(name,size)
         return digest
+
+    def receive_operational(self):
+        if self.server.session.status()["phase"] not in ("ready","done","error"):
+            raise UploadRejected("UPLOAD_BUSY","Existe uma operação em andamento.")
+        ids=self.headers.get_all("X-Upload-Id",[])
+        if len(ids)!=1 or self.headers.get_content_type()!="application/octet-stream":
+            raise UploadRejected("UPLOAD_FORMAT","Transferência inválida.")
+        size=self._body_length()
+        try:
+            name=self.server.reservations.consume(ids[0],size)
+        except ValueError:
+            raise UploadRejected("UPLOAD_NOT_APPROVED","Transferência não autorizada ou expirada.") from None
+        actual=hashlib.sha256()
+        deadline=time.monotonic()+120
+        with self.server.stage.writer(name,size,None,key=ids[0]) as stream:
+            while self._body_remaining:
+                remaining=deadline-time.monotonic()
+                if remaining<=0:
+                    raise UploadRejected("UPLOAD_TIMEOUT","Tempo de transferência excedido.")
+                self.connection.settimeout(min(5,remaining))
+                block=self._read_body(min(self._body_remaining,64*1024))
+                if not block:
+                    raise UploadRejected("UPLOAD_INCOMPLETE","Transferência incompleta.")
+                stream.write(block)
+                actual.update(block)
+        if not compare_digest(self.server.stage.entries[ids[0]].expected_sha256,actual.hexdigest()):
+            self.server.stage.remove(ids[0])
+            raise UploadRejected("UPLOAD_HASH","Integridade da transferência não confirmada.")
+        self.json_reply(200,{"id":ids[0],"bytes":size,"verified":True})
 
     def receive_fixture(self):
         # The candidate keeps the manifest gate, but processes the uploaded bytes.
@@ -507,6 +564,14 @@ def launch(workspace,repository_root):
     with open_stage(workspace) as stage:
         session=Session(workspace,repository_root,stage)
         _serve(session,sources,stage)
+
+
+def _launch_analysis_candidate(workspace,repository_root):
+    """Internal OP1 entry; no public CLI until the dedicated security gate."""
+    from .operational_workspace import open_analysis_workspace
+    with open_analysis_workspace(workspace,repository_root) as root:
+        with open_stage(root) as stage:
+            _serve(Session(root,repository_root,stage,operational=True),{},stage)
 
 
 def _serve(session,sources,stage):

@@ -2,6 +2,7 @@
 from contextlib import contextmanager, ExitStack
 from pathlib import Path
 import os
+import hashlib
 import re
 import shutil
 from uuid import uuid4
@@ -75,9 +76,10 @@ class StageStore:
             self._delete(p)
 
     @contextmanager
-    def writer(self,name,size,digest):
-        self.remove(name)
-        self.budget(name,size)
+    def writer(self,name,size,digest,*,key=None):
+        key=name if key is None else key
+        self.remove(key)
+        self.budget(key,size)
         path=self.path(name)
         created=False
         try:
@@ -89,7 +91,10 @@ class StageStore:
             self.verify(path)
             if path.stat().st_size!=size:
                 raise StageError("Tamanho temporário divergente.")
-            self.entries[name]=Source(path,name,digest,size)
+            if digest is None:
+                with path.open("rb") as received:
+                    digest=hashlib.file_digest(received,"sha256").hexdigest()
+            self.entries[key]=Source(path,name,digest,size)
         except BaseException:
             if created:
                 self._delete(path)
