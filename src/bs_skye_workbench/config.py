@@ -27,7 +27,7 @@ class Settings:
 
 @dataclass(frozen=True, slots=True)
 class IngestLimits:
-    max_files: int = 32
+    max_files: int = 64
     max_archive_bytes: int = 512 * 1024**2
     max_batch_bytes: int = 2 * 1024**3
     max_members: int = 128
