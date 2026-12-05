@@ -307,6 +307,8 @@ function renderReviewDetail(data,id,block){
     link("Ver evidência SQL / offsets","block_detail",block));
   const scope=card("Identidade e escopo da revisão");
   scope.append(pairs([["UUID raiz",r[3]],["UUID atributo",r[4]],["UUID brick",r[5]],["Text-ID cabeçalho (prévia)",r[6]],["Brick cabeçalho (prévia)",r[7]],["Text-ID SQL (prévia)",r[8]],["Raízes Product válidas no escopo",data.scope_roots_capped?"2 ou mais":data.scope_roots],["Definition no escopo",data.scope_definition?data.scope_definition[1]+" · ID "+data.scope_definition[0]:null]]));
+  const checkLabels={MATCH:"Correspondência observada",NOT_OBSERVED:"Não localizado",AMBIGUOUS:"Ambíguo",NOT_CONFIRMED:"Não confirmado",KIND_OR_IDENTITY_MISMATCH:"Tipo de elemento ou identidade divergente",MISMATCH:"Divergente",NOT_EVALUATED:"Não avaliado"};
+  scope.append(pairs([["Identidade raiz",checkLabels[data.checks.root]],["Identidade atributo",checkLabels[data.checks.attribute]],["Identidade brick",checkLabels[data.checks.brick]],["Contexto do brick",checkLabels[data.checks.brick_context]],["Text-ID",checkLabels[data.checks.text_id]]]));
   if(data.field){
     const f=data.field;scope.append(pairs([["Atributo observado",f[1]],["Brick observado",f[2]],["Default do campo observado",f[3]],["Tipo provável",data.default_type]]));
     if(data.default_preview.length)scope.append(el("div",data.default_preview[0][1],"value"));
