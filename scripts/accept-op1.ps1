@@ -38,12 +38,20 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Regression failed. Package and gate not started.' }
     Write-Host '=== 2 - BUILD PORTATIL REPRODUZIVEL ==='
     if (-not $RuntimeZip) {
-        $RuntimeZip = Join-Path $base 'python-3.13.14-embeddable-amd64.zip'
+        $RuntimeZip = Join-Path $base 'python-3.13.14-embed-amd64.zip'
         Write-Host 'Obtaining official embedded runtime ZIP (build only; no installation).'
-        Invoke-WebRequest -UseBasicParsing -Uri 'https://www.python.org/ftp/python/3.13.14/python-3.13.14-embeddable-amd64.zip' -OutFile $RuntimeZip
+        Invoke-WebRequest -UseBasicParsing -Uri 'https://www.python.org/ftp/python/3.13.14/python-3.13.14-embed-amd64.zip' -OutFile $RuntimeZip
     }
     $RuntimeZip = (Resolve-Path -LiteralPath $RuntimeZip).Path
-    if ((Get-FileHash -LiteralPath $RuntimeZip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '90b4e5b9898b72d744650524bff92377c367f44bd5fbd09e3148656c080ad907') { throw 'Official runtime SHA256 mismatch.' }
+    $expectedRuntimeHash = '90b4e5b9898b72d744650524bff92377c367f44bd5fbd09e3148656c080ad907'
+    $actualRuntimeHash = (Get-FileHash -LiteralPath $RuntimeZip -Algorithm SHA256).Hash.ToLowerInvariant()
+    Write-Host ('Runtime bytes: ' + (Get-Item -LiteralPath $RuntimeZip).Length)
+    Write-Host ('Runtime SHA256: ' + $actualRuntimeHash)
+    if ($actualRuntimeHash -ne $expectedRuntimeHash) {
+        Write-Host ('Expected SHA256: ' + $expectedRuntimeHash)
+        throw 'Official runtime SHA256 mismatch. Do not extract or execute.'
+    }
+    Write-Host 'RUNTIME_SHA256 PASS'
     foreach ($target in @($package,$repeat)) {
         & $PythonExe (Join-Path $repo 'scripts\build-op1.py') --commit $ExpectedCommit --runtime $RuntimeZip --output $target
         if ($LASTEXITCODE -ne 0) { throw 'Package build failed.' }
