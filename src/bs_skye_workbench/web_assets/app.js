@@ -244,8 +244,8 @@ async function openView(view,id,after=0,extra={},push=true){
       definitionLabel.append(definitionSelect);bar.append(definitionLabel);
     }
     const definitionFilter=()=>definitionSelect?{definition:definitionSelect.value?Number(definitionSelect.value):null}:{};
-    bar.append(label,typeLabel,btn("Aplicar",()=>{stack=[];return openView(view,id,0,{...extra,...definitionFilter(),default_state:select.value||null,default_type:typeSelect.value||null},false);},"primary"),
-      btn("Limpar filtros",()=>{stack=[];return openView(view,id,0,{...extra,...(definitionSelect?{definition:null}:{}),default_state:null,default_type:null},false);}));
+    bar.append(label,typeLabel,btn("Aplicar",()=>{if(definitionSelect)stack=[];return openView(view,id,0,{...extra,...definitionFilter(),default_state:select.value||null,default_type:typeSelect.value||null},false);},"primary"),
+      btn("Limpar filtros",()=>{if(definitionSelect)stack=[];return openView(view,id,0,{...extra,...(definitionSelect?{definition:null}:{}),default_state:null,default_type:null},false);}));
     filters.append(bar,el("p","O valor original é preservado. O tipo provável é apenas uma inferência; funções e formatos ambíguos exigem revisão humana. Use Ver propriedades para conferir espaços externos, sugestão decimal e origem.","muted"));$("screen").append(filters);
   }
   const specs={
