@@ -19,7 +19,7 @@ from .windows import WindowsControlError
 from .domain.contracts import LoadMode, LoadContext, Environment
 from .persistence.storage import _open_candidate
 from .reporting import report_rows
-from .web_queries import fields, field_detail, properties, text_preview, batch_review, audit_overview, element_attributes, artifact_versions, catalog_versions, catalog_fields, catalog_history, catalog_attempts, catalog_history_executions, PAGE
+from .web_queries import fields, field_detail, properties, text_preview, literal_piece, batch_review, audit_overview, element_attributes, artifact_versions, catalog_versions, catalog_fields, catalog_history, catalog_attempts, catalog_history_executions, PAGE
 from .timekeeping import format_utc
 from .config import IngestLimits
 
@@ -119,6 +119,8 @@ def query(ops, catalog, correlation, request):
         return field_detail(ops._db,key)
     if method=="properties":
         return properties(ops._db,key,after)
+    if method=="literal_piece":
+        return literal_piece(ops._db,key,request.get("seq",0),request.get("offset",0))
     if method=="text_fragments":
         return text_preview(ops._db,key,after)
     if method=="batch" and mode is LoadMode.CORRELATION:
