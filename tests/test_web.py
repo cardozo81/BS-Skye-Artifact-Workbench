@@ -262,3 +262,20 @@ class FunctionalQueries(unittest.TestCase):
         self.assertEqual(len(runs),1)
         self.assertEqual(runs[0][1],"Importação de Definitions")
         self.assertEqual(query(self.ops,self.catalog,self.correlation,{"view":"catalog_version","id":attempts[0][5]})[0],attempts[0][5])
+
+    def test_default_filters_do_not_confuse_missing_resolution_with_absence(self):
+        rows=fields(self.db,self.c,default_state="PRESENT")
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0][7]," 0 false & ' ")
+        self.assertEqual(fields(self.db,self.c,default_state="EMPTY"),[])
+        version=catalog_versions(self.db)[0][0]
+        self.assertEqual(query(self.ops,self.catalog,self.correlation,
+            {"view":"catalog_fields","id":version,"default_state":"PRESENT"}),rows)
+        with self.assertRaises(ValueError):
+            fields(self.db,self.c,default_state="invalid")
+        node=rows[0][0]
+        self.db.execute("DELETE FROM attribute_defaults WHERE node_id=?",(node,))
+        self.assertEqual(fields(self.db,self.c,default_state="ABSENT"),[])
+        self.assertEqual(fields(self.db,self.c,default_state="INDETERMINATE")[0][0],node)
+        self.assertEqual(field_detail(self.db,node)["identity"][6],"INDETERMINATE")
+        self.assertIsNone(field_detail(self.db,node)["default_preview"])
