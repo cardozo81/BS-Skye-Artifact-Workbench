@@ -65,7 +65,7 @@ def classify_default(db,state,node):
     remaining=_CLASSIFY_LIMIT
     # Bound both the returned text and Python allocation; stop at a partial fragment.
     for piece,length in db.execute("""SELECT substr(value,1,?),length(value) FROM xml_text
-                                  WHERE node_id=? ORDER BY seq""",(_CLASSIFY_LIMIT,node)):
+                                  WHERE node_id=? AND length(value)>0 ORDER BY seq""",(_CLASSIFY_LIMIT,node)):
         if length>remaining:
             parts.append(piece[:remaining])
             return classify_literal("".join(parts),complete=False)
