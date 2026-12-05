@@ -80,3 +80,8 @@ Central HTML local única e extensível, acesso independente aos módulos e audi
 ## Replanejamento OP1 — decisão aprovada pelo proprietário
 
 #7 bloqueada por evidência externa indisponível; hipótese MySQL 8.4 não confirmada. O próximo lote executável é #12, entrega macro independente e sem geração. A fila acima prevalece sobre os registros históricos de ordem. #12 reúne segurança operacional, importação local, relatório funcional e distribuição parcial; os sublotes A–E e critérios detalhados estão na issue. #9 continua responsável pela distribuição do escopo integral e deve reutilizar a entrega parcial, não duplicar infraestrutura. #10 é homologação final, não substituída por OP1. Após #12, retomar #7 quando houver insumos autorizados, sem repetir provas antigas. Não fechar #7/#8 para contornar dependências. A liberação de dados reais para análise requer gate próprio de segurança e aceite explícito; a geração continua proibida. A decisão de escopo de geração segue generation-contract.md e não é parte de OP1.
+
+
+### OP1 — estratégia de aceite e distribuição
+
+Candidato único de análise em #12, com migração v7 aditiva e transporte operacional interno exercitado pelo gate sintético. Distribuição candidata via runtime embeddable amd64 oficial, pacote reprodutível e validação integrada. O resultado macro não libera automaticamente uso real: após aprovação Windows e visual, habilitar entrada operacional explicitamente e confirmar prova real local autorizada e preservação em atualização de código; somente então fechar #12 no escopo parcial. #7/#8 permanecem abertas.
