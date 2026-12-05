@@ -73,7 +73,7 @@ def query(ops, catalog, correlation, request):
         return catalog_versions(ops._db,after=after,search=request.get("search"),root=request.get("root"),
                                 origin=request.get("origin"),day=request.get("day"),version=request.get("version"))
     if method=="catalog_fields":
-        return catalog_fields(ops._db,identifier(request.get("id")),after)
+        return catalog_fields(ops._db,identifier(request.get("id")),after,default_state=request.get("default_state"))
     if method=="catalog_history":
         return catalog_history(ops._db,after=after)
     if method in ("catalog_attempts","catalog_history_executions"):
@@ -114,7 +114,7 @@ def query(ops, catalog, correlation, request):
         if ops._db.execute("SELECT mode FROM loads WHERE id=?",(key,)).fetchone()!=(mode.value,):
             raise ValueError("Carga não pertence ao módulo.")
     if method=="fields":
-        return fields(ops._db,key,after)
+        return fields(ops._db,key,after,default_state=request.get("default_state"))
     if method=="field_detail":
         return field_detail(ops._db,key)
     if method=="properties":
