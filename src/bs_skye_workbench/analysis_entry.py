@@ -7,7 +7,7 @@ from .persistence.storage import _open_candidate
 from .upload_stage import open_stage
 from .windows import WindowsApi, WindowsControlError
 
-APP_VERSION="OP1-analysis-1"
+APP_VERSION="OP1-analysis-2"
 
 
 def default_workspace():
@@ -33,7 +33,12 @@ def run(workspace,repository_root,*,verify_only=False):
                     counts={table:db.execute("SELECT count(*) FROM "+table).fetchone()[0]
                             for table in ("loads","load_artifacts","definition_lot_revisions","sql_blocks",
                                           "sql_functional_review","retained_sql_sources")}
+                    defaults=dict(db.execute("""SELECT coalesce(d.state,'MISSING_RESOLUTION'),count(*)
+                        FROM definition_entities e LEFT JOIN attribute_defaults d ON d.node_id=e.node_id
+                        JOIN snapshots s ON s.id=e.snapshot_id JOIN catalog_items c ON c.id=s.item_id
+                        WHERE e.kind='ProductPolicyAttribute' AND c.state='SUCCEEDED'
+                        GROUP BY coalesce(d.state,'MISSING_RESOLUTION')"""))
                     return {"status":"PASS","schema":db.execute("PRAGMA user_version").fetchone()[0],
-                            "counts":counts,"generation":"BLOCKED"}
+                            "counts":counts,"default_states":defaults,"generation":"BLOCKED"}
             from .web_local import Session, _serve
             _serve(Session(private,repository_root,stage,operational=True,released=True),{},stage)
