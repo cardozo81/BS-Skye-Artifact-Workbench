@@ -347,3 +347,36 @@ class FunctionalQueries(unittest.TestCase):
         for invalid in ("UNKNOWN",[],True):
             with self.assertRaises(ValueError):
                 fields(self.db,load,default_type=invalid)
+
+    def test_catalog_selected_versions_fields_and_definition_filter(self):
+        versions=catalog_versions(self.db)
+        ids=[r[0] for r in versions]
+        self.assertEqual(len(ids),2)
+        # Both versions have the same filename/root; they must remain distinct.
+        self.assertEqual(versions[0][1],versions[1][1])
+        before=self.db.total_changes
+        def selected(**extra):
+            return query(self.ops,self.catalog,self.correlation,
+                {"view":"catalog_selection_fields","ids":ids,**extra})
+        rows=selected()
+        self.assertEqual(len(rows),2)
+        self.assertEqual({r[9] for r in rows},set(ids))
+        self.assertEqual(len({r[0] for r in rows}),2)
+        for aid in ids:
+            filtered=selected(definition=aid,default_state="PRESENT",default_type="STRING")
+            self.assertEqual(len(filtered),1)
+            self.assertEqual(filtered[0][9],aid)
+            self.assertEqual(filtered[0][:9],catalog_fields(self.db,aid)[0])
+        self.assertEqual(selected(default_type="FUNCTION"),[])
+        self.assertEqual(selected(default_state="EMPTY"),[])
+        self.assertEqual(selected(after=rows[0][0]),rows[1:])
+        self.assertEqual(self.db.total_changes,before)
+        sql_id=artifact_versions(self.db,"SQL_SCRIPT")[0][0]
+        for invalid in ([],[ids[0],ids[0]],[sql_id],[999999],[True],list(range(1,34))):
+            with self.subTest(invalid=invalid),self.assertRaises(ValueError):
+                selected(ids=invalid)
+        for outside in (999999,sql_id,True,"1"):
+            with self.subTest(outside=outside),self.assertRaises(ValueError):
+                selected(definition=outside)
+        with self.assertRaises(ValueError):
+            selected(ids=[ids[0]],definition=ids[1])
