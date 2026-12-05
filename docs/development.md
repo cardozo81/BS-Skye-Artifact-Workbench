@@ -101,3 +101,8 @@ Base comparativa bd20701f8ce63cce74a227bd925b9b030d9a118e. Executar apenas o pro
 ## OP1 — entrega de classificação e filtros
 
 Base 05095b18a1a0f4f017f64d4160e387fed4dbf689. Procedimento scripts/accept-op1-default-types.ps1: testes focados test_functional_review.py e test_web.py, distribuição versionada com runtime e manifesto verificados, banco v7 preservado e consulta do acervo existente. Cobrir espaços, literal fragmentado, formatos ambíguos, prefixos, filtros combinados e paginação além da primeira página. Não repetir benchmark de escala somente por esta alteração de consulta; resultados do gate OP1-PERF e tempos detalhados ainda necessários para homologar performance. Não exigir nova importação real apenas para classificação. Caso nova carga autorizada seja feita, retornar somente métricas agregadas sanitizadas. Não modificar originais, executar SQL ou gerar saída.
+
+
+## OP1 — consulta multi-Definition e aceite anterior
+
+Proprietário aprovou versão 4ae7254a44d191b9391169ab680243bb934283b5: Windows Python 3.13.14/SQLite 3.50.4, testes focados 26/26, runtime, pacote reproduzível, manifesto, isolamento e preservação binária da base v7 PASS. Não implica aceite da correlação/geração ou de desempenho em escala. Incremento seguinte reutiliza o procedimento accept-op1-default-types.ps1 atualizado; test_web cobre seleção por ocorrência, filtros combinados, IDs inválidos/fora da seleção, paginação e ausência de escrita. Provar visualmente seleção de várias versões e filtro por uma delas; sem reimportação ou novo benchmark de volume por esta alteração.
