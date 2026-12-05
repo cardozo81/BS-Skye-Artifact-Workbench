@@ -7,11 +7,13 @@ PAGE = 40
 PREVIEW = 1000
 
 
-def fields(db, load, after=0, snapshot=None, *, artifact=None):
+def fields(db, load, after=0, snapshot=None, *, artifact=None, default_state=None):
+    if default_state is not None and default_state not in ('PRESENT','EMPTY','ABSENT','UNRESOLVED','AMBIGUOUS','INDETERMINATE'):
+        raise ValueError("Filtro de Default Value inválido.")
     if load is None and artifact is None:
         raise ValueError("Selecione uma versão ou carga.")
     return db.execute("""SELECT e.node_id,c.original_name,coalesce(b.value,'—'),coalesce(a.value,'—'),
-                e.uuid,e.identity_state,coalesce(d.state,'ABSENT'),
+                e.uuid,e.identity_state,coalesce(d.state,'INDETERMINATE'),
                 CASE WHEN d.value_node_id IS NULL THEN NULL ELSE
                     (SELECT substr(t.value,1,?) FROM xml_text t WHERE t.node_id=d.value_node_id ORDER BY seq LIMIT 1) END
         FROM definition_entities e JOIN snapshots s ON s.id=e.snapshot_id
@@ -22,12 +24,13 @@ def fields(db, load, after=0, snapshot=None, *, artifact=None):
         WHERE (? IS NULL OR c.id IN (SELECT x.id FROM effective_catalog_items x WHERE x.load_id=?)) AND (? IS NULL OR c.artifact_id=?)
         AND c.state='SUCCEEDED' AND e.kind='ProductPolicyAttribute'
         AND e.node_id>? AND (? IS NULL OR s.id=?)
-        ORDER BY e.node_id LIMIT ?""",(PREVIEW,load,load,artifact,artifact,after,snapshot,snapshot,PAGE)).fetchall()
+        AND (? IS NULL OR coalesce(d.state,'INDETERMINATE')=?)
+        ORDER BY e.node_id LIMIT ?""",(PREVIEW,load,load,artifact,artifact,after,snapshot,snapshot,default_state,default_state,PAGE)).fetchall()
 
 
 def field_detail(db, node):
     identity=db.execute("""SELECT e.node_id,c.original_name,e.uuid,e.identity_state,coalesce(a.value,'—'),
-        coalesce(b.value,'—'),coalesce(d.state,'ABSENT'),d.value_node_id,s.id,c.artifact_id,
+        coalesce(b.value,'—'),coalesce(d.state,'INDETERMINATE'),d.value_node_id,s.id,c.artifact_id,
         (SELECT definition_origin FROM loads WHERE id=c.load_id)
         FROM definition_entities e JOIN snapshots s ON s.id=e.snapshot_id
         JOIN catalog_items c ON c.id=s.item_id JOIN xml_nodes n ON n.id=e.node_id
@@ -150,11 +153,11 @@ def catalog_versions(db, *, after=0, search=None, root=None, origin=None, day=No
     return [(*row[:6],format_utc(row[6]),*row[7:]) for row in rows]
 
 
-def catalog_fields(db, artifact, after=0):
+def catalog_fields(db, artifact, after=0, *, default_state=None):
     if db.execute("""SELECT 1 FROM load_artifacts a JOIN catalog_items c ON c.artifact_id=a.id
         WHERE a.id=? AND a.kind='DEFINITION_ZIP' AND c.state='SUCCEEDED'""",(artifact,)).fetchone() is None:
         raise ValueError("Versão Definition inexistente.")
-    return fields(db,None,after,artifact=artifact)
+    return fields(db,None,after,artifact=artifact,default_state=default_state)
 
 
 def catalog_history(db, *, after=0):
