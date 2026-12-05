@@ -82,3 +82,8 @@ Migração aditiva sem alterar DDL v1–v6: sql_functional_review por bloco novo
 ## Liberação de análise OP1
 
 Schema permanece v7. Workspace operacional identificado por analysis-workspace.v1 e separado do código e fixtures; não é migração nem conversão automática de bases sintéticas. A prova focada cria dados v7 com fontes da baseline homologada, reabre pela nova entrada e compara conteúdo lógico integral no caso sintético. Política de backup offline, capacidade e retenção em security.md e operational-analysis.md. Não expurgar ou sobrescrever dados.
+
+
+## OP1-PERF — persistência incremental em lotes
+
+O schema v7 e a transação por ZIP permanecem. SnapshotWriter reserva IDs em ordem de leitura sob a conexão escritora exclusiva, limita buffers a 2.048 registros ou 2 Mi caracteres (com possível excesso limitado ao evento validado em curso), grava pais antes de filhos e atributos/textos após os nós. Nós encerrados no mesmo buffer são inseridos com end_seq; nós que atravessam buffers recebem atualização posterior. Resolver somente após descarregar todos os eventos; falhas e cancelamento mantêm rollback por arquivo. Nenhuma redução de FKs, synchronous ou integridade. A equivalência estrutural e ganho de desempenho dependem do aceite macro.
