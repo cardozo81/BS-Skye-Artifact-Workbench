@@ -66,3 +66,8 @@ O gate sintético e UI foram aprovados no SHA 27c8588ed3b55eab810438eff416271bc7
 ### Correção focal de importação OP1
 
 O primeiro uso real revelou falso positivo do limite de token pendente no History quando Expat retorna CurrentByteIndex=-1 por reparse deferido. O cálculo passa a manter o maior offset não negativo observado durante callbacks e após cada chunk. Somente documento raiz History sem namespace recebe limite de 2.097.152 caracteres decodificados por token (soma de nomes/atributos no evento) e janela de bytes pendentes de até 4 MiB + chunk (64 KiB padrão); Product/Definition e History aninhado mantêm limites correntes. Comentários/PI também passam por controle de tamanho; DTD, entidades externas, encoding, profundidade, membros, expansão e CRC mantêm controles. Não desativar reparse deferral. Transação por ZIP e rollback em falha permanecem; nenhum artefato privado ou valor de negócio integra código/testes. Não implica garantia de suporte a todos os históricos arbitrários.
+
+
+## OP1-PERF — acesso a arquivos e capacidade
+
+MOTW (Zone.Identifier) não é indicador suficiente de impedimento de leitura. O navegador não expõe o ADS nem o caminho confiável; preflight lê apenas as primeiras e últimas fatias (até 64 KiB cada), não remove a marca nem modifica originais. Se legível, transferir normalmente; erro de acesso tem orientação contextual, sem inferir causa. Preservar verificação integral de conteúdo, reservas, autorização, CRC, limites e staging. A capacidade nominal passa a 64 ocorrências de importação por carga, mantendo limites de bytes/expansão, espaço e 8 GiB de páginas SQLite; não confundir com o limite independente de 32 membros em lote reutilizável. Capacidade efetiva em escala ainda depende do gate.
