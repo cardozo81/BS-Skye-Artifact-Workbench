@@ -44,8 +44,12 @@ def review_scripts(db,load,after=0):
         WHERE i.load_id=? AND i.id>? GROUP BY i.id ORDER BY i.id LIMIT ?""",(load,after,PAGE)).fetchall()
 
 def review_blocks(db,load,after=0,*,state=None,script=None):
-    if state is not None and (type(state) is not str or state not in REASONS):
-        raise ValueError("Motivo de revisão inválido.")
+    if state is not None:
+        if type(state) is not str or not 1<=len(state)<=128:
+            raise ValueError("Motivo de revisão inválido.")
+        if state not in REASONS and db.execute("SELECT 1 "+_BASE+" WHERE i.load_id=? AND "+_STATE+"=? LIMIT 1",
+                                               (load,state)).fetchone() is None:
+            raise ValueError("Motivo de revisão inválido.")
     if script is not None and (type(script) is not int or not 0<script<2**63 or
             db.execute("SELECT 1 FROM sql_items WHERE id=? AND load_id=?",(script,load)).fetchone() is None):
         raise ValueError("Script fora da revisão.")
@@ -94,34 +98,62 @@ def review_block_detail(db,load,block):
         WHERE c.load_id=? AND c.state='SUCCEEDED' AND s.identity_state='PRESENT'
         AND s.root_uuid=? AND n.name='Product' AND n.namespace='' LIMIT 2""",(load,root)).fetchall()
     field=None
+    checks={
+        "root":"NOT_OBSERVED" if not roots else "AMBIGUOUS" if len(roots)>1 else "NOT_CONFIRMED",
+        "attribute":"NOT_EVALUATED","brick":"NOT_EVALUATED",
+        "brick_context":"NOT_EVALUATED","text_id":"NOT_EVALUATED"}
     if r[15] is not None and len(roots)==1:
         sid,aid,name,root_node=roots[0]
-        def unique(uid):
-            hits=db.execute("SELECT node_id FROM definition_uuid_occurrences WHERE snapshot_id=? AND uuid=? LIMIT 2",
-                            (sid,uid)).fetchall()
-            return hits[0][0] if len(hits)==1 else None
-        if unique(root)==root_node:
-            field=db.execute("""SELECT e.node_id,substr(a.value,1,512),substr(p.value,1,512),
-                  coalesce(d.state,'INDETERMINATE'),d.value_node_id
-                FROM definition_entities e JOIN xml_nodes n ON n.id=e.node_id
-                LEFT JOIN xml_attributes a ON a.node_id=e.node_id AND a.name='name'
-                LEFT JOIN xml_attributes p ON p.node_id=n.parent_id AND p.name='name'
-                LEFT JOIN attribute_defaults d ON d.node_id=e.node_id
-                WHERE e.snapshot_id=? AND e.node_id=? AND e.kind='ProductPolicyAttribute'
-                AND e.identity_state='PRESENT'""",(sid,unique(attribute))).fetchone()
+        def identity(uid,kind=None):
+            hits=db.execute("""SELECT u.node_id,e.kind,e.identity_state
+                FROM definition_uuid_occurrences u LEFT JOIN definition_entities e ON e.node_id=u.node_id
+                WHERE u.snapshot_id=? AND u.uuid=? LIMIT 2""",(sid,uid)).fetchall()
+            if not hits:
+                return "NOT_OBSERVED",None
+            if len(hits)>1:
+                return "AMBIGUOUS",None
+            node,actual,state=hits[0]
+            if kind is not None and (actual!=kind or state!="PRESENT"):
+                return "KIND_OR_IDENTITY_MISMATCH",None
+            return "MATCH",node
+        root_status,root_id=identity(root)
+        checks["root"]="MATCH" if root_status=="MATCH" and root_id==root_node else "NOT_CONFIRMED"
+        if checks["root"]=="MATCH":
+            checks["attribute"],attribute_node=identity(attribute,"ProductPolicyAttribute")
+            checks["brick"],brick_node=identity(r[5],"ProductBrick")
+            if attribute_node is not None:
+                field=db.execute("""SELECT e.node_id,substr(a.value,1,512),substr(p.value,1,512),
+                      coalesce(d.state,'INDETERMINATE'),d.value_node_id
+                    FROM definition_entities e JOIN xml_nodes n ON n.id=e.node_id
+                    LEFT JOIN xml_attributes a ON a.node_id=e.node_id AND a.name='name'
+                    LEFT JOIN xml_attributes p ON p.node_id=n.parent_id AND p.name='name'
+                    LEFT JOIN attribute_defaults d ON d.node_id=e.node_id
+                    WHERE e.node_id=?""",(attribute_node,)).fetchone()
+                # Exact comparisons use complete persisted values, not displayed previews.
+                text_ok=db.execute("""SELECT a.value=ev.header_text_id AND a.value=ev.sql_text_id
+                    FROM sql_observed_evidence ev LEFT JOIN xml_attributes a
+                    ON a.node_id=? AND a.name='name' WHERE ev.block_id=?""",
+                    (attribute_node,block)).fetchone()[0]
+                checks["text_id"]="MATCH" if text_ok==1 else "MISMATCH"
+            if attribute_node is not None and brick_node is not None:
+                context_ok=db.execute("""SELECT n.parent_id=? AND a.value=ev.header_brick
+                    FROM xml_nodes n JOIN sql_observed_evidence ev ON ev.block_id=?
+                    LEFT JOIN xml_attributes a ON a.node_id=? AND a.name='name' WHERE n.id=?""",
+                    (brick_node,block,brick_node,attribute_node)).fetchone()[0]
+                checks["brick_context"]="MATCH" if context_ok==1 else "MISMATCH"
     info=classify_default(db,field[3],field[4]) if field else None
     # The default is an observed field property, not a proposal when context fails.
     preview=text_preview(db,field[4])[:1] if field and field[4] is not None else []
     action=reason(code)[1]
     if code=="STRUCTURAL_CANDIDATE_REVIEW_REQUIRED":
-        if not field or field[3]!="PRESENT" or r[9]!="EMPTY_LITERAL":
+        if not field or field[3]!="PRESENT" or r[9]!="EMPTY_LITERAL" or any(v!="MATCH" for v in checks.values()):
             action="Evidência atual insuficiente para proposta; revisar."
         elif info["review"] or info["kind"] not in ("STRING","NUMERIC"):
             action="Revisão humana do default antes de avaliar preenchimento e comentário."
     exact=_catalog_matches(db,load,root,attribute,r[1])
     nominal=_catalog_matches(db,load,root,attribute,r[1],by_name=True)
     return {"block":r[:15],"reason":reason(code)[0],"action":action,
-            "scope_roots":len(roots),"scope_roots_capped":len(roots)==2,
+            "checks":checks,"scope_roots":len(roots),"scope_roots_capped":len(roots)==2,
             "scope_definition":roots[0][1:3] if len(roots)==1 else None,
             "field":field[:4] if field else None,"default_preview":preview,
             "default_type":default_type_label(info) if info else None,
