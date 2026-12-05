@@ -19,7 +19,7 @@ from .windows import WindowsControlError
 from .domain.contracts import LoadMode, LoadContext, Environment
 from .persistence.storage import _open_candidate
 from .reporting import report_rows
-from .web_queries import fields, field_detail, properties, text_preview, literal_piece, batch_review, audit_overview, element_attributes, artifact_versions, catalog_versions, catalog_fields, catalog_history, catalog_attempts, catalog_history_executions, PAGE
+from .web_queries import fields, field_detail, properties, text_preview, literal_piece, batch_review, audit_overview, element_attributes, artifact_versions, catalog_versions, catalog_fields, catalog_selection_fields, catalog_history, catalog_attempts, catalog_history_executions, PAGE
 from .timekeeping import format_utc
 from .config import IngestLimits
 
@@ -72,6 +72,9 @@ def query(ops, catalog, correlation, request):
     if method=="catalog_versions":
         return catalog_versions(ops._db,after=after,search=request.get("search"),root=request.get("root"),
                                 origin=request.get("origin"),day=request.get("day"),version=request.get("version"))
+    if method=="catalog_selection_fields":
+        return catalog_selection_fields(ops._db,request.get("ids"),after,definition=request.get("definition"),
+                                        default_state=request.get("default_state"),default_type=request.get("default_type"))
     if method=="catalog_fields":
         return catalog_fields(ops._db,identifier(request.get("id")),after,default_state=request.get("default_state"),default_type=request.get("default_type"))
     if method=="catalog_history":
