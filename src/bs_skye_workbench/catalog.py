@@ -37,11 +37,44 @@ def _qualified(name):
 
 
 class SnapshotWriter:
+    """Bounded event batches in the existing per-archive transaction.
+
+    IDs are allocated in encounter order by the single SQLite writer.
+    Parents are inserted before children; closed nodes in the current batch
+    are inserted with end_seq already populated.
+    """
+    MAX_ROWS = 2048
+    MAX_CHARS = 2 * 1024**2
+
     def __init__(self, db, item_id):
         self.db, self.item_id = db, item_id
         self.snapshot = None
         self.stack = []
         self.seq = 0
+        self.next_id = db.execute("SELECT coalesce(max(id),0)+1 FROM xml_nodes").fetchone()[0]
+        self.nodes = []
+        self.pending = {}
+        self.attributes = []
+        self.text = []
+        self.namespaces = []
+        self.ends = []
+        self.chars = 0
+
+    def flush(self):
+        self.db.executemany(
+            "INSERT INTO xml_nodes(id,snapshot_id,parent_id,seq,end_seq,namespace,name,section) VALUES (?,?,?,?,?,?,?,?)",
+            self.nodes)
+        self.db.executemany("INSERT INTO xml_attributes VALUES (?,?,?)", self.attributes)
+        self.db.executemany("INSERT INTO xml_text VALUES (?,?,?)", self.text)
+        self.db.executemany("INSERT INTO xml_namespaces VALUES (?,?,?,?)", self.namespaces)
+        self.db.executemany("UPDATE xml_nodes SET end_seq=? WHERE id=?", self.ends)
+        self.nodes.clear()
+        self.pending.clear()
+        self.attributes.clear()
+        self.text.clear()
+        self.namespaces.clear()
+        self.ends.clear()
+        self.chars = 0
 
     def emit(self, event: XmlEvent):
         if self.snapshot is None:
@@ -50,32 +83,41 @@ class SnapshotWriter:
             self.seq = 0
         self.seq += 1
         if event.kind == "namespace":
-            self.db.execute("INSERT INTO xml_namespaces VALUES (?,?,?,?)",
-                            (self.snapshot,self.seq,event.name,event.text))
+            self.namespaces.append((self.snapshot,self.seq,event.name,event.text))
+            self.chars += len(event.name) + len(event.text)
         elif event.kind == "start":
             ns, name = _qualified(event.name)
             parent = self.stack[-1] if self.stack else None
             section = parent[1] if parent else "CURRENT"
-            # History and Comments are kept apart; don't interpret their embedded objects as current.
             if section == "CURRENT" and name in ("History","Comments"):
                 section = "HISTORY" if name == "History" else "COMMENTS"
-            node = self.db.execute(
-                "INSERT INTO xml_nodes(snapshot_id,parent_id,seq,namespace,name,section) VALUES (?,?,?,?,?,?)",
-                (self.snapshot,parent[0] if parent else None,self.seq,ns,name,section)).lastrowid
-            self.db.executemany("INSERT INTO xml_attributes VALUES (?,?,?)",
-                                ((node,k,v) for k,v in event.attributes))
+            node = self.next_id
+            self.next_id += 1
+            row = [node,self.snapshot,parent[0] if parent else None,self.seq,None,ns,name,section]
+            self.nodes.append(row)
+            self.pending[node] = row
+            self.attributes.extend((node,k,v) for k,v in event.attributes)
+            self.chars += len(ns) + len(name) + sum(len(k)+len(v) for k,v in event.attributes)
             self.stack.append((node,section))
         elif event.kind == "text":
             if self.stack:
-                self.db.execute("INSERT INTO xml_text VALUES (?,?,?)",(self.stack[-1][0],self.seq,event.text))
+                self.text.append((self.stack[-1][0],self.seq,event.text))
+                self.chars += len(event.text)
         elif event.kind == "end":
             node,_ = self.stack.pop()
-            self.db.execute("UPDATE xml_nodes SET end_seq=? WHERE id=?",(self.seq,node))
+            if node in self.pending:
+                self.pending[node][4] = self.seq
+            else:
+                self.ends.append((self.seq,node))
         elif event.kind == "document_end":
             if self.stack:
                 raise IngestError("XML_INCOMPLETE")
+            self.flush()
             resolve_snapshot(self.db,self.snapshot)
             self.snapshot = None
+        if (len(self.nodes)+len(self.attributes)+len(self.text)+len(self.namespaces)+len(self.ends)
+                >= self.MAX_ROWS or self.chars >= self.MAX_CHARS):
+            self.flush()
 
 
 def _children(db, node, ns, name):
