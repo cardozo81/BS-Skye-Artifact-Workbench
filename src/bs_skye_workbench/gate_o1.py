@@ -34,7 +34,7 @@ def require(value,code):
         raise RuntimeError(code)
 
 
-def generate(workspace,repository_root,*,observed_product=False):
+def generate(workspace,repository_root,*,observed_product=False,second_root=None):
     raw=local_path(workspace)
     api=WindowsApi()
     actor=api.actor()
@@ -54,7 +54,8 @@ def generate(workspace,repository_root,*,observed_product=False):
                           ("sample-invalid.zip",b"<broken>")):
             with zipfile.ZipFile(workspace/name,"w",compression=zipfile.ZIP_DEFLATED) as archive:
                 if observed_product and name!="sample-invalid.zip":
-                    archive.writestr("arbitrary.xml",PRODUCT)
+                    product=PRODUCT.replace(ROOT.encode(),second_root.encode()) if second_root and name=="sample-b.zip" else PRODUCT
+                    archive.writestr("arbitrary.xml",product)
                     archive.writestr("Editor/History.log",b"<History><Entry Op='synthetic'/></History>")
                     archive.writestr("Editor/Comments.xml",f"<Comments><Comment Uuid='{ATTRIBUTE}'><Content>{name}</Content></Comment></Comments>")
                 else:

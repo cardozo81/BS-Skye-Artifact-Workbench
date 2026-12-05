@@ -3,11 +3,13 @@ import hashlib
 import io
 import json
 import sqlite3
+import tempfile
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
 from threading import Thread
 
+from bs_skye_workbench.upload_stage import StageStore
 from bs_skye_workbench.web_local import LocalServer, authorized, identifier, selected_paths, query, MAX_REQUEST
 from bs_skye_workbench.web_queries import fields, field_detail, batch_review, audit_overview, artifact_versions, catalog_versions, catalog_fields
 from bs_skye_workbench.catalog import CatalogService
@@ -49,7 +51,10 @@ class HttpContracts(unittest.TestCase):
         class FakeSession:
             def status(self):
                 return {"phase":"ready","job":0}
-        self.server=LocalServer(FakeSession(),{})
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.stage=StageStore(Path(tmp.name),free=lambda _:10*1024**3)
+        self.server=LocalServer(FakeSession(),{},self.stage)
         self.thread=Thread(target=self.server.serve_forever,daemon=True)
         self.thread.start()
         self.addCleanup(self.server.server_close)
@@ -93,13 +98,13 @@ class HttpContracts(unittest.TestCase):
         self.assertEqual(self.call("POST","/upload",raw,{**headers,"Authorization":"Bearer bad"})[0],403)
         self.assertEqual(self.call("POST","/upload",raw,{**headers,"X-Artifact-Name":"../sample-a.zip"})[0],400)
         self.assertEqual(self.call("POST","/upload",b"x"*len(raw),headers)[0],400)
-        self.assertNotIn("sample-a.zip",self.server.verified)
+        self.assertNotIn("sample-a.zip",self.stage.entries)
         self.assertEqual(self.call("POST","/upload",raw,headers)[0],200)
-        self.assertIn("sample-a.zip",self.server.verified)
+        self.assertIn("sample-a.zip",self.stage.entries)
         status,_,body=self.call("POST","/upload",raw+b"x",headers)
         self.assertEqual(status,400)
         self.assertEqual(json.loads(body)["code"],"UPLOAD_SIZE")
-        self.assertNotIn("sample-a.zip",self.server.verified)
+        self.assertNotIn("sample-a.zip",self.stage.entries)
 
     def test_upload_preflight_and_recovery(self):
         raw=b"synthetic test"
@@ -113,24 +118,31 @@ class HttpContracts(unittest.TestCase):
         self.assertEqual(check("unknown.zip",len(raw))[1]["code"],"UPLOAD_NOT_APPROVED")
         self.assertEqual(check("sample-a.zip",0)[1]["code"],"UPLOAD_LIMIT")
         self.assertEqual(check("sample-a.zip",len(raw)),(200,{"ok":True}))
-        self.assertNotIn("sample-a.zip",self.server.verified)
+        self.assertNotIn("sample-a.zip",self.stage.entries)
         upload={**headers,"Content-Type":"application/octet-stream","X-Artifact-Name":"sample-a.zip"}
         self.assertEqual(self.call("POST","/upload",raw,upload)[0],200)
-        self.assertIn("sample-a.zip",self.server.verified)
+        self.assertIn("sample-a.zip",self.stage.entries)
         self.assertEqual(check("sample-a.zip",len(raw)+1)[0],400)
-        self.assertNotIn("sample-a.zip",self.server.verified)
+        self.assertNotIn("sample-a.zip",self.stage.entries)
         self.assertEqual(self.call("POST","/upload",raw,upload)[0],200)
 
     def test_upload_reset_revokes_previous_verification(self):
-        self.server.verified.add("sample-a.zip")
+        raw=b"synthetic test"
+        self.server.approved["sample-a.zip"]=(len(raw),hashlib.sha256(raw).hexdigest())
+        upload={"Content-Type":"application/octet-stream","Origin":"http://"+self.server.host,
+                "Authorization":"Bearer "+self.server.token,"X-Artifact-Name":"sample-a.zip"}
+        self.assertEqual(self.call("POST","/upload",raw,upload)[0],200)
+        staged=self.stage.entries["sample-a.zip"].path
+        self.assertEqual(staged.read_bytes(),raw)
         body=json.dumps({"op":"upload_reset"})
         headers={"Content-Type":"application/json","Origin":"http://"+self.server.host,
                  "Authorization":"Bearer "+self.server.token}
         self.assertEqual(self.call("POST","/api",body,{**headers,"Authorization":"Bearer bad"})[0],403)
-        self.assertIn("sample-a.zip",self.server.verified)
+        self.assertIn("sample-a.zip",self.stage.entries)
         status,_,payload=self.call("POST","/api",body,headers)
         self.assertEqual((status,json.loads(payload)),(200,{"ok":True}))
-        self.assertEqual(self.server.verified,set())
+        self.assertEqual(self.stage.entries,{})
+        self.assertFalse(staged.exists())
         ingest=json.dumps({"op":"ingest","zips":["sample-a.zip"],"scripts":[]})
         self.assertEqual(self.call("POST","/api",ingest,headers)[0],400)
 
@@ -239,3 +251,14 @@ class FunctionalQueries(unittest.TestCase):
         with self.assertRaises(ValueError):
             catalog_fields(self.db,sql)
         self.assertEqual(self.db.execute("SELECT count(*) FROM load_artifacts").fetchone(),counts)
+
+    def test_catalog_history_excludes_sql_execution_and_virtual_reuse(self):
+        rows=query(self.ops,self.catalog,self.correlation,{"view":"catalog_history"})
+        self.assertEqual([r[0] for r in rows],[self.c,self.s])
+        attempts=query(self.ops,self.catalog,self.correlation,{"view":"catalog_attempts","id":self.s})
+        self.assertEqual(len(attempts),1)
+        self.assertEqual(attempts[0][2],"a.zip")
+        runs=query(self.ops,self.catalog,self.correlation,{"view":"catalog_history_executions","id":self.s})
+        self.assertEqual(len(runs),1)
+        self.assertEqual(runs[0][1],"Importação de Definitions")
+        self.assertEqual(query(self.ops,self.catalog,self.correlation,{"view":"catalog_version","id":attempts[0][5]})[0],attempts[0][5])

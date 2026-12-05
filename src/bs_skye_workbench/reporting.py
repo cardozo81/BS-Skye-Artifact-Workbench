@@ -5,8 +5,10 @@ from .timekeeping import format_utc
 def report_rows(summary):
     definitions=summary["definitions"]
     scripts=summary["sql"]
+    lot=summary.get("lot")
     return [
         ("Carga",summary["load_id"]),
+        ("Lote de Definitions",f"{lot[1]} · revisão {lot[2]} (ID {lot[0]})" if lot else "Carga combinada sem lote reutilizável"),
         ("Ambiente de origem",summary["origin"]),
         ("Ambiente de destino",summary["destination"]),
         ("Criação (São Paulo)",format_utc(summary["created_utc"])),

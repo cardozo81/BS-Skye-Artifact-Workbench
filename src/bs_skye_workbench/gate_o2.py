@@ -32,10 +32,10 @@ def observed_statement(root,attribute,value="''",*,brick=BRICK,header_text="A",h
             f"AND NOT EXISTS (SELECT x.definition_uuid FROM synthetic_target x WHERE x.root_uuid=r.uuid AND x.text_id='{sql_text}' AND x.definition_uuid=uuid_to_bin('{attribute}'));\r\n*/\r\n")
 
 
-def run(workspace,repository_root):
+def run(workspace,repository_root,*,ds2=False):
     started=perf_counter()
     workspace=Path(workspace)
-    hashes=generate(workspace,repository_root,observed_product=True)
+    hashes=generate(workspace,repository_root,observed_product=True,second_root="55555555-5555-5555-5555-555555555555" if ds2 else None)
     api=WindowsApi()
     actor=api.actor()
     with ExitStack() as stack:

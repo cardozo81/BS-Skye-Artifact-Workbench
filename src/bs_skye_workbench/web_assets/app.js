@@ -3,34 +3,36 @@ const $=id=>document.getElementById(id);
 const token=location.hash.slice(1)||sessionStorage.getItem("workbenchToken")||"";
 if(location.hash){sessionStorage.setItem("workbenchToken",token);history.replaceState(null,"",location.pathname);}
 let mode=null, area="home", load=null, loadLabel="", envs=[], maxFiles=32, busy=false, ingesting=false, closed=false, stack=[], current=null;
-let catalogFilters={}, catalogAfter=0, catalogFocus=null;
+let catalogFilters={}, catalogAfter=0, catalogFocus=null, editingLot=null;
 const catalogSelection=new Map();
+const ICONS={catalog:"M4 5h6l2 2h8v12H4z M4 9h16",correlation:"M8 4h10v16H6V6z M9 10h6 M9 14h6 M9 17h4",home:"M3 11l9-8 9 8 M5 10v10h14V10 M10 20v-6h4v6",lotsNav:"M4 5h16v4H4z M4 12h16v7H4z M8 15h8",versions:"M6 4h12v13H6z M3 7v13h12 M9 8h6 M9 12h6",auditAll:"M12 3l8 4v6c0 4-5 7-8 8-3-1-8-4-8-8V7z M8 12l3 3 5-6"};
+function icon(key){const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg"),path=document.createElementNS(ns,"path");svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");svg.setAttribute("class","nav-icon");path.setAttribute("d",ICONS[key]);path.setAttribute("fill","none");path.setAttribute("stroke","currentColor");path.setAttribute("stroke-width","1.7");path.setAttribute("stroke-linejoin","round");path.setAttribute("stroke-linecap","round");svg.append(path);return svg;}
 const MODULES = [
   {id:"catalog",mode:"CATALOG",title:"Catálogo de Definitions",subtitle:"ZIP · extração e propriedades",description:"Importe Definitions e consulte campos, defaults, relações, histórico e comentários."},
   {id:"correlation",mode:"CORRELATION",title:"Revisão de scripts SQL",subtitle:"ZIP + SQL · cruzamento e lote",description:"Compare Definitions e scripts, revise divergências e consulte o lote de saída. Geração operacional ainda bloqueada."}
 ];
-const stateLabels={SUCCEEDED:"Processado",FAILED:"Falhou",CANCELLED:"Cancelado",PENDING:"Pendente",INDETERMINATE:"Indeterminado",UNSUPPORTED:"Não suportado",PRESENT:"Presente",ABSENT:"Ausente",EMPTY:"Vazio",AMBIGUOUS:"Ambíguo",UNRESOLVED:"Não resolvido",EMPTY_LITERAL:"Literal vazio",NONEMPTY_LITERAL:"Literal preenchido",EXPRESSION:"Expressão",UNKNOWN:"Desconhecido",BLOCKED:"Bloqueado",STRUCTURAL_CANDIDATE_REVIEW_REQUIRED:"Candidato estrutural — revisar",PAIR_OBSERVED_UNCONFIRMED:"Par observado — não confirmado",ATTRIBUTE_NOT_OBSERVED:"Atributo não observado",ROOT_NOT_OBSERVED:"Raiz não observada",NO_PAIR_OBSERVED_INCOMPLETE_SCOPE:"Sem par observado — escopo incompleto",AMBIGUOUS_ROOT_OBSERVED:"Raiz ambígua",AMBIGUOUS_ATTRIBUTE_OBSERVED:"Atributo ambíguo",AMBIGUOUS_SQL_PAIR_OBSERVED:"Par SQL ambíguo",BRICK_CONTEXT_MISMATCH:"Brick divergente",TEXT_ID_MISMATCH:"Text-ID divergente",ATTRIBUTE_MISSING_OR_AMBIGUOUS:"Atributo ausente ou ambíguo",BRICK_MISSING_OR_AMBIGUOUS:"Brick ausente ou ambíguo",DEFINITION_NOT_OBSERVED:"Definition não observada",DEFINITION_AMBIGUOUS:"Definition ambígua",DEFINITION_IDENTITY_UNCONFIRMED:"Identidade não confirmada",DEFAULT_NOT_RESOLVED_NONEMPTY:"Default direto não resolvido ou vazio",SQL_VALUE_NOT_EMPTY_LITERAL:"Valor SQL não é literal vazio",GENERATOR_UNCONFIRMED:"Gerador não confirmado",LEGACY_OR_UNSUPPORTED:"Formato anterior ou não suportado"};
+const stateLabels={ROOT_OBSERVED_UNCONFIRMED:"Raiz vinculada — não confirmada",ROOT_NOT_IN_LOT:"Raiz fora do lote",DRAFT:"Rascunho",CONFIRMED:"Confirmado",SUCCEEDED:"Processado",FAILED:"Falhou",CANCELLED:"Cancelado",PENDING:"Pendente",INDETERMINATE:"Indeterminado",UNSUPPORTED:"Não suportado",PRESENT:"Presente",ABSENT:"Ausente",EMPTY:"Vazio",AMBIGUOUS:"Ambíguo",UNRESOLVED:"Não resolvido",EMPTY_LITERAL:"Literal vazio",NONEMPTY_LITERAL:"Literal preenchido",EXPRESSION:"Expressão",UNKNOWN:"Desconhecido",BLOCKED:"Bloqueado",STRUCTURAL_CANDIDATE_REVIEW_REQUIRED:"Candidato estrutural — revisar",PAIR_OBSERVED_UNCONFIRMED:"Par observado — não confirmado",ATTRIBUTE_NOT_OBSERVED:"Atributo não observado",ROOT_NOT_OBSERVED:"Raiz não observada",NO_PAIR_OBSERVED_INCOMPLETE_SCOPE:"Sem par observado — escopo incompleto",AMBIGUOUS_ROOT_OBSERVED:"Raiz ambígua",AMBIGUOUS_ATTRIBUTE_OBSERVED:"Atributo ambíguo",AMBIGUOUS_SQL_PAIR_OBSERVED:"Par SQL ambíguo",BRICK_CONTEXT_MISMATCH:"Brick divergente",TEXT_ID_MISMATCH:"Text-ID divergente",ATTRIBUTE_MISSING_OR_AMBIGUOUS:"Atributo ausente ou ambíguo",BRICK_MISSING_OR_AMBIGUOUS:"Brick ausente ou ambíguo",DEFINITION_NOT_OBSERVED:"Definition não observada",DEFINITION_AMBIGUOUS:"Definition ambígua",DEFINITION_IDENTITY_UNCONFIRMED:"Identidade não confirmada",DEFAULT_NOT_RESOLVED_NONEMPTY:"Default direto não resolvido ou vazio",SQL_VALUE_NOT_EMPTY_LITERAL:"Valor SQL não é literal vazio",GENERATOR_UNCONFIRMED:"Gerador não confirmado",LEGACY_OR_UNSUPPORTED:"Formato anterior ou não suportado"};
 const labels={field_detail:["Propriedades do campo","Identidade e propriedades"],items:["Arquivos Definition (ZIP)","Resultado da extração por arquivo. Abra um ZIP processado para consultar os documentos anexos."],snapshots:["Documentos do ZIP","Product/Definition contém a estrutura atual. History e Comments são documentos separados."],fields:["Campos e propriedades","Selecione um campo para ver identidade, brick, valor default, propriedades e referências."],nodes:["Estrutura do documento","Consulte elementos XML e aprofunde propriedades de qualquer nó."],properties:["Propriedades do elemento","Elementos filhos diretos. Abra os elementos complexos para aprofundar."],attributes:["Atributos XML","Propriedades XML e comprimento original dos valores."],text_fragments:["Texto / valor literal","Prévia paginada dos fragmentos. Espaços, quebras de linha, zero e false são preservados."],relations:["Relações e referências","Estado das referências locais; não há inferência por nome."],scripts:["Scripts SQL","Resultado de análise por arquivo. Abra um script para ver os blocos identificados."],blocks:["Blocos SQL","Selecione um bloco para investigar suas identidades e evidências."],block_detail:["Evidência estrutural do bloco","Dados técnicos, incluindo papéis observados e offsets em bytes."],projections:["Projeções e colunas","Posição original de cada projeção; o SQL original não foi alterado."],sql_coverage:["Comparação: SQL → Definition","Verifique o atributo referenciado por cada bloco SQL e a revisão estrutural."],definition_coverage:["Comparação: Definition → SQL","Verifique quais campos têm pares observados nos scripts. Ausência não prova divergência com escopo indeterminado."],root_coverage:["Raízes das Definitions","Identidades das Definitions e quantidade de blocos observados."],sql_roots:["Raízes nos scripts","Identidades raiz observadas em cada bloco."],batch:["Revisão do lote SQL","Inventário completo de scripts desta carga. Nenhum arquivo de saída foi criado."],executions:["Execuções","Tempos e estados de processamento desta carga."],audit:["Auditoria","Eventos operacionais registrados localmente."]};
-labels.catalog_fields=labels.fields;
+labels.catalog_fields=labels.fields;labels.block_links=["Vínculos por bloco","Associação de raiz à versão explícita do lote. Não confirma elegibilidade. Cargas legadas não possuem vínculo de lote."];
 function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
 function btn(text,fn,cls=""){const n=el("button",text,cls);n.type="button";n.addEventListener("click",()=>{if(!busy&&!closed)Promise.resolve().then(fn).catch(fail);});return n;}
 function fail(e){$("status").replaceChildren(el("div",e.message||"Operação não concluída.","error"));}
 function card(title){const n=el("section",undefined,"card");n.append(el("h2",title));return n;}
-function title(t,desc){$("screen").replaceChildren(el("h1",t),el("p",desc,"lead"));context();}
+function title(t,desc){const screen=$("screen");screen.dataset.view="";screen.replaceChildren(el("h1",t),el("p",desc,"lead"));context();}
 function context(){
   const selected=MODULES.find(m=>m.mode===mode);
   $("context").textContent=area==="catalog"?"Catálogo de Definitions"+(catalogFocus?"  ›  "+catalogFocus[1]+" · v"+catalogFocus[2]:""):area==="audit"?"Governança  ›  Auditoria geral":area==="versions"?"Acervo  ›  Versões importadas":(selected?.title||"Visão geral")+(load===null?"":("  ›  "+loadLabel))+(current&&current.view&&load!==null?"  ›  "+(labels[current.view]?.[0]||"Resultado"):"");
   for(const m of MODULES)$(m.id).classList.toggle("active",(area==="module"||area==="catalog")&&mode===m.mode);
-  $("home").classList.toggle("active",area==="home");$("auditAll").classList.toggle("active",area==="audit");$("versions").classList.toggle("active",area==="versions");
+  $("home").classList.toggle("active",area==="home");$("auditAll").classList.toggle("active",area==="audit");$("versions").classList.toggle("active",area==="versions");$("lotsNav").classList.toggle("active",area==="catalog"&&$("screen").dataset.view==="lots");
   for(const id of ["new","history"])$(id).hidden=area!=="module"&&area!=="catalog";
-  $("history").textContent=mode==="CATALOG"?"Histórico de cargas próprias":"Histórico de cargas";
+  $("history").textContent=mode==="CATALOG"?"Histórico de importações":"Histórico de revisões";
 }
 async function api(req){const response=await fetch("/api",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify(req),cache:"no-store",redirect:"error"});const data=await response.json();if(!response.ok)throw Error((data.error||"Falha de comunicação local.")+(data.code?" ["+data.code+"]":""));return data;}
 const pause=()=>new Promise(resolve=>setTimeout(resolve,200));
 const lockedControls=new Map();
 function lock(value){
   busy=value;
-  for(const id of ["home",...MODULES.map(m=>m.id),"auditAll","versions","new","history","exit"])$(id).disabled=value;
+  for(const id of ["home",...MODULES.map(m=>m.id),"auditAll","versions","lotsNav","new","history","exit"])$(id).disabled=value;
   if(value){
     for(const n of $("screen").querySelectorAll("input,select,button")){
       if(!lockedControls.has(n))lockedControls.set(n,n.disabled);
@@ -164,7 +166,7 @@ function table(headers,rows,action,stateCols=[]){
   if(!rows.length){const tr=el("tr"),td=el("td","Nenhum registro nesta consulta.");td.colSpan=headers.length+(action?1:0);tr.append(td);body.append(tr);}t.append(body);w.append(t);return w;
 }
 function pairs(values){const dl=el("dl",undefined,"pairs");for(const [k,v] of values){dl.append(el("dt",k),el("dd",v==null?"—":String(v)));}return dl;}
-function nav(){const n=el("div",undefined,"subnav");if(area==="catalog"&&catalogFocus){n.append(btn("← Acervo",()=>catalogBrowse(catalogFilters,catalogAfter)),btn("Campos",()=>openView("catalog_fields",catalogFocus[0],0,{},false)),btn("Documentos",()=>openView("snapshots",catalogFocus[8],0,{},false)));return n;}if(mode==="CATALOG")n.append(btn("Acervo completo",()=>catalogBrowse(catalogFilters)));const choices=mode==="CATALOG"?[["Campos","fields"],["Arquivos e documentos","items"],["Execuções","executions"],["Auditoria","audit"]]:[["Resumo","report"],["Campos","fields"],["ZIPs e documentos","items"],["SQL → Definition","sql_coverage"],["Definition → SQL","definition_coverage"],["Revisar lote .sql","batch"]];for(const [name,view] of choices)n.append(btn(name,()=>{stack=[];return openView(view,load,0,{},false);},current?.view===view?"active":""));if(mode==="CORRELATION"){const extra=el("select");extra.setAttribute("aria-label","Consultas complementares");extra.append(new Option("Consultas complementares…",""));for(const v of ["scripts","root_coverage","sql_roots","executions","audit"])extra.append(new Option(labels[v][0],v));extra.onchange=()=>{if(extra.value&&!busy){stack=[];openView(extra.value,load,0,{},false).catch(fail);}};n.append(extra);}return n;}
+function nav(){const n=el("div",undefined,"subnav");if(area==="catalog"&&catalogFocus){n.append(btn("← Acervo",()=>catalogBrowse(catalogFilters,catalogAfter)),btn("Campos",()=>openView("catalog_fields",catalogFocus[0],0,{},false)),btn("Documentos",()=>openView("snapshots",catalogFocus[8],0,{},false)));return n;}if(mode==="CATALOG")n.append(btn("Acervo completo",()=>catalogBrowse(catalogFilters)));const choices=mode==="CATALOG"?[["Campos","fields"],["Arquivos e documentos","items"],["Execuções","executions"],["Auditoria","audit"]]:[["Resumo","report"],["Campos","fields"],["Definitions e documentos","items"],["SQL → Definition","sql_coverage"],["Definition → SQL","definition_coverage"],["Revisar lote .sql","batch"]];for(const [name,view] of choices)n.append(btn(name,()=>{stack=[];return openView(view,load,0,{},false);},current?.view===view?"active":""));if(mode==="CORRELATION"){const extra=el("select");extra.setAttribute("aria-label","Consultas complementares");extra.append(new Option("Consultas complementares…",""));for(const v of ["scripts","root_coverage","sql_roots","block_links","executions","audit"])extra.append(new Option(labels[v][0],v));extra.onchange=()=>{if(extra.value&&!busy){stack=[];openView(extra.value,load,0,{},false).catch(fail);}};n.append(extra);}return n;}
 function paging(rows,view,id,after,extra){const n=el("div",undefined,"actions");if(stack.length)n.append(btn("← Voltar",goBack));if(rows.length>=40&&view!=="attributes")n.append(btn("Próxima página",()=>openView(view,id,rows.at(-1)[0],extra)));n.append(el("span",rows.length+" registro(s) nesta página","muted"));return n;}
 async function goBack(){const last=stack.pop();if(last)await openView(last.view,last.id,last.after,last.extra,false);}
 function link(label,view,id,extra={}){return btn(label,()=>openView(view,id,0,extra));}
@@ -193,6 +195,7 @@ async function openView(view,id,after=0,extra={},push=true){
     root_coverage:[["Snapshot","Definition","UUID raiz","Identidade","Blocos observados"],r=>link("Ver estrutura","nodes",r[0],{section:"CURRENT"}),[3]],
     sql_roots:[["ID","Script","Bloco","Raiz observada","Snapshots observados"],r=>link("Ver evidência","block_detail",r[0]),[]],
     batch:[["ID","Script","Análise","Código","Blocos","Candidatos estruturais","Valores preenchidos","Saída"],r=>link("Ver blocos","blocks",r[0]),[2,7]],
+    block_links:[["ID","Script","Bloco","UUID raiz","Versão ID","Definition","Vínculo","Revisão estrutural"],r=>link("Ver evidência","block_detail",r[0]),[6,7]],
     executions:[["ID","Operação","Início","Término","Duração (ms)","Estado","Código"],null,[5]],
     audit:[["ID","Data","Operador","Evento","Execução"],null,[]]
   };
@@ -207,7 +210,7 @@ function renderReport(rows){
   title("Resultado da análise","Confira a cobertura, os candidatos estruturais e o estado do lote antes de aprofundar.");
   $("screen").append(nav());const m=el("div",undefined,"metrics"),map=new Map(rows);
   for(const name of ["Definitions processadas","Scripts analisados / indeterminados","Blocos identificados","Candidatos estruturais para revisão","Candidatos confirmados"]){const c=el("div",undefined,"metric");c.append(el("small",name),el("strong",String(map.get(name)??0)));m.append(c);}$("screen").append(m,el("div","Cobertura indeterminada. A geração permanece bloqueada até a validação das evidências e do codec.","warning"));
-  const c=card("Resumo da carga");c.append(pairs(rows.filter(([k])=>!["Definitions processadas","Scripts analisados / indeterminados","Blocos identificados","Candidatos estruturais para revisão","Candidatos confirmados"].includes(k))));$("screen").append(c,btn("Revisar lote completo de scripts SQL",()=>openView("batch",load),"primary"));
+  const c=card("Resumo da carga");c.append(pairs(rows.filter(([k])=>!["Definitions processadas","Scripts analisados / indeterminados","Blocos identificados","Candidatos estruturais para revisão","Candidatos confirmados"].includes(k))));$("screen").append(c,btn("Revisar lote completo de scripts SQL",()=>openView("batch",load),"primary"),btn("Vínculos por bloco",()=>openView("block_links",load)));
 }
 function renderField(data){
   const r=data.identity;title("Propriedades do campo: "+r[4],"Identidade, contexto e valor direto resolvido. Propriedades desconhecidas são mantidas sem inferência.");
@@ -220,17 +223,33 @@ function renderField(data){
   const rel=card("Relações e referências");rel.append(table(["ID","Relação","UUID","Destino","Estado"],data.relations,x=>x[3]?link("Ver destino","properties",x[3]):null,[4]),link("Consultar relações paginadas","relations",r[0]));$("screen").append(p,rel,btn("← Voltar",goBack));
 }
 async function historyView(after=0){
-  area="module";catalogFocus=null;const data=await q("loads",null,after);load=null;loadLabel="";stack=[];current=null;title(mode==="CATALOG"?"Histórico de cargas próprias do Catálogo":"Histórico de cargas",mode==="CATALOG"?"Tentativas de importação iniciadas diretamente no Catálogo. As versões de ambos os módulos estão disponíveis no acervo.":"Selecione uma carga já processada para consultar novamente seus resultados.");
-  const heads=mode==="CATALOG"?["ID","Origem","Criação (São Paulo)","Operador","ZIPs","Processados"]:["ID","Origem","Destino","Criação (São Paulo)","ZIPs","SQLs","Cobertura"];
-  if(mode==="CATALOG")$("screen").append(btn("Consultar acervo completo",()=>catalogBrowse(catalogFilters)));
-  $("screen").append(table(heads,data,r=>btn("Abrir resultado",async()=>{load=r[0];loadLabel="Carga "+r[0]+" | "+r[1]+(mode==="CORRELATION"?" → "+r[2]:"");await openView(mode==="CATALOG"?"fields":"report",load,0,{},false);}),mode==="CORRELATION"?[6]:[]));if(data.length>=40)$("screen").append(btn("Próxima página",()=>historyView(data.at(-1)[0])));if(after)$("screen").append(btn("Primeira página",()=>historyView()));
+  if(mode==="CATALOG")return catalogHistory(after);
+  area="module";catalogFocus=null;const data=await q("loads",null,after);load=null;loadLabel="";stack=[];current=null;title("Histórico de revisões SQL","Selecione uma análise registrada para consultar seus resultados.");
+  const heads=["ID","Origem","Destino","Criação (São Paulo)","Definitions","SQLs","Cobertura"];
+  $("screen").append(table(heads,data,r=>btn("Abrir resultado",async()=>{load=r[0];loadLabel="Carga "+r[0]+" | "+r[1]+" → "+r[2];await openView("report",load,0,{},false);}),[6]));if(data.length>=40)$("screen").append(btn("Próxima página",()=>historyView(data.at(-1)[0])));if(after)$("screen").append(btn("Primeira página",()=>historyView()));
 }
-function enterModule(m){mode=m.mode;area="module";if(mode==="CATALOG")return catalogBrowse(catalogFilters).catch(fail);prepare();}
+async function catalogHistory(after=0){
+  const rows=await job({op:"query",view:"catalog_history",after});
+  mode="CATALOG";area="catalog";catalogFocus=null;load=null;current=null;stack=[];
+  title("Histórico de importações de Definitions","Tentativas reais de ZIP em todos os módulos, inclusive falhas. A reutilização de uma versão não aparece como nova importação.");
+  $("screen").append(table(["Carga","Origem","Criação (São Paulo)","Operador","ZIPs","Processados","Falhas","Cancelados","Pendentes"],rows,r=>btn("Abrir importação",()=>catalogAttempts(r[0]))),btn("← Acervo",()=>catalogBrowse(catalogFilters)));
+  if(after)$("screen").append(btn("Primeira página",()=>catalogHistory()));if(rows.length>=40)$("screen").append(btn("Próxima página",()=>catalogHistory(rows.at(-1)[0])));
+}
+async function catalogAttempts(id,after=0){
+  const rows=await job({op:"query",view:"catalog_attempts",id,after});
+  const executions=await job({op:"query",view:"catalog_history_executions",id});
+  mode="CATALOG";area="catalog";catalogFocus=null;load=null;current=null;stack=[];
+  title("Importação "+id,"Resultado dos arquivos ZIP, sem dados específicos da análise SQL.");
+  $("screen").append(table(["Item","Ordem","Arquivo","Estado","Código","Versão ID"],rows,r=>r[5]?btn("Abrir versão",async()=>catalogOpen(await job({op:"query",view:"catalog_version",id:r[5]}))):null,[3]));
+  const details=card("Execuções da importação");details.append(table(["ID","Operação","Início","Término","Duração (ms)","Estado","Código"],executions,null,[5]));$("screen").append(details,btn("← Histórico de importações",()=>catalogHistory()));
+  if(after)$("screen").append(btn("Primeira página",()=>catalogAttempts(id)));if(rows.length>=40)$("screen").append(btn("Próxima página",()=>catalogAttempts(id,rows.at(-1)[0])));
+}
+function enterModule(m){mode=m.mode;area="module";if(mode==="CATALOG")return catalogBrowse(catalogFilters).catch(fail);reviewHome();}
 function home(){
   mode=null;area="home";load=null;loadLabel="";stack=[];current=null;
   title("Central de trabalho","Escolha livremente o módulo que deseja utilizar. Todos os módulos compartilham a mesma sessão local e o histórico é preservado.");
   const g=el("div",undefined,"grid");for(const m of MODULES){const c=card(m.title);c.append(el("p",m.description),btn("Abrir módulo",()=>enterModule(m),"primary"));g.append(c);}
-  const v=card("Acervo e versões");v.append(el("p","Consulte todas as importações de ZIP e SQL, inclusive arquivos de mesmo conteúdo e de outros ambientes."),btn("Consultar versões",()=>versionView()));g.append(v);
+  const v=card("Acervo e lotes");v.append(el("p","Localize versões, reutilize filtros e prepare lotes congelados para futuras revisões."),btn("Lotes de Definitions",()=>lotList()),btn("Todas as versões importadas",()=>versionView()));g.append(v);
   const a=card("Auditoria e governança");a.append(el("p","Consulte os eventos de todos os módulos, ambientes e cargas, sem iniciar uma nova operação."),btn("Consultar auditoria",()=>globalAudit()));g.append(a);$("screen").append(g);
 }
 async function globalAudit(scope="ALL",after=0){
@@ -238,7 +257,7 @@ async function globalAudit(scope="ALL",after=0){
   mode=null;area="audit";load=null;loadLabel="";stack=[];current=null;
   title("Auditoria geral","Eventos operacionais de todos os módulos. Filtre por módulo ou abra a carga relacionada.");
   const filter=el("select");filter.setAttribute("aria-label","Filtrar auditoria por módulo");filter.append(new Option("Todos os módulos","ALL"));for(const m of MODULES)filter.append(new Option(m.title,m.mode));filter.value=scope;
-  const actions=el("div",undefined,"actions");actions.append(filter,btn("Aplicar filtro",()=>globalAudit(filter.value)));$("screen").append(actions);
+  const actions=el("div",undefined,"actions");actions.append(filter,btn("Aplicar filtro",()=>globalAudit(filter.value)),btn("Eventos de filtros e lotes",()=>workspaceAudit()));$("screen").append(actions);
   const display=data.map(r=>{const a=[...r];a[1]=MODULES.find(m=>m.mode===r[1])?.title||r[1];return a;});
   $("screen").append(table(["ID","Módulo","Carga","Data (São Paulo)","Operador","Evento","Execução","Origem","Destino"],display,r=>btn("Abrir carga",async()=>{
     const original=data.find(x=>x[0]===r[0]);mode=original[1];area="module";load=original[2];loadLabel="Carga "+load+" | "+original[7]+(original[8]?" → "+original[8]:"");await openView(mode==="CATALOG"?"fields":"report",load,0,{},false);
@@ -253,16 +272,98 @@ async function catalogBrowse(filters={},after=0){
   function input(label,type,value){const l=el("label",label,"field"),i=el("input");i.type=type;i.value=value??"";i.setAttribute("aria-label",label);l.append(i);bar.append(l);return i;}
   const search=input("Arquivo ou UUID raiz","search",filters.search),root=input("UUID raiz exato","search",filters.root),day=input("Dia de importação (São Paulo)","date",filters.day),version=input("Versão da série","number",filters.version);version.min="1";version.step="1";
   const [ol,origin]=envSelect("Origem");origin.options[0].textContent="Todas as origens";origin.value=filters.origin||"";bar.append(ol);
-  bar.append(btn("Aplicar filtros",()=>{if(version.value&&(!Number.isSafeInteger(Number(version.value))||Number(version.value)<1))throw Error("Informe uma versão inteira positiva.");return catalogBrowse({search:search.value||null,root:root.value||null,origin:origin.value||null,day:day.value||null,version:version.value?Number(version.value):null});},"primary"),btn("Limpar filtros",()=>catalogBrowse()));controls.append(bar);$("screen").append(controls);
-  const actions=el("div",undefined,"actions"),count=el("strong");function update(){count.textContent=catalogSelection.size+" versão(ões) selecionada(s)";}update();actions.append(count,btn("Revisar seleção",catalogReview),btn("Limpar seleção",()=>{catalogSelection.clear();return catalogBrowse(filters,after);}),btn("Importar Definitions",prepare,"primary"));$("screen").append(actions);
+  bar.append(btn("Aplicar filtros",()=>{if(version.value&&(!Number.isSafeInteger(Number(version.value))||Number(version.value)<1))throw Error("Informe uma versão inteira positiva.");return catalogBrowse({search:search.value||null,root:root.value||null,origin:origin.value||null,day:day.value||null,version:version.value?Number(version.value):null});},"primary"),btn("Limpar filtros",()=>catalogBrowse()));controls.append(bar,btn("Salvar filtro aplicado",saveCatalogFilter),btn("Filtros salvos",()=>savedFilters()));$("screen").append(controls);
+  const actions=el("div",undefined,"actions"),count=el("strong");function update(){count.textContent=catalogSelection.size+" versão(ões) selecionada(s)";}update();actions.append(count,btn("Revisar seleção",catalogReview),btn("Limpar seleção",()=>{catalogSelection.clear();return catalogBrowse(filters,after);}),btn("Importar Definitions",prepare,"primary"),btn("Lotes de Definitions",()=>lotList()));if(editingLot)actions.append(el("span","Editando rascunho "+editingLot,"badge warning"),btn("Cancelar edição",()=>{editingLot=null;catalogSelection.clear();return catalogBrowse(filters,after);}));$("screen").append(actions);
   const rows=data.map(r=>[r[0],r[1],"v"+r[2],r[3],r[5],r[6],r[12]]);
-  $("screen").append(table(["Versão ID","Arquivo","Série","UUID raiz","Origem","Importação (São Paulo)","Estado"],rows,r=>{const orig=data.find(x=>x[0]===r[0]),box=el("div",undefined,"actions"),select=el("input");select.type="checkbox";select.checked=catalogSelection.has(r[0]);select.setAttribute("aria-label","Selecionar versão "+r[0]+" de "+r[1]);select.onchange=()=>{if(select.checked)catalogSelection.set(r[0],orig);else catalogSelection.delete(r[0]);update();};box.append(select,btn("Abrir",()=>catalogOpen(orig)));return box;},[6]));
+  $("screen").append(table(["Versão ID","Arquivo","Série","UUID raiz","Origem","Importação (São Paulo)","Estado"],rows,r=>{const orig=data.find(x=>x[0]===r[0]),box=el("div",undefined,"actions"),select=el("input");select.type="checkbox";select.checked=catalogSelection.has(r[0]);select.setAttribute("aria-label","Selecionar versão "+r[0]+" de "+r[1]);select.onchange=()=>{if(select.checked){if(catalogSelection.size>=32){select.checked=false;fail(Error("Limite de 32 versões por lote."));return;}catalogSelection.set(r[0],orig);}else catalogSelection.delete(r[0]);update();};box.append(select,btn("Abrir",()=>catalogOpen(orig)));return box;},[6]));
   const pages=el("div",undefined,"actions");if(after)pages.append(btn("Primeira página",()=>catalogBrowse(filters)));if(data.length>=40)pages.append(btn("Próxima página",()=>catalogBrowse(filters,data.at(-1)[0])));pages.append(el("span",data.length+" registro(s) nesta página","muted"));$("screen").append(pages);
 }
 function catalogReview(){
-  area="catalog";mode="CATALOG";catalogFocus=null;load=null;current=null;stack=[];title("Seleção de Definitions","Versões explícitas selecionadas nesta sessão. A seleção não é ainda um lote confirmado.");
-  const rows=[...catalogSelection.values()].map(r=>[r[0],r[1],"v"+r[2],r[3],r[5],r[6]]);
-  $("screen").append(table(["Versão ID","Arquivo","Série","UUID raiz","Origem","Importação"],rows,r=>btn("Remover",()=>{catalogSelection.delete(r[0]);catalogReview();})),btn("Limpar seleção",()=>{catalogSelection.clear();catalogReview();}),btn("← Voltar ao acervo",()=>catalogBrowse(catalogFilters,catalogAfter),"primary"));
+  area="catalog";mode="CATALOG";catalogFocus=null;load=null;current=null;stack=[];title("Seleção de Definitions","Confira as versões explícitas desta sessão. Salve como rascunho antes de confirmar o lote.");
+  const rows=[...catalogSelection.values()].map(r=>[r[0],r[1],r[2]===null?"—":"v"+r[2],r[3],r[5],r[6]]);
+  $("screen").append(table(["Versão ID","Arquivo","Série","UUID raiz","Origem","Importação"],rows,r=>btn("Remover",()=>{catalogSelection.delete(r[0]);catalogReview();})),btn("Limpar seleção",()=>{catalogSelection.clear();catalogReview();}),btn("← Voltar ao acervo",()=>catalogBrowse(catalogFilters,catalogAfter)),btn(editingLot?"Salvar rascunho":"Criar lote de Definitions",createLot,"primary"));if(editingLot)$("screen").append(btn("Cancelar edição do lote",()=>{editingLot=null;catalogSelection.clear();return lotList();}));
+}
+function textDialog(titleText,description,includeDescription=false){
+  return new Promise(resolve=>{
+    const d=el("dialog"),heading=el("h2",titleText);heading.id="dialog-title";d.setAttribute("aria-labelledby",heading.id);
+    const name=el("input");name.type="text";name.maxLength=120;name.required=true;
+    const label=el("label","Nome","field");label.append(name);const desc=el("textarea");desc.maxLength=1000;
+    const dl=el("label","Descrição (opcional)","field");dl.append(desc);
+    const actions=el("div",undefined,"actions"),ok=el("button","Salvar","primary"),cancel=el("button","Cancelar");
+    ok.type=cancel.type="button";ok.disabled=true;name.oninput=()=>ok.disabled=!name.value.trim();
+    let result=null;ok.onclick=()=>{if(name.value.trim()){result={name:name.value.trim(),description:desc.value.trim()};d.close();}};
+    cancel.onclick=()=>d.close();d.addEventListener("close",()=>{d.remove();resolve(result);},{once:true});
+    actions.append(cancel,ok);d.append(heading,el("p",description,"muted"),label);if(includeDescription)d.append(dl);d.append(actions);
+    document.body.append(d);d.showModal();name.focus();
+  });
+}
+async function saveCatalogFilter(){
+  const values=await textDialog("Salvar filtro","Os critérios atuais poderão ser reaplicados; nenhum item será selecionado automaticamente.");
+  if(!values)return;
+  await job({op:"lot",action:"filter_save",name:values.name,criteria:catalogFilters});await savedFilters();
+}
+async function savedFilters(after=0){
+  const data=await job({op:"query",view:"saved_filters",after});
+  title("Filtros salvos","Critérios dinâmicos reutilizáveis. Aplicar um filtro não modifica lotes nem seleciona versões automaticamente.");
+  $("screen").append(table(["ID","Filtro","Critérios","Criação","Operador"],data.map(r=>[r[0],r[1],Object.entries(r[2]).filter(x=>x[1]!=null).map(x=>x.join(": ")).join(" · ")||"Todos",r[3],r[4]]),r=>btn("Aplicar",()=>catalogBrowse(data.find(x=>x[0]===r[0])[2]))),btn("← Acervo",()=>catalogBrowse(catalogFilters)));
+  if(after)$("screen").append(btn("Primeira página",()=>savedFilters()));if(data.length>=40)$("screen").append(btn("Próxima página",()=>savedFilters(data.at(-1)[0])));
+}
+async function createLot(){
+  const selected=[...catalogSelection.values()];
+  if(!selected.length||selected.length>32)throw Error("Selecione de 1 a 32 versões.");
+  if(new Set(selected.map(r=>r[5])).size!==1)throw Error("Todas as versões devem ter a mesma origem.");
+  if(new Set(selected.map(r=>r[3])).size!==selected.length)throw Error("Selecione somente uma versão por UUID raiz.");
+  let id;
+  if(editingLot)id=await job({op:"lot",action:"edit",id:editingLot,ids:selected.map(r=>r[0])});
+  else{
+    const values=await textDialog("Criar lote de Definitions",selected.length+" versões · origem "+selected[0][5]+". O lote inicia como rascunho.",true);if(!values)return;
+    id=await job({op:"lot",action:"create",...values,origin:selected[0][5],ids:selected.map(r=>r[0])});
+  }
+  editingLot=null;catalogSelection.clear();await lotDetail(id);
+}
+async function lotList(after=0,confirmed=false){
+  const rows=await job({op:"query",view:"lot_list",after,confirmed});
+  area=confirmed?"module":"catalog";mode=confirmed?"CORRELATION":"CATALOG";catalogFocus=null;load=null;current=null;stack=[];
+  title(confirmed?"Escolher lote confirmado":"Lotes de Definitions",confirmed?"Selecione a revisão exata a reutilizar. Os ZIPs não serão processados novamente.":"Rascunhos editáveis e revisões confirmadas, congeladas por versão.");$("screen").dataset.view="lots";context();
+  $("screen").append(table(["Revisão ID","Nome","Origem","Revisão","Estado","Versões","Criação"],rows,r=>btn(confirmed?"Usar lote":"Abrir",()=>confirmed?prepareLotReview(r[0]):lotDetail(r[0])),[4]),btn("← "+(confirmed?"Revisão SQL":"Acervo"),()=>confirmed?reviewHome():catalogBrowse(catalogFilters)));
+  if(after)$("screen").append(btn("Primeira página",()=>lotList(0,confirmed)));if(rows.length>=40)$("screen").append(btn("Próxima página",()=>lotList(rows.at(-1)[0],confirmed)));
+}
+async function lotDetail(id){
+  const detail=await job({op:"query",view:"lot_detail",id}),r=detail.revision;
+  mode="CATALOG";area="catalog";catalogFocus=null;load=null;current=null;stack=[];
+  title(r[2]+" · revisão "+r[5],r[6]==="CONFIRMED"?"Composição congelada. Para alterar, crie nova revisão.":"Rascunho: confira as versões antes de congelar a composição.");
+  const c=card("Identificação");c.append(pairs([["Revisão ID",r[0]],["Origem",r[4]],["Estado",r[6]],["Descrição",r[3]],["Criação",r[7]],["Operador",r[8]],["Confirmação",r[9]],["Confirmado por",r[10]]]));$("screen").append(c,table(["Versão ID","Arquivo","UUID raiz","Snapshot","Ordem"],detail.members,null));
+  const actions=el("div",undefined,"actions");
+  if(r[6]==="DRAFT"){
+    actions.append(btn("Editar seleção",()=>{editingLot=id;catalogSelection.clear();for(const m of detail.members)catalogSelection.set(m[0],[m[0],m[1],null,m[2],null,r[4],null]);return catalogBrowse();}),btn("Confirmar e congelar",async()=>{if(confirm("Confirmar esta composição? Alterações exigirão nova revisão.")){await job({op:"lot",action:"confirm",id});await lotDetail(id);}},"primary"));
+  }else{
+    actions.append(btn("Nova revisão",async()=>lotDetail(await job({op:"lot",action:"revise",id}))),btn("Revisar scripts SQL",()=>prepareLotReview(id),"primary"));
+    const h=card("Utilização em revisões SQL (até 40 registros)");h.append(table(["Carga","Destino","Data","Operador"],detail.uses,u=>btn("Abrir",async()=>{mode="CORRELATION";area="module";load=u[0];loadLabel="Carga "+load;stack=[];await openView("report",load,0,{},false);})));$("screen").append(h);
+  }
+  actions.append(btn("← Lotes",()=>lotList()));$("screen").append(actions);
+}
+function reviewHome(){
+  mode="CORRELATION";area="module";load=null;loadLabel="";current=null;stack=[];
+  title("Revisão de scripts SQL","Reutilize um lote confirmado ou importe Definitions para preparar uma nova comparação. Nenhum SQL será executado ou gerado.");
+  const g=el("div",undefined,"grid"),a=card("Reutilizar lote"),b=card("Importar ZIP e SQL"),c=card("Preparar lote no Catálogo");
+  a.append(el("p","Escolha versões congeladas e anexe somente os scripts."),btn("Escolher lote confirmado",()=>lotList(0,true),"primary"));
+  b.append(el("p","Importe novas Definitions no acervo compartilhado e analise os scripts na mesma carga candidata."),btn("Nova carga combinada",prepare));
+  c.append(el("p","Selecione versões já existentes ou importe novas antes de confirmar o lote."),btn("Abrir Catálogo",()=>catalogBrowse(catalogFilters)));
+  g.append(a,b,c);$("screen").append(g);
+}
+async function prepareLotReview(id){
+  const detail=await job({op:"query",view:"lot_detail",id}),r=detail.revision;
+  if(r[6]!=="CONFIRMED")throw Error("Confirme o lote primeiro.");
+  area="module";mode="CORRELATION";load=null;current=null;stack=[];
+  title("Nova revisão SQL","Lote "+r[2]+" · revisão "+r[5]+" · origem "+r[4]+". "+detail.members.length+" versões reutilizadas.");
+  const c=card("Scripts de destino"),[dl,d]=envSelect("Ambiente de destino");c.append(dl);const si=fileList(c,".sql");$("screen").append(c);
+  const run=btn("Analisar scripts",async()=>{const scripts=si.files.map(f=>f.name);if(!confirm("Analisar "+scripts.length+" script(s) usando a composição congelada?"))return;await uploadFiles(si.files);const result=await job({op:"ingest",mode:"CORRELATION",origin:r[4],destination:d.value,revision:id,zips:[],scripts});load=result.load;loadLabel="Carga "+load+" | "+r[4]+" → "+d.value;await openView("report",load,0,{},false);},"primary");
+  function check(){run.disabled=!d.value||!si.files.length||si.files.length>maxFiles;}si.onchange=check;d.onchange=check;check();$("screen").append(run,btn("← Escolher outro lote",()=>lotList(0,true)));
+}
+async function workspaceAudit(after=0){
+  const rows=await job({op:"query",view:"workspace_events",after});mode=null;area="audit";load=null;current=null;stack=[];
+  title("Auditoria de filtros e lotes","Eventos de governança sem carga de importação.");
+  $("screen").append(table(["ID","Evento","Filtro ID","Revisão ID","Data","Operador","Versão da aplicação"],rows,null),btn("← Auditoria de cargas",()=>globalAudit()));if(after)$("screen").append(btn("Primeira página",()=>workspaceAudit()));if(rows.length>=40)$("screen").append(btn("Próxima página",()=>workspaceAudit(rows.at(-1)[0])));
 }
 async function catalogOpen(r){
   mode="CATALOG";area="catalog";catalogFocus=r;load=r[4];loadLabel="";stack=[];current=null;title(r[1]+" · v"+r[2],"Versão específica do acervo de Definitions. A consulta não inicia processamento.");
@@ -293,11 +394,13 @@ function versionDetail(r,kind,after,name,root){
   },"primary"),btn("← Voltar",()=>versionView(kind,after,name,root)));
   $("screen").append(c,actions);
 }
-for(const m of MODULES){const button=el("button",undefined,"module");button.id=m.id;button.append(el("strong",m.title),el("small",m.subtitle));button.onclick=()=>{if(!busy)enterModule(m);};$("modules").append(button);}
+for(const m of MODULES){const button=el("button",undefined,"module");button.id=m.id;const content=el("span",undefined,"nav-copy");content.append(el("strong",m.title),el("small",m.subtitle));button.append(icon(m.id),content);button.onclick=()=>{if(!busy)enterModule(m);};$("modules").append(button);}
 $("home").onclick=()=>{if(!busy)home();};
 $("auditAll").onclick=()=>{if(!busy)globalAudit().catch(fail);};
 $("versions").onclick=()=>{if(!busy)versionView().catch(fail);};
-$("new").onclick=()=>{if(!busy&&mode)prepare();};
+$("lotsNav").onclick=()=>{if(!busy)lotList().catch(fail);};
+for(const id of ["home","versions","lotsNav","auditAll"]){const node=$(id),label=node.textContent;node.replaceChildren(icon(id),el("span",label));}
+$("new").onclick=()=>{if(!busy&&mode){if(mode==="CORRELATION")reviewHome();else prepare();}};
 $("history").onclick=()=>{if(!busy&&mode)historyView().catch(fail);};
 $("exit").onclick=async()=>{if(busy||!confirm("Encerrar a sessão local?"))return;try{await api({op:"close"});closed=true;sessionStorage.removeItem("workbenchToken");lock(true);$("screen").replaceChildren(el("h1","Sessão encerrada"),el("p","Feche esta aba. Os resultados permanecem no armazenamento local."));}catch(e){fail(e);}};
 (async()=>{lock(true);try{for(;;){const s=await api({op:"status"});if(s.phase==="ready"||s.phase==="done"||s.phase==="error")break;if(s.phase==="fatal")throw Error(s.message);await pause();}const f=await api({op:"fixtures"});envs=f.environments;maxFiles=f.max_files;home();}catch(e){fail(e);}finally{lock(false);}})();

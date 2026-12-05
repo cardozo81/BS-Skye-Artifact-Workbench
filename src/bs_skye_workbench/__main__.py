@@ -36,8 +36,21 @@ def main(argv: list[str] | None = None) -> int:
     gate.add_argument("--workspace", type=Path, required=True, help="Novo diretório temporário, fora do repositório")
     gate2 = commands.add_parser("gate-o2", help="Prova macro de análise estática, somente sintética")
     gate2.add_argument("--workspace", type=Path, required=True)
+    ds2 = commands.add_parser("gate-ds2", help="Aceite macro sintético de volume, staging HTTP e lotes")
+    ds2.add_argument("--workspace", type=Path, required=True)
     args = parser.parse_args(argv)
     repository_root = Path(__file__).resolve().parents[2]
+    if args.command == "gate-ds2":
+        import json
+        import re
+        try:
+            from .gate_ds2 import run
+            print(json.dumps(run(args.workspace,repository_root),ensure_ascii=True))
+        except Exception as exc:
+            code=str(exc)
+            safe=code if re.fullmatch(r"(?:DS2|O2)_[A-Z0-9_]{1,80}",code) else type(exc).__name__
+            parser.exit(2,"Gate DS2 falhou: "+safe+". Preserve diagnóstico local.\n")
+        return 0
     if args.command == "gate-o2":
         import json
         import re

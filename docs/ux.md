@@ -46,10 +46,16 @@ Manter central única com Catálogo de Definitions, Revisão SQL e Auditoria ger
 
 DS2 combina a revisão funcional com o padrão premium solicitado: hierarquia visual, iconografia local consistente, componentes reutilizáveis, painel de propriedades, formulários, estados vazios e feedback acionável de upload; cores pastéis sólidas e contraste legível. Resolver o upload defeituoso com diagnóstico verificável, transporte local e gate de segurança; não confundir um seletor de arquivos ou simulação com importação homologada. Validação macro no navegador Windows. Não manter componentes órfãos ou fluxos duplicados.
 
-### Incremento DS2-C/D — consulta e seleção de sessão
+### Incremento DS2-C/D — consulta e seleção de sessão (histórico)
 
 O módulo Catálogo inicia no acervo de versões ZIP processadas, sem dados de correlação/geração; pesquisa literal por nome/raiz, raiz exata, origem, dia civil São Paulo e versão da série. Abrir versão consulta campos por ocorrência e documentos persistidos; não reimporta ZIP. A seleção explícita por ID é preservada em memória da sessão da página entre filtros, paginação e módulos; revisão, remoção e limpeza são disponíveis. Ainda não é lote persistido nem filtro salvo. Histórico de cargas próprias mantém tentativas do fluxo de entrada Catálogo; o acervo inclui importações bem-sucedidas de ambos os módulos. Os estados de falha não são versões inventadas. Aceite visual e demais fluxos DS2 pendentes.
 
-### DS2 — interação de transferência sintética
+### DS2 — interação de transferência sintética (histórico pré-staging)
 
 Seletor e arrastar/soltar compartilham a mesma lista, validação de extensão e limite; remoção individual, contagem e tamanho total ficam visíveis. A transferência usa progresso em bytes do arquivo e do conjunto, distingue envio de verificação e oferece cancelamento antes da ingestão. A autorização temporária é reiniciada entre tentativas. Não confundir com upload operacional: manifesto sintético obrigatório, staging e proveniência BROWSER_UPLOAD ainda pendentes.
+
+DS2-E/F candidato: filtros nomeados podem ser aplicados novamente; a seleção explícita cria rascunho, que pode ser editado e confirmado. Revisão posterior começa em nova composição derivada, sem modificar a anterior. Revisão SQL permite escolher lote confirmado ou carga combinada; destino explícito e apenas SQL no reuso. Auditoria geral oferece consulta separada dos eventos de filtros/lotes. Validação visual e aceite macro pendentes.
+
+O transporte candidato agora processa os bytes recebidos, mantendo a exigência de manifesto sintético. A consulta de vínculos por bloco mostra versão do lote, raiz fora do lote ou estado indeterminado; nenhum vínculo autoriza geração. O layout utiliza os tokens DS1 com controles de filtro em grade e contador de seleção destacado; revisão visual Windows pendente.
+
+Na central DS2, o histórico de importações de Definitions inclui tentativas em ambos os módulos, sem dados de execução SQL ou registros virtuais de reutilização; falhas, cancelamentos e execuções de ZIP ficam acessíveis. Navegação lateral inclui acesso direto aos lotes, ícones vetoriais locais e diálogos de nome/descrição. Revisão visual Windows obrigatória.

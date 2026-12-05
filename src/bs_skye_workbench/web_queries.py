@@ -19,7 +19,7 @@ def fields(db, load, after=0, snapshot=None, *, artifact=None):
         LEFT JOIN xml_attributes a ON a.node_id=e.node_id AND a.name='name'
         LEFT JOIN xml_attributes b ON b.node_id=n.parent_id AND b.name='name'
         LEFT JOIN attribute_defaults d ON d.node_id=e.node_id
-        WHERE (? IS NULL OR c.load_id=?) AND (? IS NULL OR c.artifact_id=?)
+        WHERE (? IS NULL OR c.id IN (SELECT x.id FROM effective_catalog_items x WHERE x.load_id=?)) AND (? IS NULL OR c.artifact_id=?)
         AND c.state='SUCCEEDED' AND e.kind='ProductPolicyAttribute'
         AND e.node_id>? AND (? IS NULL OR s.id=?)
         ORDER BY e.node_id LIMIT ?""",(PREVIEW,load,load,artifact,artifact,after,snapshot,snapshot,PAGE)).fetchall()
@@ -155,3 +155,24 @@ def catalog_fields(db, artifact, after=0):
         WHERE a.id=? AND a.kind='DEFINITION_ZIP' AND c.state='SUCCEEDED'""",(artifact,)).fetchone() is None:
         raise ValueError("Versão Definition inexistente.")
     return fields(db,None,after,artifact=artifact)
+
+
+def catalog_history(db, *, after=0):
+    """Actual ZIP import attempts across modules, not virtual reused items."""
+    rows=db.execute("""SELECT l.id,l.definition_origin,l.created_utc,l.actor,
+        count(c.id),sum(c.state='SUCCEEDED'),sum(c.state='FAILED'),sum(c.state='CANCELLED'),sum(c.state='PENDING')
+        FROM loads l JOIN catalog_items c ON c.load_id=l.id WHERE l.id>?
+        GROUP BY l.id ORDER BY l.id LIMIT ?""",(after,PAGE)).fetchall()
+    return [(*r[:2],format_utc(r[2]),*r[3:]) for r in rows]
+
+
+def catalog_attempts(db, load, *, after=0):
+    return db.execute("""SELECT id,ordinal,original_name,state,error_code,artifact_id
+        FROM catalog_items WHERE load_id=? AND id>? ORDER BY id LIMIT ?""",(load,after,PAGE)).fetchall()
+
+
+def catalog_history_executions(db, load, *, after=0):
+    rows=db.execute("""SELECT id,operation,started_utc,finished_utc,duration_ms,state,error_code
+        FROM executions WHERE load_id=? AND id>?
+        AND operation IN ('CATALOG_INGEST','CORRELATION_DEFINITIONS') ORDER BY id LIMIT ?""",(load,after,PAGE)).fetchall()
+    return [(r[0],"Importação de Definitions",format_utc(r[2]),format_utc(r[3]) if r[3] else None,*r[4:]) for r in rows]

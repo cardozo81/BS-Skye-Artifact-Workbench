@@ -1,6 +1,5 @@
 """Catálogo local: persistência incremental e resolução semântica por snapshot."""
 from dataclasses import dataclass
-from pathlib import Path
 import re
 import sqlite3
 from uuid import UUID
@@ -11,6 +10,7 @@ from .ingestion import BatchBudget, IngestError, XmlEvent, inspect_archive
 from .operational import ExecutionState, OperationalService
 from .timekeeping import utc_now
 from .transport import open_local_source
+from .sources import normalize_source
 from .windows import WindowsControlError
 
 _UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
@@ -185,11 +185,9 @@ class CatalogService:
         return self._ingest_definitions(context,sources,progress=progress,cancelled=cancelled)
 
     def _ingest_definitions(self, context, sources, *, progress, cancelled):
-        sources=tuple(Path(p) for p in sources)
+        sources=tuple(normalize_source(p,".zip") for p in sources)
         if not 1<=len(sources)<=self.limits.max_files:
             raise ValueError("Selecione uma carga Catálogo e quantidade válida de arquivos.")
-        if any(not p.is_absolute() or not p.name or p.suffix.lower()!=".zip" for p in sources):
-            raise ValueError("Selecione arquivos ZIP por caminho absoluto.")
         load=self.ops.create_load(context)
         run=self.ops.start_execution(load,"CATALOG_INGEST" if context.mode is LoadMode.CATALOG else "CORRELATION_DEFINITIONS")
         budget=BatchBudget(self.limits)
@@ -200,12 +198,12 @@ class CatalogService:
         try:
             with self.ops._transaction():
                 self.db.executemany("INSERT INTO catalog_items(load_id,execution_id,ordinal,original_name,original_path,state) VALUES (?,?,?,?,?,'PENDING')",
-                                    ((load,run,ordinal,path.name,str(path)) for ordinal,path in enumerate(sources,1)))
+                                    ((load,run,ordinal,path.name,path.original_path or "") for ordinal,path in enumerate(sources,1)))
             for ordinal,path in enumerate(sources,1):
                 item=self.db.execute("SELECT id FROM catalog_items WHERE load_id=? AND ordinal=?",(load,ordinal)).fetchone()[0]
                 try:
                     check()
-                    with self.opener(path) as source, self.ops._transaction():
+                    with self.opener(path.path) as source, self.ops._transaction():
                         result=inspect_archive(source,SnapshotWriter(self.db,item).emit,budget=budget,check_cancel=check)
                         root_counts=dict(self.db.execute("""SELECT n.name,count(*) FROM xml_nodes n JOIN snapshots s ON s.id=n.snapshot_id
                             WHERE s.item_id=? AND n.parent_id IS NULL GROUP BY n.name""",(item,)))
@@ -217,11 +215,13 @@ class CatalogService:
                         if not self.db.execute("""SELECT 1 FROM definition_entities e JOIN snapshots s ON s.id=e.snapshot_id
                                                    WHERE s.item_id=? AND s.identity_state='PRESENT' LIMIT 1""",(item,)).fetchone():
                             raise IngestError("DEFINITION_STRUCTURE_UNCONFIRMED")
+                        if not path.matches(result.sha256,result.size_bytes):
+                            raise IngestError("UPLOAD_SOURCE_CHANGED")
                         self.db.execute("INSERT INTO artifact_contents VALUES (?,?) ON CONFLICT(sha256) DO NOTHING",(result.sha256,result.size_bytes))
                         if self.db.execute("SELECT size_bytes FROM artifact_contents WHERE sha256=?",(result.sha256,)).fetchone()[0]!=result.size_bytes:
                             raise IngestError("CONTENT_IDENTITY_CONFLICT")
-                        artifact=self.db.execute("INSERT INTO load_artifacts(load_id,content_sha256,ordinal,kind,source_kind,original_name,original_path) VALUES (?,?,?,'DEFINITION_ZIP','LOCAL_PATH',?,?)",
-                                                 (load,result.sha256,ordinal,path.name,str(path))).lastrowid
+                        artifact=self.db.execute("INSERT INTO load_artifacts(load_id,content_sha256,ordinal,kind,source_kind,original_name,original_path) VALUES (?,?,?,'DEFINITION_ZIP',?,?,?)",
+                                                 (load,result.sha256,ordinal,path.kind,path.name,path.original_path)).lastrowid
                         self.db.execute("UPDATE catalog_items SET state='SUCCEEDED',artifact_id=? WHERE id=?",(artifact,item))
                         self.ops._audit(load,"CATALOG_ITEM_SUCCEEDED",utc_now(),run)
                     success+=1

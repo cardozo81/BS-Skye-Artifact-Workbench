@@ -27,6 +27,8 @@ Use `python -m bs_skye_workbench workbench-preview --workspace <workspace-sintet
 
 ### Acervo e importação
 
-Cada importação bem-sucedida de um artefato gera uma versão por ocorrência, independentemente do ambiente e do conteúdo repetido. Consulte Versões importadas na central. O upload do candidato transfere e verifica somente fixtures sintéticas idênticas às autorizadas pelo manifesto; a importação arbitrária de dados reais continua bloqueada.
+Cada importação bem-sucedida de um artefato gera uma versão por ocorrência, independentemente do ambiente e do conteúdo repetido. Consulte Versões importadas na central. O upload candidato processa bytes transferidos em staging privado, exclusivamente de fixtures autorizadas pelo manifesto; a importação arbitrária de dados reais continua bloqueada.
 
-O Catálogo passa a abrir no acervo compartilhado de ZIPs bem-sucedidos, com consulta por versão e seleção de sessão. Filtros salvos, lotes persistidos, revisão a partir de lote e upload operacional continuam pendentes no candidato DS2 (#11).
+O Catálogo passa a abrir no acervo compartilhado de ZIPs bem-sucedidos, com consulta por versão e seleção de sessão. Filtros salvos, lotes versionados e revisão a partir de lote confirmado são candidatos DS2 (#11); upload operacional de arquivos arbitrários e aceite macro continuam pendentes.
+
+Para o aceite consolidado DS2, usar `gate-ds2 --workspace <novo-workspace-sintetico>` após regressão acumulada; depois abrir a central uma única vez no mesmo workspace. Ver docs/development.md e scripts/accept-ds2.ps1. Nenhuma geração operacional está disponível.

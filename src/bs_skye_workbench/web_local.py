@@ -12,14 +12,17 @@ import webbrowser
 from .fixtures import verify_workspace
 from .catalog import CatalogService
 from .correlation import CorrelationService
+from .lots import LotService, SelectionError
+from .upload_stage import StageError, open_stage
+from .windows import WindowsControlError
 from .domain.contracts import LoadMode, LoadContext, Environment
 from .persistence.storage import _open_candidate
 from .reporting import report_rows
-from .web_queries import fields, field_detail, properties, text_preview, batch_review, audit_overview, element_attributes, artifact_versions, catalog_versions, catalog_fields, PAGE
+from .web_queries import fields, field_detail, properties, text_preview, batch_review, audit_overview, element_attributes, artifact_versions, catalog_versions, catalog_fields, catalog_history, catalog_attempts, catalog_history_executions, PAGE
 from .timekeeping import format_utc
 from .config import IngestLimits
 
-VERSION = "O2-web-ds1-upload-fix"
+VERSION = "O2-web-ds2"
 MAX_REQUEST = 16 * 1024
 MAX_RESPONSE = 8 * 1024**2
 MAX_REJECT_DRAIN = 64 * 1024
@@ -32,6 +35,8 @@ ASSETS = {
 
 
 def authorized(headers, host, token):
+    if hasattr(headers,"get_all") and any(len(headers.get_all(k,[]))!=1 for k in ("Host","Origin","Authorization")):
+        return False
     return (headers.get("Host")==host and headers.get("Origin")=="http://"+host
             and compare_digest(headers.get("Authorization","").encode("utf-8"),("Bearer "+token).encode("ascii")))
 
@@ -56,11 +61,29 @@ def selected_paths(names, allowed, suffix):
 def query(ops, catalog, correlation, request):
     method=request.get("view")
     after=identifier(request.get("after",0),zero=True)
+    if method in ("lot_list","lot_detail","saved_filters","workspace_events"):
+        lots=LotService(ops)
+        if method=="lot_list":
+            return lots.list(after,confirmed=request.get("confirmed") is True)
+        if method=="lot_detail":
+            return lots.detail(identifier(request.get("id")))
+        return lots.filters(after) if method=="saved_filters" else lots.events(after)
     if method=="catalog_versions":
         return catalog_versions(ops._db,after=after,search=request.get("search"),root=request.get("root"),
                                 origin=request.get("origin"),day=request.get("day"),version=request.get("version"))
     if method=="catalog_fields":
         return catalog_fields(ops._db,identifier(request.get("id")),after)
+    if method=="catalog_history":
+        return catalog_history(ops._db,after=after)
+    if method in ("catalog_attempts","catalog_history_executions"):
+        fn=catalog_attempts if method=="catalog_attempts" else catalog_history_executions
+        return fn(ops._db,identifier(request.get("id")),after=after)
+    if method=="catalog_version":
+        aid=identifier(request.get("id"))
+        rows=catalog_versions(ops._db,after=aid-1)
+        if not rows or rows[0][0]!=aid:
+            raise ValueError("Versão Definition inexistente.")
+        return rows[0]
     if method=="versions":
         kind=request.get("kind","ALL")
         name=request.get("name")
@@ -86,7 +109,7 @@ def query(ops, catalog, correlation, request):
     if method=="report" and mode is LoadMode.CORRELATION:
         return report_rows(correlation.summary(identifier(request.get("id"))))
     key=identifier(request.get("id"))
-    if method in ("fields","items","batch","scripts","sql_coverage","definition_coverage","root_coverage","sql_roots","executions","audit"):
+    if method in ("fields","items","batch","scripts","sql_coverage","definition_coverage","root_coverage","sql_roots","block_links","executions","audit"):
         if ops._db.execute("SELECT mode FROM loads WHERE id=?",(key,)).fetchone()!=(mode.value,):
             raise ValueError("Carga não pertence ao módulo.")
     if method=="fields":
@@ -107,7 +130,8 @@ def query(ops, catalog, correlation, request):
     if method=="block_detail" and mode is LoadMode.CORRELATION:
         return correlation.block_detail(key)
     if method in ("items","snapshots","relations","executions","audit"):
-        rows=getattr(catalog,method)(key,after=after,limit=PAGE)
+        service=correlation if method=="items" and mode is LoadMode.CORRELATION else catalog
+        rows=getattr(service,method)(key,after=after,limit=PAGE)
         if method in ("executions","audit"):
             result=[]
             for row in rows:
@@ -119,14 +143,15 @@ def query(ops, catalog, correlation, request):
             return result
         return rows
     if mode is LoadMode.CORRELATION and method in ("scripts","blocks","projections","sql_coverage",
-                                                     "definition_coverage","root_coverage","sql_roots"):
+                                                     "definition_coverage","root_coverage","sql_roots","block_links"):
         return getattr(correlation,method)(key,after=after,limit=PAGE)
     raise ValueError("Consulta indisponível.")
 
 
 class Session:
     """One connection, one queued operation; UI may poll/cancel while processing."""
-    def __init__(self,workspace,repository_root):
+    def __init__(self,workspace,repository_root,stage):
+        self.stage=stage
         self.workspace=workspace
         self.repository_root=repository_root
         self.queue=Queue(maxsize=1)
@@ -171,26 +196,68 @@ class Session:
                     try:
                         if request["op"]=="query":
                             result=query(ops,catalog,correlation,request)
+                        elif request["op"]=="lot":
+                            lots=LotService(ops)
+                            action=request.get("action")
+                            if action=="filter_save":
+                                result=lots.save_filter(request.get("name"),request.get("criteria"))
+                            elif action=="create":
+                                result=lots.create(request.get("name"),request.get("description"),request.get("origin"),request.get("ids"))
+                            elif action=="edit":
+                                result=lots.edit(request.get("id"),request.get("ids"))
+                            elif action=="confirm":
+                                result=lots.confirm(request.get("id"))
+                            elif action=="revise":
+                                result=lots.revise(request.get("id"))
+                            else:
+                                raise ValueError("Operação inválida.")
                         elif request["op"]=="ingest":
                             mode=LoadMode(request.get("mode"))
                             context=LoadContext(mode,Environment(request.get("origin")),
                                 Environment(request.get("destination")) if mode is LoadMode.CORRELATION else None)
+                            staged=request["_staged"]
                             allowed=verify_workspace(self.workspace,repository_root=self.repository_root)
-                            zips=selected_paths(request.get("zips"),allowed,".zip")
-                            scripts=selected_paths(request.get("scripts"),allowed,".sql") if mode is LoadMode.CORRELATION else []
+                            revision=request.get("revision")
+                            if revision is not None and (mode is not LoadMode.CORRELATION or request.get("zips")!=[]):
+                                raise SelectionError("Uma revisão de lote recebe somente scripts SQL.")
+                            zip_names=[] if revision is not None else request.get("zips")
+                            script_names=request.get("scripts") if mode is LoadMode.CORRELATION else []
+                            # Revalidate manifest; process the received bytes, never the fixture path.
+                            if revision is None:
+                                selected_paths(zip_names,allowed,".zip")
+                            if mode is LoadMode.CORRELATION:
+                                selected_paths(script_names,allowed,".sql")
+                            if set(zip_names+script_names)!=set(staged):
+                                raise SelectionError("Seleção não corresponde à transferência.")
+                            zips=[staged[n] for n in zip_names]
+                            scripts=[staged[n] for n in script_names]
                             if len(zips)+len(scripts)>IngestLimits().max_files:
                                 raise ValueError("Limite de lote.")
                             options={"progress":lambda done,total:self.change(done=done,total=total),
                                      "cancelled":self.cancel.is_set}
-                            result=(catalog.ingest(context,zips,**options) if mode is LoadMode.CATALOG
-                                    else correlation.ingest(context,zips,scripts,**options))
+                            if revision is not None:
+                                if LotService(ops).detail(identifier(revision))["revision"][4]!=context.definition_origin.value:
+                                    raise SelectionError("Origem informada não corresponde ao lote confirmado.")
+                                result=correlation.ingest_lot(identifier(revision),context.sql_destination,scripts,**options)
+                            else:
+                                result=(catalog.ingest(context,zips,**options) if mode is LoadMode.CATALOG
+                                        else correlation.ingest(context,zips,scripts,**options))
                             result={"load":result.load_id,"succeeded":result.succeeded,"failed":result.failed,
                                     "cancelled":result.cancelled}
                         else:
                             raise ValueError("Operação inválida.")
-                        self.change(phase="done",result=result)
+                        outcome={"phase":"done","result":result}
+                    except SelectionError as exc:
+                        outcome={"phase":"error","message":str(exc)}
                     except Exception:
-                        self.change(phase="error",message="Operação não concluída. Confira a seleção ou o armazenamento local.")
+                        outcome={"phase":"error","message":"Operação não concluída. Confira a seleção ou o armazenamento local."}
+                    finally:
+                        if request.get("op")=="ingest":
+                            try:
+                                self.stage.release(request["_staged"])
+                            except (OSError,StageError,WindowsControlError):
+                                outcome={"phase":"error","message":"Limpeza temporária não confirmada. Os resultados persistidos permanecem; encerre e reabra a sessão."}
+                    self.change(**outcome)
         except Exception:
             self.change(phase="fatal",message="Não foi possível abrir o armazenamento sintético.")
 
@@ -202,8 +269,9 @@ class Session:
 
 
 class LocalServer(HTTPServer):
-    def __init__(self,session,sources):
+    def __init__(self,session,sources,stage):
         self.session=session
+        self.stage=stage
         self.token=token_urlsafe(32)
         from .transport import open_local_source
         self.approved={}
@@ -212,7 +280,6 @@ class LocalServer(HTTPServer):
                 digest=hashlib.file_digest(stream,"sha256").hexdigest()
                 size=stream.tell()
             self.approved[p.name]=(size,digest)
-        self.verified=set()
         self.assets={route:((Path(__file__).with_name("web_assets")/name).read_bytes(),mime)
                      for route,(name,mime) in ASSETS.items()}
         super().__init__(("127.0.0.1",0),Handler)
@@ -300,7 +367,7 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection=True
 
     def do_GET(self):
-        if self.headers.get("Host")!=self.server.host:
+        if self.headers.get_all("Host",[])!=[self.server.host]:
             self.json_reply(403,{"error":"Host recusado."})
         elif self.path in self.server.assets:
             body,mime=self.server.assets[self.path]
@@ -347,13 +414,13 @@ class Handler(BaseHTTPRequestHandler):
             elif op=="upload_reset":
                 if session.status()["phase"] not in ("ready","done","error"):
                     raise UploadRejected("UPLOAD_BUSY","Existe uma operação em andamento.")
-                self.server.verified.clear()
+                self.server.stage.reset()
                 value={"ok":True}
             elif op=="upload_check":
                 name=req.get("name")
                 if type(name) is not str:
                     raise UploadRejected("UPLOAD_NAME","Nome de arquivo inválido.")
-                self.server.verified.discard(name)
+                self.server.stage.remove(name)
                 self.check_fixture(name,req.get("size"))
                 value={"ok":True}
             elif op=="cancel":
@@ -364,22 +431,25 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Finalize ou cancele a operação antes de sair.")
                 self.server.closing=True
                 value={"ok":True}
-            elif op in ("ingest","query"):
+            elif op in ("ingest","query","lot"):
                 if op=="ingest":
                     zips,scripts=req.get("zips",[]),req.get("scripts",[])
                     if type(zips) is not list or type(scripts) is not list:
                         raise ValueError("Seleção inválida.")
                     names=zips+scripts
-                    if not names or len(names)>IngestLimits().max_files or not all(type(n) is str and n in self.server.verified for n in names):
+                    if not names or len(names)>IngestLimits().max_files or not all(type(n) is str and n in self.server.stage.entries for n in names):
                         raise ValueError("Arquivo não enviado.")
+                    req["_staged"]=self.server.stage.select(names)
                 value={"job":session.submit(req)}
                 if op=="ingest":
-                    self.server.verified.clear()
+                    self.server.stage.detach()
             else:
                 raise ValueError("Operação indisponível.")
             self.json_reply(200,value)
         except UploadRejected as exc:
             self.reject(400,exc.code,str(exc))
+        except (StageError,WindowsControlError):
+            self.reject(400,"UPLOAD_STORAGE","Área privada ou limite de armazenamento indisponível. Confira o espaço e reinicie a sessão se necessário.")
         except (ValueError,KeyError,TypeError,UnicodeError,RecursionError):
             self.reject(400,"REQUEST_INVALID","Solicitação inválida ou operação indisponível.")
         except OSError:
@@ -397,12 +467,16 @@ class Handler(BaseHTTPRequestHandler):
             raise UploadRejected("UPLOAD_LIMIT","Tamanho do arquivo fora do limite permitido.")
         if size!=expected:
             raise UploadRejected("UPLOAD_SIZE","O tamanho difere do arquivo sintético autorizado. Selecione a fixture deste workspace.")
+        self.server.stage.budget(name,size)
         return digest
 
     def receive_fixture(self):
-        # Real transfer of approved synthetic bytes, with no untrusted staging.
-        name=self.headers.get("X-Artifact-Name")
-        self.server.verified.discard(name)
+        # The candidate keeps the manifest gate, but processes the uploaded bytes.
+        names=self.headers.get_all("X-Artifact-Name",[])
+        if len(names)!=1:
+            raise UploadRejected("UPLOAD_NAME","Nome de arquivo inválido.")
+        name=names[0]
+        self.server.stage.remove(name)
         if self.headers.get_content_type()!="application/octet-stream":
             raise UploadRejected("UPLOAD_FORMAT","Formato de transferência inválido.")
         try:
@@ -412,23 +486,31 @@ class Handler(BaseHTTPRequestHandler):
         digest=self.check_fixture(name,size)
         actual=hashlib.sha256()
         deadline=time.monotonic()+120
-        while self._body_remaining:
-            if time.monotonic()>deadline:
-                raise UploadRejected("UPLOAD_TIMEOUT","Tempo de transferência excedido.")
-            block=self._read_body(min(self._body_remaining,64*1024))
-            if not block:
-                raise UploadRejected("UPLOAD_INCOMPLETE","Transferência incompleta.")
-            actual.update(block)
-        if not compare_digest(actual.hexdigest(),digest):
-            raise UploadRejected("UPLOAD_HASH","O conteúdo difere da fixture autorizada. Selecione o arquivo original deste workspace.")
-        self.server.verified.add(name)
+        with self.server.stage.writer(name,size,digest) as stream:
+            while self._body_remaining:
+                remaining=deadline-time.monotonic()
+                if remaining<=0:
+                    raise UploadRejected("UPLOAD_TIMEOUT","Tempo de transferência excedido.")
+                self.connection.settimeout(min(5,remaining))
+                block=self._read_body(min(self._body_remaining,64*1024))
+                if not block:
+                    raise UploadRejected("UPLOAD_INCOMPLETE","Transferência incompleta.")
+                stream.write(block)
+                actual.update(block)
+            if not compare_digest(actual.hexdigest(),digest):
+                raise UploadRejected("UPLOAD_HASH","O conteúdo difere da fixture autorizada. Selecione o arquivo original deste workspace.")
         self.json_reply(200,{"name":name,"bytes":size,"verified":True})
 
 
 def launch(workspace,repository_root):
     sources=verify_workspace(workspace,repository_root=repository_root)
-    session=Session(workspace,repository_root)
-    with LocalServer(session,sources) as server:
+    with open_stage(workspace) as stage:
+        session=Session(workspace,repository_root,stage)
+        _serve(session,sources,stage)
+
+
+def _serve(session,sources,stage):
+    with LocalServer(session,sources,stage) as server:
         session.worker.start()
         try:
             url="http://"+server.host+"/#"+server.token
