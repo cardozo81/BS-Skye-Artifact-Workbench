@@ -90,3 +90,17 @@ Candidato único de análise em #12, com migração v7 aditiva e transporte oper
 ## Fechamento de OP1
 
 Aceite macro sintético aprovado. Implementar entrada operacional, distribuição parcial versionada e verificação focada de preservação de v7; prova real exclusivamente local após PASS. Não fechar #12 sem aceite específico. #7/#8 continuam abertas, #9/#10 mantêm gates integrais.
+
+
+## Onda OP2 — correlação acionável e revisão de valor
+
+Base aceita 8f43e91d86ce5136015f3fe77f8b2dfc51ffe90c (27/27 testes focados, consulta multi-Definition aprovada). A prioridade passa a ser a utilidade da revisão SQL. O proprietário reiterou preenchimento do default no bloco correspondente e ajuste exclusivo do comentário. Planejamento em unidades existentes, sem duplicar issues:
+
+| Unidade | Entregável | Gate |
+|---|---|---|
+| #12 / OP2-A | Diagnóstico acionável da revisão persistida: motivos por bloco/script, escopo, verificação de identidade/brick/Text-ID, sugestões de catálogo, default e tipo provável, proposta conceitual | Aceite Windows focal e consulta real local; não gerar SQL |
+| #7 / OP2-B | Resolver causas concretas de não correspondência, validar papéis e codec/dialeto com insumos autorizados, comprovar par positivo real e cobertura no escopo | E01–E09 efetivamente comprovadas; não substituir UUID por nome |
+| #8 / OP2-C | Revisão explícita e pacote completo de SQLs revisados, preenchimento exclusivo de literal vazio e remoção de delimitadores autorizados, manifesto e diff binário | #7/#12 concluídas; autorização específica, segurança, atomicidade e testes de representabilidade |
+| #9/#10 | Distribuição integral Windows e homologação final | Reutilizar pacote e dados da análise já aceitos |
+
+OP2-A é consulta independente e pode ser entregue enquanto #7 permanece aberta; não equivale a iniciar geração. Investigar a carga já gravada, sem repetir importação de ZIP/SQL. Se versões alternativas forem necessárias, preparar nova revisão com seleção explícita, nunca mudar lote congelado. Reuso de fontes SQL retidas em nova revisão e automação de patches permanecem atividades futuras sujeitas a contrato e testes próprios. Performance: preservar medições e resolver gargalos comprovados, sem repetir volume só por mudança de relatório. Uma entrega Windows focal por unidade, sem testes manuais intermediários por commit.
