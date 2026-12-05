@@ -28,7 +28,14 @@ function context(){
   for(const id of ["new","history"])$(id).hidden=area!=="module"&&area!=="catalog";
   $("history").textContent=mode==="CATALOG"?"Histórico de importações":"Histórico de revisões";
 }
-async function api(req){const response=await fetch("/api",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify(req),cache:"no-store",redirect:"error"});const data=await response.json();if(!response.ok)throw Error((data.error||"Falha de comunicação local.")+(data.code?" ["+data.code+"]":""));return data;}
+async function api(req){
+  let response,data;
+  try{response=await fetch("/api",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify(req),cache:"no-store",redirect:"error"});}
+  catch(e){throw Error("Não foi possível comunicar com o servidor local ("+req.op+"). Confira se o Workbench continua aberto. "+(["ingest","status"].includes(req.op)?"Antes de repetir a importação, consulte o histórico para verificar o resultado. ":"")+"[LOCAL_CONNECTION]");}
+  try{data=await response.json();}catch(e){throw Error("Resposta inválida do servidor local. Consulte o histórico antes de repetir uma carga. [LOCAL_RESPONSE]");}
+  if(!response.ok)throw Error((data.error||"Falha de comunicação local.")+(data.code?" ["+data.code+"]":""));
+  return data;
+}
 const pause=()=>new Promise(resolve=>setTimeout(resolve,200));
 const lockedControls=new Map();
 function lock(value){
@@ -100,11 +107,13 @@ async function uploadFiles(files){
   const bytes=files.reduce((n,f)=>n+f.size,0);total.max=Math.max(1,bytes);total.value=0;individual.max=1;individual.value=0;
   box.append(label,individual,totalLabel,total,cancel);$("status").replaceChildren(box);
   let active=null,cancelled=false,completed=0;
+  const started=performance.now();
   const check=()=>{if(cancelled)throw Error("Transferência cancelada. Nenhuma importação foi iniciada.");};
   cancel.onclick=()=>{cancelled=true;cancel.disabled=true;label.textContent="Cancelando transferência…";if(active)active.abort();};
   function update(file,loaded){
     individual.max=Math.max(1,file.size);individual.value=loaded;total.value=completed+loaded;
-    totalLabel.textContent=size(completed+loaded)+" de "+size(bytes)+" transferidos";
+    const elapsed=(performance.now()-started)/1000;
+    totalLabel.textContent=size(completed+loaded)+" de "+size(bytes)+" transferidos · "+elapsed.toFixed(1)+" s"+(elapsed>0.2?" · "+size((completed+loaded)/elapsed)+"/s (média)":"");
     label.textContent=loaded===file.size?"Verificando integridade de "+file.name+"…":"Enviando "+file.name+" · "+size(loaded)+" de "+size(file.size);
   }
   const ids=[];
@@ -121,14 +130,26 @@ async function uploadFiles(files){
         if(xhr.status!==200||!data.verified){reject(Error("Arquivo recusado: "+file.name+". "+(data.error||"Transferência não confirmada.")+(data.code?" ["+data.code+"]":"")));return;}
         resolve();
       };
-      xhr.onerror=()=>reject(Error("Transferência interrompida: "+file.name+". [UPLOAD_CONNECTION]"));
+      xhr.onerror=()=>reject(Error("Transferência interrompida: "+file.name+". Verifique se o arquivo continua acessível e se o servidor local está aberto. Se houver restrição do Windows, confira as propriedades do arquivo. [UPLOAD_CONNECTION]"));
       xhr.ontimeout=()=>reject(Error("Tempo de transferência excedido: "+file.name+". [UPLOAD_TIMEOUT]"));
       xhr.onabort=()=>reject(Error("Transferência cancelada. Nenhuma importação foi iniciada."));
       xhr.onloadend=()=>{if(active===xhr)active=null;};
-      try{xhr.send(file);}catch(e){active=null;reject(Error("Não foi possível iniciar a transferência. [UPLOAD_CONNECTION]"));}
+      try{xhr.send(file);}catch(e){active=null;reject(Error("Não foi possível iniciar a transferência de "+file.name+". Verifique o acesso ao arquivo e ao servidor local. [UPLOAD_CONNECTION]"));}
     });
   }
   try{
+    // File API deliberately exposes neither the original NTFS path nor Zone.Identifier.
+    // Probe bounded slices; a successful probe is not proof that the full file stays readable.
+    for(const file of files){
+      check();label.textContent="Verificando acesso: "+file.name+"…";
+      try{
+        const n=Math.min(file.size,65536);
+        if((await file.slice(0,n).arrayBuffer()).byteLength!==n)throw Error("short read");
+        if(file.size>n&&(await file.slice(file.size-n).arrayBuffer()).byteLength!==n)throw Error("short read");
+      }catch(e){
+        throw Error("Não foi possível ler "+file.name+". Verifique se o arquivo ainda existe, está em uso ou tem acesso restrito pelo Windows. Se foi recebido por e-mail ou baixado, e a origem é confiável, consulte a opção Desbloquear nas propriedades, se permitido. [FILE_READ]");
+      }
+    }
     await api({op:"upload_reset"});check();
     for(const file of files){
       label.textContent="Validando seleção: "+file.name+"…";check();
@@ -183,12 +204,19 @@ async function openView(view,id,after=0,extra={},push=true){
   if(view==="report"){renderReport(data);return;}
   if(view==="field_detail"){renderField(data);return;}
   title(...labels[view]);$("screen").append(nav());
+  if(view==="fields"||view==="catalog_fields"){
+    const filters=card("Default Value"),bar=el("div",undefined,"actions"),label=el("label","Situação do default","field"),select=el("select");
+    for(const [value,text] of [["","Todos"],["PRESENT","Preenchido"],["EMPTY","Vazio"],["ABSENT","Sem default direto"],["UNRESOLVED","Referência não resolvida"],["AMBIGUOUS","Ambíguo"],["INDETERMINATE","Indeterminado"]])select.append(new Option(text,value));
+    select.value=extra.default_state||"";label.append(select);
+    bar.append(label,btn("Aplicar",()=>openView(view,id,0,{...extra,default_state:select.value||null},false),"primary"));
+    filters.append(bar,el("p","O valor é literal e a prévia é limitada. Zero, false e espaços são valores preenchidos. Use Ver propriedades para conferir a origem.","muted"));$("screen").append(filters);
+  }
   const specs={
     items:[["ID","Ordem","Arquivo","Estado","Código"],r=>r[3]==="SUCCEEDED"?link("Ver documentos","snapshots",r[0]):null,[3]],
     snapshots:[["ID","Membro","UUID raiz","Identidade","Documento"],r=>link("Ver estrutura","nodes",r[0],{section:({History:"HISTORY",Comments:"COMMENTS"})[r[4]]||"CURRENT"}),[3]],
-    fields:[["ID","Definition","Brick","Campo / nome observado","UUID","Identidade","Default","Prévia do valor"],r=>link("Ver propriedades","field_detail",r[0]),[5,6]],
-    catalog_fields:[["ID","Definition","Brick","Campo / nome observado","UUID","Identidade","Default","Prévia do valor"],r=>link("Ver propriedades","field_detail",r[0]),[5,6]],
-    nodes:[["ID","Pai","Elemento","Namespace","UUID","Identidade","Default","Nó de valor"],r=>link("Detalhar elemento","properties",r[0]),[5,6]],
+    fields:[["ID","Definition","Brick","Campo / nome observado","UUID","Identidade","Situação do default","Default Value (prévia)"],r=>link("Ver propriedades","field_detail",r[0]),[5,6]],
+    catalog_fields:[["ID","Definition","Brick","Campo / nome observado","UUID","Identidade","Situação do default","Default Value (prévia)"],r=>link("Ver propriedades","field_detail",r[0]),[5,6]],
+    nodes:[["ID","Pai","Elemento","Namespace","UUID","Identidade","Default","Nó de valor"],r=>r[6]!=null?link("Ver Default Value","field_detail",r[0]):link("Detalhar elemento","properties",r[0]),[5,6]],
     properties:[["ID","Propriedade","Namespace","Prévia textual","Filhos"],r=>link(r[4]?"Ver filhos":"Ver texto",r[4]?"properties":"text_fragments",r[0]),[]],
     attributes:[["Nome","Valor (prévia)","Comprimento"],null,[]],
     text_fragments:[["Sequência","Prévia textual (até 1.000 caracteres)","Comprimento original"],null,[]],
@@ -222,10 +250,12 @@ function renderReport(rows){
 }
 function renderField(data){
   const r=data.identity;title("Propriedades do campo: "+r[4],"Identidade, contexto e valor direto resolvido. Propriedades desconhecidas são mantidas sem inferência.");
-  $("screen").append(nav());const g=el("div",undefined,"grid"),a=card("Identificação"),b=card("Default direto");
+  $("screen").append(nav());const g=el("div",undefined,"grid"),a=card("Identificação"),b=card("Default Value · direto");
   a.append(pairs([["Definition",r[1]],["Versão ID",r[9]],["Origem",r[10]],["Nome observado",r[4]],["Brick",r[5]],["UUID",r[2]],["Identidade",stateLabels[r[3]]||r[3]]]),link("Atributos XML do campo","attributes",r[0]));
   b.append(el("p",stateLabels[r[6]]||r[6],"info"));
-  if(data.default_preview){b.append(el("div",data.default_preview.map(x=>x[1]).join(""),"value"),el("p","Prévia limitada por fragmento; consulte os comprimentos e fragmentos na visão de texto.","muted"),link("Ver fragmentos do default","text_fragments",r[7]));}else b.append(el("p","Não há valor direto resolvido para apresentar.","muted"));g.append(a,b);$("screen").append(g);
+  if(r[6]==="EMPTY")b.append(el("p","Valor direto vazio.","muted"));
+  else if(r[6]==="PRESENT"&&data.default_preview){b.append(el("div",data.default_preview.map(x=>x[1]).join(""),"value"),el("p","Prévia limitada por fragmento; espaços e quebras de linha são preservados.","muted"),link("Ver fragmentos do default","text_fragments",r[7]));}
+  else b.append(el("p",r[6]==="ABSENT"?"Nenhum default direto identificado.":"Não foi possível determinar um valor direto; confira relações e propriedades abaixo.","muted"));g.append(a,b);$("screen").append(g);
   const xml=card("Atributos XML do campo");xml.append(table(["Propriedade","Valor (prévia)","Comprimento original"],data.xml_attributes,null));$("screen").append(xml);
   const p=card("Propriedades do campo (filhos diretos)");p.append(table(["ID","Propriedade","Namespace","Prévia","Filhos"],data.properties,x=>link(x[4]?"Ver filhos":"Ver texto",x[4]?"properties":"text_fragments",x[0])),link("Consultar propriedades paginadas","properties",r[0]));
   const rel=card("Relações e referências");rel.append(table(["ID","Relação","UUID","Destino","Estado"],data.relations,x=>x[3]?link("Ver destino","properties",x[3]):null,[4]),link("Consultar relações paginadas","relations",r[0]));$("screen").append(p,rel,btn("← Voltar",goBack));
