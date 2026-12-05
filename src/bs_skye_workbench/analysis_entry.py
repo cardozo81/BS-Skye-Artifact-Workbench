@@ -1,0 +1,39 @@
+"""Explicit Windows local analysis entry, no SQL generation."""
+import ctypes
+import os
+from pathlib import Path
+from .operational_workspace import open_analysis_workspace
+from .persistence.storage import _open_candidate
+from .upload_stage import open_stage
+from .windows import WindowsApi, WindowsControlError
+
+APP_VERSION="OP1-analysis-1"
+
+
+def default_workspace():
+    value=os.environ.get("LOCALAPPDATA")
+    if not value or not Path(value).is_absolute():
+        raise WindowsControlError("Informe --workspace com caminho local absoluto.")
+    return Path(value)/"BS-Skye-Workbench-Data"
+
+
+def run(workspace,repository_root,*,verify_only=False):
+    WindowsApi().actor()
+    if ctypes.windll.shell32.IsUserAnAdmin():
+        raise WindowsControlError("Execute sem privilégios administrativos.")
+    root=workspace if workspace is not None else default_workspace()
+    with open_analysis_workspace(root,repository_root,released=True) as private:
+        with open_stage(private) as stage:
+            if verify_only:
+                # Normal exclusive open, including safe recovery if necessary;
+                # no ingestion or disclosure of identifiers/payloads.
+                with _open_candidate(private/"catalog-data",repository_root=repository_root,
+                                     app_version=APP_VERSION,analysis_limits=True) as ops:
+                    db=ops._db
+                    counts={table:db.execute("SELECT count(*) FROM "+table).fetchone()[0]
+                            for table in ("loads","load_artifacts","definition_lot_revisions","sql_blocks",
+                                          "sql_functional_review","retained_sql_sources")}
+                    return {"status":"PASS","schema":db.execute("PRAGMA user_version").fetchone()[0],
+                            "counts":counts,"generation":"BLOCKED"}
+            from .web_local import Session, _serve
+            _serve(Session(private,repository_root,stage,operational=True,released=True),{},stage)

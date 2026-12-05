@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const token=location.hash.slice(1)||sessionStorage.getItem("workbenchToken")||"";
 if(location.hash){sessionStorage.setItem("workbenchToken",token);history.replaceState(null,"",location.pathname);}
-let operational=false, mode=null, area="home", load=null, loadLabel="", envs=[], maxFiles=32, busy=false, ingesting=false, closed=false, stack=[], current=null;
+let operational=false, released=false, mode=null, area="home", load=null, loadLabel="", envs=[], maxFiles=32, busy=false, ingesting=false, closed=false, stack=[], current=null;
 let catalogFilters={}, catalogAfter=0, catalogFocus=null, editingLot=null;
 const catalogSelection=new Map();
 const ICONS={catalog:"M4 5h6l2 2h8v12H4z M4 9h16",correlation:"M8 4h10v16H6V6z M9 10h6 M9 14h6 M9 17h4",home:"M3 11l9-8 9 8 M5 10v10h14V10 M10 20v-6h4v6",lotsNav:"M4 5h16v4H4z M4 12h16v7H4z M8 15h8",versions:"M6 4h12v13H6z M3 7v13h12 M9 8h6 M9 12h6",auditAll:"M12 3l8 4v6c0 4-5 7-8 8-3-1-8-4-8-8V7z M8 12l3 3 5-6"};
@@ -161,7 +161,7 @@ function prepare(){
     load=result.load;loadLabel="Carga "+load+" | "+origin+(d?" → "+destination:"");stack=[];await openView(mode==="CORRELATION"?"report":"fields",load,0,{},false);
     $("status").replaceChildren(el("div","Carga concluída: "+result.succeeded+" processado(s), "+result.failed+" falha(s), "+result.cancelled+" cancelado(s).","info"));
   },"primary");
-  review.append(msg,run,el("p",operational?"Candidato OP1 — use somente arquivos sintéticos do gate. Sem geração ou execução SQL. Cada importação cria uma versão.":"Upload local habilitado para teste: somente os arquivos sintéticos originais do gate serão aceitos. Cada nova importação cria uma versão, mesmo com conteúdo idêntico.","muted"));$("screen").append(review);
+  review.append(msg,run,el("p",operational?(released?"Selecione somente arquivos autorizados. Análise local, sem geração ou execução SQL. Cada importação cria uma versão.":"Candidato OP1 — use somente arquivos sintéticos do gate. Sem geração ou execução SQL. Cada importação cria uma versão."):"Upload local habilitado para teste: somente os arquivos sintéticos originais do gate serão aceitos. Cada nova importação cria uma versão, mesmo com conteúdo idêntico.","muted"));$("screen").append(review);
   function check(){const nz=zi.files.length,ns=si.files.length;msg.textContent=nz+" ZIP(s)"+(d?" · "+ns+" SQL(s)":"")+" · "+size([...zi.files,...si.files].reduce((n,f)=>n+f.size,0))+" selecionado(s). "+(!o.value||!nz||(d&&(!d.value||!ns))?"Preencha os ambientes e selecione os arquivos obrigatórios.":"Pronto para revisar e processar.");run.disabled=!o.value||!nz||(d&&(!d.value||!ns))||nz+ns>maxFiles;}
   zi.onchange=check;si.onchange=check;for(const input of [o,...(d?[d]:[])])input.addEventListener("change",check);check();
 }
@@ -409,4 +409,4 @@ for(const id of ["home","versions","lotsNav","auditAll"]){const node=$(id),label
 $("new").onclick=()=>{if(!busy&&mode){if(mode==="CORRELATION")reviewHome();else prepare();}};
 $("history").onclick=()=>{if(!busy&&mode)historyView().catch(fail);};
 $("exit").onclick=async()=>{if(busy||!confirm("Encerrar a sessão local?"))return;try{await api({op:"close"});closed=true;sessionStorage.removeItem("workbenchToken");lock(true);$("screen").replaceChildren(el("h1","Sessão encerrada"),el("p","Feche esta aba. Os resultados permanecem no armazenamento local."));}catch(e){fail(e);}};
-(async()=>{lock(true);try{for(;;){const s=await api({op:"status"});if(s.phase==="ready"||s.phase==="done"||s.phase==="error")break;if(s.phase==="fatal")throw Error(s.message);await pause();}const f=await api({op:"fixtures"});envs=f.environments;maxFiles=f.max_files;operational=f.operational===true;if(operational){$("sessionKind").textContent="Local · OP1 candidato";$("sessionTitle").textContent="Aceite OP1";$("sessionNotice").textContent="Use somente as fixtures do gate. Sem geração, execução SQL ou conexão ao banco.";}home();}catch(e){fail(e);}finally{lock(false);}})();
+(async()=>{lock(true);try{for(;;){const s=await api({op:"status"});if(s.phase==="ready"||s.phase==="done"||s.phase==="error")break;if(s.phase==="fatal")throw Error(s.message);await pause();}const f=await api({op:"fixtures"});envs=f.environments;maxFiles=f.max_files;operational=f.operational===true;released=f.released===true;if(operational){$("sessionKind").textContent=released?"Local · análise":"Local · OP1 candidato";$("sessionTitle").textContent=released?"Análise operacional":"Aceite OP1";$("sessionNotice").textContent=released?"Selecione apenas artefatos autorizados. Dados privados locais. Geração, execução SQL e conexão ao banco bloqueadas.":"Use somente as fixtures do gate. Sem geração, execução SQL ou conexão ao banco.";}home();}catch(e){fail(e);}finally{lock(false);}})();

@@ -1,4 +1,4 @@
-"""Reproducible, synthetic-only Windows acceptance package; no network/install."""
+"""Reproducible Windows analysis or synthetic acceptance package; no network/install."""
 import argparse
 import hashlib
 import io
@@ -35,7 +35,7 @@ def read_archive(raw):
     return result
 
 
-def package(repository,commit,runtime,output):
+def package(repository,commit,runtime,output,*,analysis=False):
     if re.fullmatch(r"[0-9a-f]{40}",commit) is None:
         raise ValueError("Expected full commit SHA.")
     repository=repository.resolve(strict=True)
@@ -65,7 +65,14 @@ def package(repository,commit,runtime,output):
         'if "%~1"=="" (echo Informe um novo diretorio sintetico absoluto.& exit /b 2)\r\n'
         '"%~dp0runtime\\python.exe" -B -m bs_skye_workbench gate-op1 --workspace "%~1" --manual-ui\r\n'
         'exit /b %errorlevel%\r\n').encode("ascii")
-    manifest={"kind":"BS_SKYE_OP1_SYNTHETIC_CANDIDATE","commit":commit,
+    if analysis:
+        del files["ACEITE-OP1.cmd"]
+        files["INICIAR.cmd"]=(
+            '@echo off\r\nsetlocal\r\n'
+            '"%~dp0runtime\\python.exe" -B -m bs_skye_workbench workbench-analysis\r\n'
+            'if errorlevel 1 (echo A sessao nao foi iniciada. Confira a mensagem acima.& pause & exit /b 2)\r\n'
+            'exit /b 0\r\n').encode("ascii")
+    manifest={"kind":"BS_SKYE_OP1_LOCAL_ANALYSIS" if analysis else "BS_SKYE_OP1_SYNTHETIC_CANDIDATE","commit":commit,
               "runtime":{"version":RUNTIME_VERSION,"architecture":"amd64","source":RUNTIME_SOURCE,"sha256":RUNTIME_SHA256},
               "files":{name:digest(payload) for name,payload in sorted(files.items())}}
     files["manifest.json"]=(json.dumps(manifest,ensure_ascii=True,sort_keys=True,indent=2)+"\n").encode("ascii")
@@ -92,9 +99,10 @@ def main():
     parser.add_argument("--commit",required=True)
     parser.add_argument("--runtime",type=Path,required=True)
     parser.add_argument("--output",type=Path,required=True)
+    parser.add_argument("--analysis",action="store_true",help="Build explicit local analysis launcher")
     args=parser.parse_args()
     root=Path(__file__).resolve().parents[1]
-    print("OP1_PACKAGE_SHA256",package(root,args.commit,args.runtime,args.output))
+    print("OP1_PACKAGE_SHA256",package(root,args.commit,args.runtime,args.output,analysis=args.analysis))
 
 
 if __name__=="__main__":

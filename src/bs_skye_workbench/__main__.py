@@ -41,8 +41,21 @@ def main(argv: list[str] | None = None) -> int:
     op1=commands.add_parser("gate-op1",help="Aceite sintético OP1, sem dados do usuário")
     op1.add_argument("--workspace",type=Path,required=True)
     op1.add_argument("--manual-ui",action="store_true")
+    analysis=commands.add_parser("workbench-analysis",help="Análise local Windows, sem geração SQL")
+    analysis.add_argument("--workspace",type=Path,help="Diretório dedicado; padrão LOCALAPPDATA/BS-Skye-Workbench-Data")
+    analysis.add_argument("--verify-only",action="store_true",help="Inicializar/verificar armazenamento exclusivo, sem ingestão nem navegador")
     args = parser.parse_args(argv)
     repository_root = Path(__file__).resolve().parents[2]
+    if args.command == "workbench-analysis":
+        import json
+        try:
+            from .analysis_entry import run
+            result=run(args.workspace,repository_root,verify_only=args.verify_only)
+            if result is not None:
+                print(json.dumps(result,ensure_ascii=True),flush=True)
+        except (ValueError,OSError,RuntimeError,ImportError,sqlite3.Error) as exc:
+            parser.exit(2,"Análise local indisponível ("+type(exc).__name__+"). Confira caminho dedicado, permissões e sessão exclusiva.\n")
+        return 0
     if args.command == "gate-op1":
         import json
         import re

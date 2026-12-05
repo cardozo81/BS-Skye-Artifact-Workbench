@@ -1,4 +1,4 @@
-"""Offline loopback HTML. Synthetic preview and internal OP1 analysis candidate."""
+"""Offline loopback HTML. Synthetic preview and explicit local analysis."""
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from queue import Queue
@@ -151,8 +151,11 @@ def query(ops, catalog, correlation, request):
 
 class Session:
     """One connection, one queued operation; UI may poll/cancel while processing."""
-    def __init__(self,workspace,repository_root,stage,*,operational=False):
+    def __init__(self,workspace,repository_root,stage,*,operational=False,released=False):
+        if released and not operational:
+            raise ValueError("Modo de sessão incompatível.")
         self.operational=operational
+        self.released=released
         self.stage=stage
         self.workspace=workspace
         self.repository_root=repository_root
@@ -187,7 +190,8 @@ class Session:
 
     def run(self):
         try:
-            with _open_candidate(self.workspace/"catalog-data",repository_root=self.repository_root,app_version=VERSION,
+            from .analysis_entry import APP_VERSION
+            with _open_candidate(self.workspace/"catalog-data",repository_root=self.repository_root,app_version=APP_VERSION if self.released else VERSION,
                                  analysis_limits=self.operational) as ops:
                 catalog=CatalogService(ops)
                 correlation=CorrelationService(ops)
@@ -433,7 +437,7 @@ class Handler(BaseHTTPRequestHandler):
                 value=session.status()
             elif op=="fixtures":
                 value={"environments":[e.value for e in Environment],"max_files":IngestLimits().max_files,
-                       "operational":self.server.operational}
+                       "operational":self.server.operational,"released":getattr(session,"released",False)}
             elif op=="upload_reset":
                 if session.status()["phase"] not in ("ready","done","error"):
                     raise UploadRejected("UPLOAD_BUSY","Existe uma operação em andamento.")
@@ -571,7 +575,7 @@ def launch(workspace,repository_root):
 
 
 def _launch_analysis_candidate(workspace,repository_root):
-    """Internal OP1 entry; no public CLI until the dedicated security gate."""
+    """Synthetic OP1 acceptance entry; never use for operational data."""
     from .operational_workspace import open_analysis_workspace
     with open_analysis_workspace(workspace,repository_root) as root:
         with open_stage(root) as stage:
@@ -582,6 +586,11 @@ def _serve(session,sources,stage):
     with LocalServer(session,sources,stage) as server:
         session.worker.start()
         try:
+            if session.released:
+                while session.status()["phase"]=="opening":
+                    time.sleep(.05)
+                if session.status()["phase"]!="ready":
+                    raise RuntimeError("Armazenamento de análise indisponível.")
             url="http://"+server.host+"/#"+server.token
             print("Workbench local iniciado. Use Encerrar sessão na interface ou Ctrl+C neste console.",flush=True)
             if not webbrowser.open(url,new=1):
