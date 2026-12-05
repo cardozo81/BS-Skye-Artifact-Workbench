@@ -47,14 +47,15 @@ function lock(value){
 async function job(req){
   if(busy)throw Error("Já existe uma operação em andamento.");
   lock(true);ingesting=req.op==="ingest";
-  const progress=el("progress");const box=el("div",undefined,"info");const label=el("div",ingesting?"Preparando e processando arquivos…":"Consultando resultados…");
+  const started=performance.now();const progress=el("progress");const box=el("div",undefined,"info");const label=el("div",ingesting?"Preparando e processando arquivos…":"Consultando resultados…");
   box.append(label,progress);
   if(ingesting){const cancel=el("button","Cancelar processamento");cancel.onclick=async()=>{cancel.disabled=true;try{await api({op:"cancel"});label.textContent="Cancelamento solicitado.";}catch(e){fail(e);}};box.append(cancel);}
   $("status").replaceChildren(box);
   try{const start=await api(req);for(;;){const s=await api({op:"status"});if(s.job!==start.job)throw Error("Contexto da operação alterado.");
     if(s.phase==="done"){$("status").replaceChildren();return s.result;}
     if(s.phase==="error"||s.phase==="fatal")throw Error(s.message);
-    if(s.total){progress.max=s.total;progress.value=s.done;label.textContent="Arquivos concluídos: "+s.done+" de "+s.total;}
+    if(s.total){progress.max=s.total;progress.value=s.done;label.textContent="Arquivos concluídos: "+s.done+" de "+s.total+(s.done<s.total?" · Processando arquivo "+(s.done+1):"")+" · "+Math.floor((performance.now()-started)/1000)+" s";}
+    else if(ingesting){label.textContent="Preparando e processando arquivos… · "+Math.floor((performance.now()-started)/1000)+" s";}
     await pause();
   }}finally{ingesting=false;lock(false);}
 }
@@ -158,8 +159,8 @@ function prepare(){
     const ids=await uploadFiles([...zi.files,...si.files]);
     const zips=ids.slice(0,nz),scripts=ids.slice(nz);
     const result=await job({op:"ingest",mode,origin,destination,zips,scripts});
-    load=result.load;loadLabel="Carga "+load+" | "+origin+(d?" → "+destination:"");stack=[];await openView(mode==="CORRELATION"?"report":"fields",load,0,{},false);
-    $("status").replaceChildren(el("div","Carga concluída: "+result.succeeded+" processado(s), "+result.failed+" falha(s), "+result.cancelled+" cancelado(s).","info"));
+    load=result.load;loadLabel="Carga "+load+" | "+origin+(d?" → "+destination:"");stack=[];await openView(mode==="CORRELATION"?"report":"items",load,0,{},false);
+    $("status").replaceChildren(el("div","Carga concluída: "+result.succeeded+" processado(s), "+result.failed+" falha(s), "+result.cancelled+" cancelado(s). "+(mode==="CATALOG"?"Consulte os resultados por arquivo abaixo e abra Campos para os processados.":""),(result.failed||result.cancelled)?"warning":"info"));
   },"primary");
   review.append(msg,run,el("p",operational?(released?"Selecione somente arquivos autorizados. Análise local, sem geração ou execução SQL. Cada importação cria uma versão.":"Candidato OP1 — use somente arquivos sintéticos do gate. Sem geração ou execução SQL. Cada importação cria uma versão."):"Upload local habilitado para teste: somente os arquivos sintéticos originais do gate serão aceitos. Cada nova importação cria uma versão, mesmo com conteúdo idêntico.","muted"));$("screen").append(review);
   function check(){const nz=zi.files.length,ns=si.files.length;msg.textContent=nz+" ZIP(s)"+(d?" · "+ns+" SQL(s)":"")+" · "+size([...zi.files,...si.files].reduce((n,f)=>n+f.size,0))+" selecionado(s). "+(!o.value||!nz||(d&&(!d.value||!ns))?"Preencha os ambientes e selecione os arquivos obrigatórios.":"Pronto para revisar e processar.");run.disabled=!o.value||!nz||(d&&(!d.value||!ns))||nz+ns>maxFiles;}
@@ -209,6 +210,7 @@ async function openView(view,id,after=0,extra={},push=true){
   if(view==="block_detail"){
     const c=card("Evidência técnica — somente leitura");const r=data[0];if(r){c.append(pairs(["ID","UUID raiz","UUID atributo","Marcador início","Marcador fim","SQL início","SQL fim","Valor início","Valor fim","Guard início","Guard fim","UUID brick","Text-ID cabeçalho","Brick cabeçalho","Text-ID SQL","Forma do valor","Revisão","Gerador início","Gerador fim","Comentário início","Comentário fim"].map((name,i)=>[name,r[i]])),link("Ver projeções","projections",r[0]));}else c.append(el("p","Nenhuma evidência disponível."));$("screen").append(c,paging([],view,id,after,extra));return;
   }
+  if(view==="items"&&mode==="CATALOG"){const actions=el("div",undefined,"actions");actions.append(btn("Consultar campos importados",()=>openView("fields",id,0,{},false),"primary"),btn("Histórico de importações",()=>catalogHistory()));$("screen").append(actions);if(data.some(r=>r[3]!=="SUCCEEDED"))$("screen").append(el("div","Arquivos com falha ou cancelados não geram versão no acervo. A tentativa e seu código ficam preservados no histórico.","warning"));}
   if(view==="properties"){const a=el("div",undefined,"actions");a.append(link("Atributos XML do elemento","attributes",id),link("Texto do elemento","text_fragments",id),link("Relações do elemento","relations",id));$("screen").append(a);}
   const [heads,action,states]=specs[view];$("screen").append(table(heads,data,action,states),paging(data,view,id,after,extra));
 }

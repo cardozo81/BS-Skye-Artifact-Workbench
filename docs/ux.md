@@ -69,3 +69,8 @@ Na revisão concluída, apresentar resumo por arquivo e estado, com acesso a rel
 ## Análise operacional OP1
 
 Cabeçalho Local · análise e aviso de uso autorizado distinguem a sessão de validação sintética. Launcher INICIAR.cmd abre a mesma central DS2, com catálogo, revisão SQL e auditoria. Sem alterações de fluxo ou nova interface. Geração permanece bloqueada; confirmar experiência local no aceite da #12.
+
+
+## Correção de resultado de importação
+
+Após carga Catálogo abrir Arquivos e documentos, incluindo falhas e cancelamentos com código, em vez de abrir diretamente Campos (que contém apenas processados). Acesso explícito aos campos e histórico. Indicar arquivo em processamento e tempo decorrido, sem estimativa artificial nem percentual interno de XML não medido. Tentativa rejeitada permanece no histórico, mas não cria versão catalogada.

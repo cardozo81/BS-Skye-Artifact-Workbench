@@ -104,3 +104,34 @@ class IngestionTests(unittest.TestCase):
         result, events = self.inspect([("folder/", b""), ("folder/safe.xml", "<r/>")])
         self.assertEqual(result.xml_members, 1)
         self.assertTrue(all(e.member == "folder/safe.xml" for e in events))
+
+    def test_history_reparse_deferred_after_multiple_chunks(self):
+        import base64
+        import random
+        # Deterministic synthetic history, no real payloads. A substantial
+        # prefix ensures a deferred index must not be interpreted as byte zero.
+        rng=random.Random(17)
+        prefix="<History>"+("<Entry>synthetic</Entry>"*100000)
+        value=base64.b64encode(rng.randbytes(1050000)).decode("ascii")
+        xml=prefix+'<Entry payload="'+value+'"/></History>'
+        result,events=self.inspect([("history.log",xml)])
+        self.assertEqual(result.xml_members,1)
+        self.assertEqual([e.attributes for e in events if e.kind=="start" and e.attributes],
+                         [(("payload",value),)])
+
+    def test_history_budget_does_not_extend_current_document(self):
+        import base64
+        import random
+        value=base64.b64encode(random.Random(19).randbytes(1050000)).decode("ascii")
+        for root,body in (("Product",'<Entry payload="'+value+'"/>'),
+                          ("Product",'<History><Entry payload="'+value+'"/></History>'),
+                          ("History xmlns=\"urn:synthetic\"",'<Entry payload="'+value+'"/>')):
+            close=root.split()[0]
+            with self.subTest(root=root),self.assertRaises(IngestError):
+                self.inspect([("any.log",f"<{root}>{body}</{close}>")])
+        too_large=base64.b64encode(random.Random(20).randbytes(1700000)).decode("ascii")
+        with self.assertRaises(IngestError):
+            self.inspect([("history.log",'<History><Entry payload="'+too_large+'"/></History>')])
+        with self.assertRaises(IngestError):
+            self.inspect([("history.log","<History><!--"+("x"*8192)+"--></History>")],
+                         replace(IngestLimits(),max_history_token_bytes=1024,chunk_bytes=512,max_ratio=1000))

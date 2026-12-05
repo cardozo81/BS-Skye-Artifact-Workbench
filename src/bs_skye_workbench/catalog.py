@@ -192,6 +192,7 @@ class CatalogService:
         run=self.ops.start_execution(load,"CATALOG_INGEST" if context.mode is LoadMode.CATALOG else "CORRELATION_DEFINITIONS")
         budget=BatchBudget(self.limits)
         success=failed=stopped=0
+        progress(0,len(sources))
         def check():
             if cancelled():
                 raise Cancelled("CANCELLED")

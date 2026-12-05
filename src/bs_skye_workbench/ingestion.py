@@ -109,39 +109,80 @@ def _xml_parser(member: str, emit: Callable[[XmlEvent], None], limits: IngestLim
     parser = expat.ParserCreate(namespace_separator="}")
     parser.SetParamEntityParsing(expat.XML_PARAM_ENTITY_PARSING_NEVER)
     depth = nodes = 0
+    history_document = False
+    observed_index = 0
+
+    def observe():
+        # Expat can report -1 while a partial token is deferred. Never treat
+        # that sentinel as a return to byte zero of the entire document.
+        nonlocal observed_index
+        index=parser.CurrentByteIndex
+        if index >= 0:
+            observed_index=max(observed_index,index)
+
+    def token_limit():
+        return limits.max_history_token_bytes if history_document else limits.max_token_bytes
+
+    def check_pending(count):
+        observe()
+        # History exports contain large attributes. Reparse deferral can wait
+        # for additional input after the last observed parser position.
+        # Keep a distinct bounded pending window, not an unlimited exception.
+        pending_limit=(2*token_limit() if history_document else token_limit())+limits.chunk_bytes
+        if count-observed_index>pending_limit:
+            raise IngestError("XML_PENDING_TOKEN_LIMIT")
 
     def reject(*_):
         raise IngestError("XML_DTD_OR_ENTITY")
 
     def declaration(version, encoding, standalone):
+        observe()
         if encoding and encoding.lower().replace("_", "-") not in ("utf-8", "utf8", "utf-16", "utf-16le", "utf-16be"):
             raise IngestError("XML_ENCODING")
 
     def start(name, attrs):
-        nonlocal depth, nodes
+        nonlocal depth, nodes, history_document
+        observe()
+        if depth == 0:
+            # Only an unqualified History document, never Product/Definition
+            # or a nested History element, gets the historical token budget.
+            history_document=name=="History"
         depth += 1
         nodes += 1
         if depth > limits.max_depth or nodes > limits.max_nodes or len(attrs) > limits.max_attributes:
             raise IngestError("XML_STRUCTURE_LIMIT")
-        if len(name) + sum(len(k) + len(v) for k, v in attrs.items()) > limits.max_token_bytes:
+        if len(name) + sum(len(k) + len(v) for k, v in attrs.items()) > token_limit():
             raise IngestError("XML_TOKEN_LIMIT")
         emit(XmlEvent(member, "start", name, tuple(attrs.items())))
 
     def end(name):
         nonlocal depth
+        observe()
         emit(XmlEvent(member, "end", name))
         depth -= 1
 
     def chars(value):
-        if len(value) > limits.max_token_bytes:
+        observe()
+        if len(value) > token_limit():
             raise IngestError("XML_TOKEN_LIMIT")
         emit(XmlEvent(member, "text", text=value))
 
     def namespace(prefix, uri):
-        if len(prefix or "") + len(uri or "") > limits.max_token_bytes:
+        observe()
+        if len(prefix or "") + len(uri or "") > token_limit():
             raise IngestError("XML_TOKEN_LIMIT")
         emit(XmlEvent(member, "namespace", prefix or "", text=uri or ""))
 
+    def ignored(*parts):
+        observe()
+        if sum(map(len,parts))>token_limit():
+            raise IngestError("XML_TOKEN_LIMIT")
+
+    parser.CommentHandler=ignored
+    parser.ProcessingInstructionHandler=ignored
+    parser.StartCdataSectionHandler=ignored
+    parser.EndCdataSectionHandler=ignored
+    parser.EndNamespaceDeclHandler=lambda prefix:observe()
     parser.XmlDeclHandler = declaration
     parser.StartDoctypeDeclHandler = reject
     parser.EntityDeclHandler = reject
@@ -151,7 +192,7 @@ def _xml_parser(member: str, emit: Callable[[XmlEvent], None], limits: IngestLim
     parser.EndElementHandler = end
     parser.CharacterDataHandler = chars
     parser.StartNamespaceDeclHandler = namespace
-    return parser
+    return parser,check_pending
 
 
 def _member_chunks(stream, archive, info, boundary, limits, check_cancel):
@@ -261,7 +302,7 @@ def inspect_archive(stream: BinaryIO, emit: Callable[[XmlEvent], None], *, budge
             boundaries=dict(zip(offsets,offsets[1:]+[directory_offset]))
             for info in infos:
                 is_xml = not info.is_dir() and PurePosixPath(info.filename).suffix.lower() in (".xml",".log")
-                parser = _xml_parser(info.filename, emit, limits) if is_xml else None
+                parser,check_pending = _xml_parser(info.filename, emit, limits) if is_xml else (None,None)
                 count = checksum = 0
                 for chunk in _member_chunks(stream,archive,info,boundaries[info.header_offset],limits,check_cancel):
                     check_cancel()
@@ -273,8 +314,7 @@ def inspect_archive(stream: BinaryIO, emit: Callable[[XmlEvent], None], *, budge
                     checksum=zlib.crc32(chunk,checksum)
                     if parser:
                         parser.Parse(chunk,False)
-                        if count-max(0,parser.CurrentByteIndex)>limits.max_token_bytes+limits.chunk_bytes:
-                            raise IngestError("XML_PENDING_TOKEN_LIMIT")
+                        check_pending(count)
                 if count != info.file_size or checksum != info.CRC:
                     raise IngestError("ZIP_MEMBER_INTEGRITY")
                 if parser:

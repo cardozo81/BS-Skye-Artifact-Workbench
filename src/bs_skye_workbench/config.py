@@ -40,11 +40,13 @@ class IngestLimits:
     max_nodes: int = 8_000_000
     max_attributes: int = 128
     max_token_bytes: int = 1024**2
+    max_history_token_bytes: int = 2 * 1024**2
     chunk_bytes: int = 64 * 1024
 
     def __post_init__(self):
         from dataclasses import fields
         if any(type(getattr(self, f.name)) is not int or getattr(self, f.name) <= 0 for f in fields(self)):
             raise ValueError("Limites de ingestão devem ser inteiros positivos.")
-        if self.chunk_bytes > 1024**2 or self.max_token_bytes > 16 * 1024**2:
+        if (self.chunk_bytes > 1024**2 or self.max_token_bytes > 16 * 1024**2
+                or self.max_history_token_bytes > 2 * 1024**2):
             raise ValueError("Limite de memória de leitura excedido.")
