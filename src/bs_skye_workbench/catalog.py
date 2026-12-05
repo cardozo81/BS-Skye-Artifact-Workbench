@@ -161,13 +161,18 @@ class CatalogService:
         self.opener=opener
 
     def ingest(self, context: LoadContext, sources, *, progress=lambda done,total:None, cancelled=lambda:False):
+        if context.mode is not LoadMode.CATALOG:
+            raise ValueError("Selecione uma carga Catálogo.")
+        return self._ingest_definitions(context,sources,progress=progress,cancelled=cancelled)
+
+    def _ingest_definitions(self, context, sources, *, progress, cancelled):
         sources=tuple(Path(p) for p in sources)
-        if context.mode is not LoadMode.CATALOG or not 1<=len(sources)<=self.limits.max_files:
+        if not 1<=len(sources)<=self.limits.max_files:
             raise ValueError("Selecione uma carga Catálogo e quantidade válida de arquivos.")
         if any(not p.is_absolute() or not p.name or p.suffix.lower()!=".zip" for p in sources):
             raise ValueError("Selecione arquivos ZIP por caminho absoluto.")
         load=self.ops.create_load(context)
-        run=self.ops.start_execution(load,"CATALOG_INGEST")
+        run=self.ops.start_execution(load,"CATALOG_INGEST" if context.mode is LoadMode.CATALOG else "CORRELATION_DEFINITIONS")
         budget=BatchBudget(self.limits)
         success=failed=stopped=0
         def check():

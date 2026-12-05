@@ -50,6 +50,9 @@ class SqlBlock:
     projections: tuple[Span,...] = ()
     value_field: Span | None = None
     guard: Span | None = None
+    root_observed: str | None = None
+    attribute_observed: str | None = None
+    value_state: str = "UNKNOWN"
 
 
 @dataclass(frozen=True, slots=True)
@@ -201,6 +204,19 @@ def _split_top(tokens):
     return parts
 
 
+# Hypothetical synthetic column names; never assert these are the real roles.
+_UUID_LITERAL=re.compile(r"'([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})'")
+
+def _observed_uuid(parts,columns,name):
+    if name not in columns:
+        return None
+    part=parts[columns.index(name)]
+    if len(part)!=1 or part[0].kind!="STRING":
+        return None
+    match=_UUID_LITERAL.fullmatch(part[0].text)
+    return match[1] if match else None
+
+
 def _parse(marker,statement,limits):
     whole=_span(statement)
     try:
@@ -235,7 +251,8 @@ def _parse(marker,statement,limits):
                 break
         if boundary is None:
             raise SqlUnsupported("SQL_GUARD_REQUIRED")
-        projections=tuple(_span(part) for part in _split_top(t[start:boundary]))
+        parts=_split_top(t[start:boundary])
+        projections=tuple(_span(part) for part in parts)
         if len(projections)!=len(columns):
             raise SqlUnsupported("SQL_PROJECTION_COUNT")
         j=boundary
@@ -249,8 +266,12 @@ def _parse(marker,statement,limits):
         if close!=len(t)-1 or not _word(t[j+4],"SELECT"):
             raise SqlUnsupported("SQL_GUARD_UNSUPPORTED")
         # Structural spans only. Unknown expressions and roles are NOT validated.
+        value=parts[columns.index("value_field")]
+        value_state=("EMPTY_LITERAL" if value[0].text=="''" else "NONEMPTY_LITERAL") if len(value)==1 and value[0].kind=="STRING" else "EXPRESSION"
         return SqlBlock(marker,whole,"INDETERMINATE","SQL_ROLES_UNCONFIRMED",
-                        columns,projections,projections[columns.index("value_field")],_span(t[j:]))
+                        columns,projections,projections[columns.index("value_field")],_span(t[j:]),
+                        _observed_uuid(parts,columns,"definition_uuid"),
+                        _observed_uuid(parts,columns,"attribute_uuid"),value_state)
     except (SqlUnsupported,IndexError) as exc:
         return SqlBlock(marker,whole,"UNSUPPORTED",str(exc) if isinstance(exc,SqlUnsupported) else "SQL_GRAMMAR_UNSUPPORTED")
 

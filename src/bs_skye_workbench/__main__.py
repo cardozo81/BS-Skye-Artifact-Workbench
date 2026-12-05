@@ -34,8 +34,30 @@ def main(argv: list[str] | None = None) -> int:
     preview.add_argument("--workspace", type=Path, required=True)
     gate = commands.add_parser("gate-o1", help="Gerar fixtures e executar prova integrada sintética")
     gate.add_argument("--workspace", type=Path, required=True, help="Novo diretório temporário, fora do repositório")
+    gate2 = commands.add_parser("gate-o2", help="Prova macro de análise estática, somente sintética")
+    gate2.add_argument("--workspace", type=Path, required=True)
+    preview2 = commands.add_parser("correlation-preview", help="Interface candidata de correlação sintética")
+    preview2.add_argument("--workspace", type=Path, required=True)
     args = parser.parse_args(argv)
     repository_root = Path(__file__).resolve().parents[2]
+    if args.command == "gate-o2":
+        import json
+        import re
+        try:
+            from .gate_o2 import run
+            print(json.dumps(run(args.workspace,repository_root),ensure_ascii=True))
+        except Exception as exc:
+            code=str(exc)
+            safe=code if re.fullmatch(r"O2_[A-Z0-9_]{1,80}",code) else type(exc).__name__
+            parser.exit(2,"Gate O2 falhou: "+safe+". Preserve diagnóstico local.\n")
+        return 0
+    if args.command == "correlation-preview":
+        try:
+            from .preview import launch
+            launch(args.workspace,repository_root=repository_root,correlation=True)
+        except (ValueError,OSError,RuntimeError,ImportError,sqlite3.Error):
+            parser.exit(2,"Interface candidata indisponível ou workspace inválido.\n")
+        return 0
     if args.command == "gate-o1":
         import json
         try:

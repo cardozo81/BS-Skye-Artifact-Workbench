@@ -126,4 +126,6 @@ class OperationalService:
                 self._audit(load_id, "EXECUTION_INTERRUPTED", now, execution_id)
                 if SCHEMA_VERSION >= 3:
                     self._db.execute("UPDATE catalog_items SET state='FAILED',error_code='SESSION_INTERRUPTED' WHERE execution_id=? AND state='PENDING'",(execution_id,))
+                if SCHEMA_VERSION >= 4:
+                    self._db.execute("UPDATE sql_items SET state='FAILED',code='SESSION_INTERRUPTED' WHERE execution_id=? AND state='PENDING'",(execution_id,))
         return len(rows)

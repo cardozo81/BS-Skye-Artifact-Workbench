@@ -14,7 +14,7 @@ from .persistence.storage import _open_candidate
 from .timekeeping import format_utc
 from .windows import local_path
 
-VERSION = "O1-candidate"
+VERSION = "O2-candidate"
 PAGE = 100
 
 
@@ -31,12 +31,12 @@ def verify_workspace(workspace: Path, *, repository_root: Path):
     if manifest.is_symlink() or manifest.is_junction() or manifest.stat().st_size > 16384:
         raise ValueError("Manifesto sintético inválido.")
     data = json.loads(manifest.read_text(encoding="utf-8"))
-    if data.get("kind") != "BS_SKYE_O1_SYNTHETIC_V1" or not isinstance(data.get("files"),dict):
+    if data.get("kind") not in {"BS_SKYE_O1_SYNTHETIC_V1","BS_SKYE_O2_SYNTHETIC_V1"} or not isinstance(data.get("files"),dict):
         raise ValueError("Workspace sintético inválido.")
     sources = {}
     from .transport import open_local_source
     for name, expected in data["files"].items():
-        if name not in {"sample-a.zip","sample-b.zip","sample-invalid.zip","sample-volume.zip"}:
+        if name not in {"sample-a.zip","sample-b.zip","sample-invalid.zip","sample-volume.zip","sample-a.sql","sample-b.sql","sample-invalid.sql"}:
             raise ValueError("Nome de fixture inválido.")
         path = workspace / name
         with open_local_source(path) as stream:
@@ -73,9 +73,10 @@ class Selection:
 
 class Worker(threading.Thread):
     """A conexão SQLite é criada e usada exclusivamente nesta thread."""
-    def __init__(self, data_dir, repository_root, sources):
+    def __init__(self, data_dir, repository_root, sources, *, correlation=False):
         super().__init__(daemon=False)
         self.data_dir,self.repository_root,self.sources=data_dir,repository_root,sources
+        self.correlation=correlation
         self.requests=queue.Queue()
         self.events=queue.Queue()
         self.cancel=threading.Event()
@@ -84,6 +85,8 @@ class Worker(threading.Thread):
         try:
             with _open_candidate(self.data_dir,repository_root=self.repository_root,app_version=VERSION) as ops:
                 service=CatalogService(ops)
+                from .correlation import CorrelationService
+                correlation_service=CorrelationService(ops) if self.correlation else None
                 self.events.put(("ready",None))
                 while True:
                     action,args=self.requests.get()
@@ -100,11 +103,32 @@ class Worker(threading.Thread):
                                 progress=lambda done,total:self.events.put(("progress",(done,total))),
                                 cancelled=self.cancel.is_set)
                             self.events.put(("result",result))
+                        elif action=="correlate" and self.correlation:
+                            definitions,scripts,origin,destination=args
+                            allowed=verify_workspace(self.data_dir.parent,repository_root=self.repository_root)
+                            definitions=Selection().add(definitions,allowed).paths
+                            scripts=Selection().add(scripts,allowed).paths
+                            result=correlation_service.ingest(
+                                LoadContext(LoadMode.CORRELATION,Environment(origin),Environment(destination)),
+                                definitions,scripts,
+                                progress=lambda done,total:self.events.put(("progress",(done,total))),
+                                cancelled=self.cancel.is_set)
+                            self.events.put(("result",result))
                         elif action=="query":
                             method,pos,kwargs=args
-                            if method not in {"loads","items","snapshots","nodes","text_fragments","attributes","relations","executions","audit"}:
+                            correlation_methods={"loads","scripts","blocks","block_detail","projections","sql_coverage","definition_coverage","root_coverage","sql_roots","report"}
+                            catalog_methods={"loads","items","snapshots","nodes","text_fragments","attributes","relations","executions","audit"}
+                            if self.correlation and method in correlation_methods:
+                                if method=="report":
+                                    from .reporting import report_rows
+                                    data=report_rows(correlation_service.summary(*pos))
+                                else:
+                                    data=getattr(correlation_service,method)(*pos,**kwargs)
+                            elif method in catalog_methods:
+                                data=getattr(service,method)(*pos,**kwargs)
+                            else:
                                 raise ValueError("Consulta não autorizada.")
-                            self.events.put(("rows",getattr(service,method)(*pos,**kwargs)))
+                            self.events.put(("rows",data))
                     except Exception:
                         self.events.put(("error","Operação não concluída. Verifique o workspace e o estado da carga."))
         except Exception:
@@ -113,14 +137,18 @@ class Worker(threading.Thread):
             self.events.put(("stopped",None))
 
 
-def launch(workspace: Path, *, repository_root: Path):
+def launch(workspace: Path, *, repository_root: Path, correlation=False):
     import tkinter as tk
     from tkinter import ttk, filedialog, messagebox
 
     workspace=Path(workspace)
     sources=verify_workspace(workspace,repository_root=repository_root)
+    zip_sources={k:p for k,p in sources.items() if p.suffix.lower()==".zip"}
+    sql_sources={k:p for k,p in sources.items() if p.suffix.lower()==".sql"}
+    if correlation and not sql_sources:
+        raise ValueError("Workspace O2 sem fixtures SQL.")
     root=tk.Tk()
-    root.title("BS Skye | Catálogo de Definitions — validação sintética")
+    root.title("BS Skye | Correlação Definition × SQL — validação sintética" if correlation else "BS Skye | Catálogo de Definitions — validação sintética")
     root.geometry("1180x760")
     root.minsize(930,640)
     style=ttk.Style(root)
@@ -133,8 +161,8 @@ def launch(workspace: Path, *, repository_root: Path):
     style.configure("Treeview.Heading",font=("Segoe UI Semibold",10))
     shell=ttk.Frame(root,padding=22)
     shell.pack(fill="both",expand=True)
-    ttk.Label(shell,text="Catálogo de Definitions",style="Title.TLabel").pack(anchor="w")
-    ttk.Label(shell,text="Candidato O1 • somente fixtures sintéticas • nenhuma geração SQL").pack(anchor="w",pady=(3,14))
+    ttk.Label(shell,text="Correlação Definition × SQL" if correlation else "Catálogo de Definitions",style="Title.TLabel").pack(anchor="w")
+    ttk.Label(shell,text="Somente fixtures sintéticas • análise estática • geração SQL bloqueada").pack(anchor="w",pady=(3,14))
     tabs=ttk.Notebook(shell)
     tabs.pack(fill="both",expand=True)
     ingest=ttk.Frame(tabs,padding=16)
@@ -151,15 +179,27 @@ def launch(workspace: Path, *, repository_root: Path):
     listing=tk.Listbox(ingest,selectmode="extended",height=10,font=("Segoe UI",10))
     listing.pack(fill="both",expand=True,pady=5)
     selection=Selection()
+    sql_selection=Selection()
+    destination=tk.StringVar()
+    if correlation:
+        ttk.Label(ingest,text="Ambiente de destino SQL").pack(anchor="w",pady=(6,0))
+        ttk.Combobox(ingest,values=[e.value for e in Environment],textvariable=destination,state="readonly",width=16).pack(anchor="w")
+        ttk.Label(ingest,text="Scripts SQL selecionados").pack(anchor="w",pady=(8,0))
+        sql_listing=tk.Listbox(ingest,selectmode="extended",height=5,font=("Segoe UI",10))
+        sql_listing.pack(fill="both",expand=True,pady=5)
     def render():
         listing.delete(0,"end")
         for p in selection.paths:
             listing.insert("end",f"{p.name}   |   {p.stat().st_size:,} bytes")
+        if correlation:
+            sql_listing.delete(0,"end")
+            for p in sql_selection.paths:
+                sql_listing.insert("end",f"{p.name}   |   {p.stat().st_size:,} bytes")
     def add():
         nonlocal selection
         chosen=filedialog.askopenfilenames(parent=root,initialdir=str(workspace),filetypes=[("Definition ZIP","*.zip")])
         try:
-            selection=selection.add(chosen,sources)
+            selection=selection.add(chosen,zip_sources)
             render()
         except (ValueError,OSError):
             messagebox.showerror("Seleção inválida","Use exclusivamente as fixtures sintéticas autorizadas.",parent=root)
@@ -168,29 +208,55 @@ def launch(workspace: Path, *, repository_root: Path):
         selection=selection.remove(listing.curselection())
         render()
 
+    def add_sql():
+        nonlocal sql_selection
+        chosen=filedialog.askopenfilenames(parent=root,initialdir=str(workspace),filetypes=[("Script SQL","*.sql")])
+        try:
+            sql_selection=sql_selection.add(chosen,sql_sources)
+            render()
+        except (ValueError,OSError):
+            messagebox.showerror("Seleção inválida","Use exclusivamente fixtures SQL.",parent=root)
+
+    def remove_sql():
+        nonlocal sql_selection
+        sql_selection=sql_selection.remove(sql_listing.curselection())
+        render()
+
     controls=ttk.Frame(ingest)
     controls.pack(fill="x",pady=8)
     add_button=ttk.Button(controls,text="Adicionar arquivos",command=add)
     add_button.pack(side="left")
     remove_button=ttk.Button(controls,text="Remover selecionados",command=remove)
     remove_button.pack(side="left",padx=8)
+    extra_buttons=[]
+    if correlation:
+        for label,command in [("+ SQL",add_sql),("− SQL",remove_sql)]:
+            button=ttk.Button(controls,text=label,command=command)
+            button.pack(side="left",padx=4)
+            extra_buttons.append(button)
     progress=ttk.Progressbar(ingest,mode="determinate")
     progress.pack(fill="x",pady=10)
-    worker=Worker(workspace/"catalog-data",repository_root,sources)
+    worker=Worker(workspace/"catalog-data",repository_root,sources,correlation=correlation)
     busy=True
     closing=False
 
     def start():
-        if busy or not selection.paths or not environment.get():
-            messagebox.showwarning("Revisar carga","Selecione ambiente e pelo menos um ZIP.",parent=root)
+        if busy or not selection.paths or not environment.get() or (correlation and (not sql_selection.paths or not destination.get() or len(selection.paths)+len(sql_selection.paths)>IngestLimits().max_files)):
+            messagebox.showwarning("Revisar carga","Selecione os ambientes e grupos de arquivos exigidos, respeitando o limite do lote.",parent=root)
             return
-        if not messagebox.askyesno("Confirmar carga",f"Processar {len(selection.paths)} arquivo(s) no ambiente {environment.get()}?",parent=root):
+        confirmation=f"Processar {len(selection.paths)} ZIP(s), origem {environment.get()}?"
+        if correlation:
+            confirmation+=f"\n{len(sql_selection.paths)} SQL(s), destino {destination.get()}.\nAnálise somente; geração bloqueada."
+        if not messagebox.askyesno("Confirmar carga",confirmation,parent=root):
             return
         worker.cancel.clear()
-        progress.configure(value=0,maximum=len(selection.paths))
+        progress.configure(value=0,maximum=len(selection.paths)+len(sql_selection.paths))
         set_busy(True)
         status.set("Processando arquivos…")
-        worker.requests.put(("ingest",(selection.paths,environment.get())))
+        if correlation:
+            worker.requests.put(("correlate",(selection.paths,sql_selection.paths,environment.get(),destination.get())))
+        else:
+            worker.requests.put(("ingest",(selection.paths,environment.get())))
 
     start_button=ttk.Button(controls,text="Processar carga",command=start)
     start_button.pack(side="right")
@@ -225,6 +291,19 @@ def launch(workspace: Path, *, repository_root: Path):
         "executions":("ID","Operação","Início","Término","Duração (ms)","Estado","Código"),
         "audit":("ID","Data","Operador","Evento","Execução"),
     }
+    if correlation:
+        specs.update({
+            "loads":("ID","Origem","Destino","Criação (São Paulo)","ZIPs","SQLs","Cobertura"),
+            "report":("Indicador","Resultado"),
+            "scripts":("ID","Script","Estado","Código","Encoding"),
+            "blocks":("ID","Bloco","Estado","Código","Valor SQL"),
+            "block_detail":("ID","UUID raiz observado","UUID atributo observado","Marcador início","Marcador fim","SQL início","SQL fim","Valor início","Valor fim","Guard início","Guard fim"),
+            "projections":("Ordem","Coluna","Início byte","Fim byte"),
+            "sql_coverage":("ID","Script","Bloco","Valor SQL","Observação SQL → Definition"),
+            "definition_coverage":("Nó","Definition","Identidade","Default","Observação Definition → SQL"),
+            "root_coverage":("Snapshot","Definition","UUID raiz","Identidade","Blocos observados (não confirmados)"),
+            "sql_roots":("ID","Script","Bloco","UUID raiz observado","Snapshots observados (não confirmados)"),
+        })
     view=("loads",(),{})
     back_stack=[]
     rows=[]
@@ -240,7 +319,7 @@ def launch(workspace: Path, *, repository_root: Path):
         if push:
             back_stack.append(view)
         view=(method,pos,dict(kwargs or {}))
-        heading.set({"loads":"Cargas","items":"Arquivos","snapshots":"Snapshots","nodes":"Estruturas","text_fragments":"Texto","attributes":"Propriedades XML","relations":"Relações","executions":"Execuções","audit":"Auditoria"}[method])
+        heading.set({"loads":"Cargas","items":"Arquivos","snapshots":"Snapshots","nodes":"Estruturas","text_fragments":"Texto","attributes":"Propriedades XML","relations":"Relações","executions":"Execuções","audit":"Auditoria","report":"Resumo funcional da carga","scripts":"Scripts SQL","blocks":"Blocos SQL","block_detail":"Evidência estrutural","projections":"Projeções e offsets","sql_coverage":"SQL → Definition","definition_coverage":"Definition → SQL","root_coverage":"Raízes das Definitions","sql_roots":"Raízes observadas nos SQLs"}[method])
         set_busy(True)
         worker.requests.put(("query",view))
 
@@ -253,7 +332,7 @@ def launch(workspace: Path, *, repository_root: Path):
             query(method,pos,kw)
 
     def next_page():
-        if rows and view[0]!="attributes":
+        if rows and view[0] not in ("attributes","report","block_detail"):
             method,pos,kw=view
             query(method,pos,{**kw,"after":rows[-1][0]})
 
@@ -268,7 +347,18 @@ def launch(workspace: Path, *, repository_root: Path):
             return
         method=view[0]
         if method=="loads":
-            query("items",(row[0],),push=True)
+            query("report" if correlation else "items",(row[0],),push=True)
+        elif method=="scripts":
+            query("blocks",(row[0],),push=True)
+        elif method in ("blocks","sql_coverage","sql_roots"):
+            query("block_detail",(row[0],),push=True)
+        elif method=="block_detail":
+            query("projections",(row[0],),push=True)
+        elif method=="root_coverage":
+            snapshot_id=row[0]
+            query("nodes",(row[0],),{"section":section.get()},push=True)
+        elif method=="definition_coverage":
+            query("text_fragments",(row[0],),push=True)
         elif method=="items":
             query("snapshots",(row[0],),push=True)
         elif method=="snapshots":
@@ -290,7 +380,9 @@ def launch(workspace: Path, *, repository_root: Path):
 
     def load_detail(method):
         row=selected()
-        if row is not None and view[0]=="loads":
+        if view[0]=="report":
+            query(method,view[1],push=True)
+        elif row is not None and view[0]=="loads":
             query(method,(row[0],),push=True)
 
     def full_value():
@@ -329,11 +421,19 @@ def launch(workspace: Path, *, repository_root: Path):
         button.pack(side="left",padx=3)
         buttons.append(button)
 
+    if correlation:
+        reports=ttk.Frame(consult)
+        reports.pack(fill="x",pady=5)
+        for label,method in [("Resumo","report"),("Definitions","items"),("Scripts","scripts"),("SQL → Definition","sql_coverage"),("Definition → SQL","definition_coverage"),("Raízes ZIP","root_coverage"),("Raízes SQL","sql_roots")]:
+            button=ttk.Button(reports,text=label,command=lambda m=method:load_detail(m))
+            button.pack(side="left",padx=3)
+            buttons.append(button)
+
     def set_busy(value):
         nonlocal busy
         busy=value
         state="disabled" if value else "normal"
-        for button in (add_button,remove_button,start_button,*buttons):
+        for button in (add_button,remove_button,start_button,*extra_buttons,*buttons):
             button.configure(state=state)
         cancel_button.configure(state="normal" if value else "disabled")
 
@@ -345,11 +445,11 @@ def launch(workspace: Path, *, repository_root: Path):
         table.configure(columns=tuple(str(i) for i in range(len(cols))))
         for i,title in enumerate(cols):
             table.heading(str(i),text=title)
-            table.column(str(i),width=155 if i else 70,minwidth=60,stretch=True)
+            table.column(str(i),width=(350 if i==0 else 680) if view[0]=="report" else (155 if i else 70),minwidth=60,stretch=True)
         for i,row in enumerate(rows):
             values=list(row)
             if view[0]=="loads":
-                values[2]=format_utc(values[2])
+                values[3 if correlation else 2]=format_utc(values[3 if correlation else 2])
             elif view[0]=="executions":
                 for index in (2,3):
                     if values[index] is not None:
@@ -372,10 +472,13 @@ def launch(workspace: Path, *, repository_root: Path):
                     status.set(f"Arquivos concluídos: {payload[0]} de {payload[1]}")
                 elif kind=="result":
                     set_busy(False)
-                    status.set(f"Carga {payload.load_id}: {payload.succeeded} aprovado(s), {payload.failed} falha(s), {payload.cancelled} cancelado(s).")
+                    status.set(f"Carga {payload.load_id}: {payload.succeeded} processado(s), {payload.failed} falha(s), {payload.cancelled} cancelado(s)." + (" Cobertura indeterminada; geração bloqueada." if correlation else ""))
                     messagebox.showinfo("Resultado da carga",status.get(),parent=root)
                     tabs.select(consult)
-                    query("loads")
+                    if correlation:
+                        query("report",(payload.load_id,))
+                    else:
+                        query("loads")
                 elif kind=="rows":
                     show_rows(payload)
                     set_busy(False)

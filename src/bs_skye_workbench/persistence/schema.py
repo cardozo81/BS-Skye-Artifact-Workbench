@@ -2,7 +2,7 @@
 import sqlite3
 
 APPLICATION_ID = 0x42535742
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 # Valores históricos de v1: não derivar de enums de domínio mutáveis.
 _ENVIRONMENTS = "'DEV', 'UAT', 'SIT', 'HF', 'PRD'"
 _CATALOG = "CATALOG"
@@ -173,7 +173,61 @@ _V3 = (
         value_node_id INTEGER REFERENCES xml_nodes(id)
     ) STRICT""",
 )
-_MIGRATIONS = {1: _V1, 2: _V2, 3: _V3}
+_V4 = (
+    """CREATE TABLE sql_items (
+        id INTEGER PRIMARY KEY,
+        load_id INTEGER NOT NULL REFERENCES loads(id),
+        execution_id INTEGER NOT NULL REFERENCES executions(id),
+        ordinal INTEGER NOT NULL CHECK(ordinal > 0),
+        original_name TEXT NOT NULL,
+        original_path TEXT NOT NULL,
+        artifact_id INTEGER REFERENCES load_artifacts(id),
+        encoding TEXT,
+        state TEXT NOT NULL CHECK(state IN ('PENDING','INDETERMINATE','UNSUPPORTED','FAILED','CANCELLED')),
+        code TEXT,
+        UNIQUE(load_id,ordinal),
+        CHECK((state='PENDING' AND code IS NULL AND artifact_id IS NULL)
+           OR (state IN ('INDETERMINATE','UNSUPPORTED') AND code IS NOT NULL AND artifact_id IS NOT NULL)
+           OR (state IN ('FAILED','CANCELLED') AND code IS NOT NULL AND artifact_id IS NULL))
+    ) STRICT""",
+    """CREATE TABLE sql_blocks (
+        id INTEGER PRIMARY KEY,
+        item_id INTEGER NOT NULL REFERENCES sql_items(id),
+        ordinal INTEGER NOT NULL CHECK(ordinal > 0),
+        marker_start INTEGER NOT NULL,
+        marker_end INTEGER NOT NULL,
+        statement_start INTEGER NOT NULL,
+        statement_end INTEGER NOT NULL,
+        state TEXT NOT NULL CHECK(state IN ('INDETERMINATE','UNSUPPORTED')),
+        code TEXT NOT NULL,
+        root_observed TEXT,
+        attribute_observed TEXT,
+        value_state TEXT NOT NULL CHECK(value_state IN ('EMPTY_LITERAL','NONEMPTY_LITERAL','EXPRESSION','UNKNOWN')),
+        value_start INTEGER,
+        value_end INTEGER,
+        guard_start INTEGER,
+        guard_end INTEGER,
+        UNIQUE(item_id,ordinal),
+        CHECK(marker_start>=0 AND marker_start<marker_end AND marker_end<=statement_start AND statement_start<statement_end),
+        CHECK((value_start IS NULL AND value_end IS NULL) OR (value_start>=statement_start AND value_start<value_end AND value_end<=statement_end)),
+        CHECK((guard_start IS NULL AND guard_end IS NULL) OR (guard_start>=statement_start AND guard_start<guard_end AND guard_end<=statement_end))
+    ) STRICT""",
+    """CREATE TABLE sql_projections (
+        block_id INTEGER NOT NULL REFERENCES sql_blocks(id),
+        ordinal INTEGER NOT NULL,
+        column_name TEXT NOT NULL,
+        start_byte INTEGER NOT NULL,
+        end_byte INTEGER NOT NULL,
+        PRIMARY KEY(block_id,ordinal),
+        CHECK(start_byte>=0 AND end_byte>start_byte)
+    ) STRICT""",
+    "CREATE INDEX sql_blocks_root_idx ON sql_blocks(root_observed,attribute_observed)",
+    """CREATE TRIGGER sql_items_correlation_only BEFORE INSERT ON sql_items
+        WHEN (SELECT mode FROM loads WHERE id=NEW.load_id)!='CORRELATION'
+        OR NOT EXISTS (SELECT 1 FROM executions WHERE id=NEW.execution_id AND load_id=NEW.load_id)
+        BEGIN SELECT RAISE(ABORT,'invalid SQL load context'); END""",
+)
+_MIGRATIONS = {1: _V1, 2: _V2, 3: _V3, 4: _V4}
 _REQUIRED_V1 = {
     ("table", "loads"), ("table", "artifact_contents"), ("table", "load_artifacts"),
     ("index", "load_artifacts_content_idx"),
@@ -194,7 +248,11 @@ _REQUIRED_V3 = _REQUIRED_V2 | {
     ("index", name) for name in ("xml_nodes_parent_name_idx","xml_nodes_snapshot_name_idx",
                                  "definition_entities_lookup_idx","definition_relations_source_idx")
 }
-_REQUIRED = {1: _REQUIRED_V1, 2: _REQUIRED_V2, 3: _REQUIRED_V3}
+_REQUIRED_V4 = _REQUIRED_V3 | {
+    ("table","sql_items"), ("table","sql_blocks"), ("table","sql_projections"),
+    ("index","sql_blocks_root_idx"), ("trigger","sql_items_correlation_only")
+}
+_REQUIRED = {1: _REQUIRED_V1, 2: _REQUIRED_V2, 3: _REQUIRED_V3, 4: _REQUIRED_V4}
 
 
 class SchemaError(RuntimeError):
