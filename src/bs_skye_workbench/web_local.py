@@ -252,6 +252,12 @@ class Session:
                             scripts=[staged[n] for n in script_names]
                             if len(zips)+len(scripts)>IngestLimits().max_files:
                                 raise ValueError("Limite de lote.")
+                            file_metrics=[]
+                            def report_metric(metric):
+                                file_metrics.append(metric)
+                                self.change(file_metrics=list(file_metrics))
+                            catalog.report_metric=report_metric
+                            correlation.catalog.report_metric=report_metric
                             options={"progress":lambda done,total:self.change(done=done,total=total),
                                      "cancelled":self.cancel.is_set}
                             if revision is not None:
