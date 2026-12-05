@@ -192,11 +192,11 @@ class CatalogService:
         run=self.ops.start_execution(load,"CATALOG_INGEST" if context.mode is LoadMode.CATALOG else "CORRELATION_DEFINITIONS")
         budget=BatchBudget(self.limits)
         success=failed=stopped=0
-        progress(0,len(sources))
         def check():
             if cancelled():
                 raise Cancelled("CANCELLED")
         try:
+            progress(0,len(sources))
             with self.ops._transaction():
                 self.db.executemany("INSERT INTO catalog_items(load_id,execution_id,ordinal,original_name,original_path,state) VALUES (?,?,?,?,?,'PENDING')",
                                     ((load,run,ordinal,path.name,path.original_path or "") for ordinal,path in enumerate(sources,1)))
