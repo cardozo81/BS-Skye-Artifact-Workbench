@@ -19,9 +19,11 @@ from .web_queries import fields, field_detail, properties, text_preview, batch_r
 from .timekeeping import format_utc
 from .config import IngestLimits
 
-VERSION = "O2-web-ds1"
+VERSION = "O2-web-ds1-upload-fix"
 MAX_REQUEST = 16 * 1024
 MAX_RESPONSE = 8 * 1024**2
+MAX_REJECT_DRAIN = 64 * 1024
+REJECT_DRAIN_SECONDS = 2.0
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
@@ -218,8 +220,52 @@ class LocalServer(HTTPServer):
         return sock,address
 
 
+class UploadRejected(ValueError):
+    """Only fixed, sanitized transport error codes."""
+    def __init__(self,code,message):
+        super().__init__(message)
+        self.code=code
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version="HTTP/1.0"
+
+    def _body_length(self):
+        values=self.headers.get_all("Content-Length",[])
+        if (self.headers.get("Transfer-Encoding") is not None or len(values)!=1
+                or not values[0].isascii() or not values[0].isdigit() or len(values[0])>12):
+            raise ValueError("Tamanho inválido.")
+        return int(values[0])
+
+    def _read_body(self,size):
+        data=self.rfile.read1(size)
+        self._body_remaining-=len(data)
+        return data
+
+    def _discard_rejected_body(self):
+        # A Windows TCP close with unread request bytes can reset the response.
+        # Drain only small, framed rejections; never consume a huge unknown body.
+        remaining=self._body_remaining
+        if remaining is None or not 0<remaining<=MAX_REJECT_DRAIN:
+            return
+        deadline=time.monotonic()+REJECT_DRAIN_SECONDS
+        previous=self.connection.gettimeout()
+        try:
+            while self._body_remaining:
+                left=deadline-time.monotonic()
+                if left<=0:
+                    return
+                self.connection.settimeout(left)
+                if not self._read_body(min(self._body_remaining,16*1024)):
+                    return
+        except OSError:
+            pass
+        finally:
+            self.connection.settimeout(previous)
+
+    def reject(self,status,code,message):
+        self._discard_rejected_body()
+        self.json_reply(status,{"code":code,"error":message})
 
     def log_message(self,*args):
         pass
@@ -242,7 +288,11 @@ class Handler(BaseHTTPRequestHandler):
         body=json.dumps(value,ensure_ascii=True,separators=(",",":")).encode("ascii")
         if len(body)>MAX_RESPONSE:
             status,body=413,b'{"error":"Consulta excede o limite de resposta."}'
-        self.reply(status,body)
+        try:
+            self.reply(status,body)
+        except OSError:
+            # Peer disconnected: never attempt a second HTTP response.
+            self.close_connection=True
 
     def do_GET(self):
         if self.headers.get("Host")!=self.server.host:
@@ -254,8 +304,13 @@ class Handler(BaseHTTPRequestHandler):
             self.json_reply(404,{"error":"Recurso inexistente."})
 
     def do_POST(self):
+        self._body_remaining=None
+        try:
+            self._body_remaining=self._body_length()
+        except ValueError:
+            pass
         if self.path not in ("/api","/upload") or not authorized(self.headers,self.server.host,self.server.token):
-            self.json_reply(403,{"error":"Sessão local recusada."})
+            self.reject(403,"SESSION_REFUSED","Sessão local recusada.")
             return
         try:
             if self.path=="/upload":
@@ -263,14 +318,18 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if self.headers.get("Transfer-Encoding") or self.headers.get_content_type()!="application/json":
                 raise ValueError("Formato recusado.")
-            if len(self.headers.get_all("Content-Length",[]))!=1:
-                raise ValueError("Tamanho inválido.")
-            size=int(self.headers["Content-Length"])
+            size=self._body_length()
             if not 0<size<=MAX_REQUEST:
                 raise ValueError("Tamanho inválido.")
-            body=self.rfile.read(size)
-            if len(body)!=size:
-                raise ValueError("Corpo incompleto.")
+            body=bytearray()
+            deadline=time.monotonic()+5
+            while self._body_remaining:
+                if time.monotonic()>deadline:
+                    raise ValueError("Tempo de solicitação excedido.")
+                chunk=self._read_body(self._body_remaining)
+                if not chunk:
+                    raise ValueError("Corpo incompleto.")
+                body.extend(chunk)
             req=json.loads(body)
             if type(req) is not dict:
                 raise ValueError("Solicitação inválida.")
@@ -280,6 +339,13 @@ class Handler(BaseHTTPRequestHandler):
                 value=session.status()
             elif op=="fixtures":
                 value={"environments":[e.value for e in Environment],"max_files":IngestLimits().max_files}
+            elif op=="upload_check":
+                name=req.get("name")
+                if type(name) is not str:
+                    raise UploadRejected("UPLOAD_NAME","Nome de arquivo inválido.")
+                self.server.verified.discard(name)
+                self.check_fixture(name,req.get("size"))
+                value={"ok":True}
             elif op=="cancel":
                 session.request_cancel()
                 value={"ok":True}
@@ -302,37 +368,49 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 raise ValueError("Operação indisponível.")
             self.json_reply(200,value)
-        except (ValueError,KeyError,TypeError,UnicodeError,RecursionError,OSError):
-            self.json_reply(400,{"error":"Solicitação inválida ou operação indisponível."})
+        except UploadRejected as exc:
+            self.reject(400,exc.code,str(exc))
+        except (ValueError,KeyError,TypeError,UnicodeError,RecursionError):
+            self.reject(400,"REQUEST_INVALID","Solicitação inválida ou operação indisponível.")
+        except OSError:
+            self.close_connection=True
+            self.reject(400,"TRANSFER_INTERRUPTED","Transferência interrompida. Selecione os arquivos e tente novamente.")
 
-    def receive_fixture(self):
-        # Actual browser transfer, bounded and hashed; no untrusted staging.
-        # Only exact synthetic bytes may enter the analysis pipeline.
-        name=self.headers.get("X-Artifact-Name")
-        self.server.verified.discard(name)
-        if (self.server.session.status()["phase"] not in ("ready","done","error")
-                or name not in self.server.approved or self.headers.get("Transfer-Encoding")
-                or self.headers.get_content_type()!="application/octet-stream"
-                or len(self.headers.get_all("Content-Length",[]))!=1):
-            raise ValueError("Upload recusado.")
-        size=int(self.headers["Content-Length"])
+    def check_fixture(self,name,size):
+        if self.server.session.status()["phase"] not in ("ready","done","error"):
+            raise UploadRejected("UPLOAD_BUSY","Existe uma operação em andamento.")
+        if name not in self.server.approved:
+            raise UploadRejected("UPLOAD_NOT_APPROVED","Use o arquivo sintético original do workspace deste gate. Arquivos externos ainda não estão liberados.")
         expected,digest=self.server.approved[name]
         limit=IngestLimits().max_archive_bytes if name.endswith(".zip") else 8*1024**2
-        if not 0<size==expected<=limit:
-            raise ValueError("Tamanho incompatível.")
+        if type(size) is not int or not 0<size<=limit:
+            raise UploadRejected("UPLOAD_LIMIT","Tamanho do arquivo fora do limite permitido.")
+        if size!=expected:
+            raise UploadRejected("UPLOAD_SIZE","O tamanho difere do arquivo sintético autorizado. Selecione a fixture deste workspace.")
+        return digest
+
+    def receive_fixture(self):
+        # Real transfer of approved synthetic bytes, with no untrusted staging.
+        name=self.headers.get("X-Artifact-Name")
+        self.server.verified.discard(name)
+        if self.headers.get_content_type()!="application/octet-stream":
+            raise UploadRejected("UPLOAD_FORMAT","Formato de transferência inválido.")
+        try:
+            size=self._body_length()
+        except ValueError:
+            raise UploadRejected("UPLOAD_LENGTH","Comprimento da transferência inválido.") from None
+        digest=self.check_fixture(name,size)
         actual=hashlib.sha256()
-        remaining=size
         deadline=time.monotonic()+120
-        while remaining:
+        while self._body_remaining:
             if time.monotonic()>deadline:
-                raise ValueError("Tempo de transferência excedido.")
-            block=self.rfile.read(min(remaining,64*1024))
+                raise UploadRejected("UPLOAD_TIMEOUT","Tempo de transferência excedido.")
+            block=self._read_body(min(self._body_remaining,64*1024))
             if not block:
-                raise ValueError("Transferência incompleta.")
+                raise UploadRejected("UPLOAD_INCOMPLETE","Transferência incompleta.")
             actual.update(block)
-            remaining-=len(block)
         if not compare_digest(actual.hexdigest(),digest):
-            raise ValueError("Conteúdo não autorizado.")
+            raise UploadRejected("UPLOAD_HASH","O conteúdo difere da fixture autorizada. Selecione o arquivo original deste workspace.")
         self.server.verified.add(name)
         self.json_reply(200,{"name":name,"bytes":size,"verified":True})
 

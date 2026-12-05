@@ -44,3 +44,7 @@ No SHA candidato, regressão acumulada e gate-o2 em workspace novo; abrir uma ú
 ## Aceite DS1, versões e upload
 
 Na central HTML, selecionar os arquivos do workspace sintético pelo seletor do navegador (sample-a.zip; sample-a.sql e sample-b.sql na Revisão SQL), revisar, enviar e processar. Repetir a mesma seleção com outro ambiente e consultar Acervo → Versões importadas: IDs distintos, mesmo hash, sequência independente de ambiente, indicação de conteúdo repetido e acesso à ocorrência correta. Conferir filtros e propriedades. Testes HTTP de upload recusam origem/token/nome/tamanho/hash incompatíveis, ingestão sem transferência; testes de versões usam dados sintéticos iguais em ambientes/módulos diferentes e Definition renomeada. Validar visualmente contraste, foco, densidade e legibilidade no navegador Windows; nenhum teste automatizado demonstra qualidade visual por si só. Manter os gates operacionais.
+
+### Regressão de transporte DS1/DS2
+
+O erro Windows 10053 ocorreu no teste negativo de tamanho incorreto, antes de iniciar gate O2 e UI. Manter a expectativa HTTP 400 para o corpo pequeno divergente; validar código UPLOAD_SIZE, invalidar autorização anterior, verificar preflight sem transferência e recuperação posterior. Não transformar exceção de socket em teste aprovado. Regressão acumulada esperada: 86 testes após a correção. Aceite macro Windows continua necessário; usar somente fixtures do workspace recém-gerado na prova atual. Não repetir provas privadas.

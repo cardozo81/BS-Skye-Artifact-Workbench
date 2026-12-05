@@ -21,7 +21,7 @@ function context(){
   $("home").classList.toggle("active",area==="home");$("auditAll").classList.toggle("active",area==="audit");$("versions").classList.toggle("active",area==="versions");
   for(const id of ["new","history"])$(id).hidden=area!=="module";
 }
-async function api(req){const response=await fetch("/api",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify(req),cache:"no-store",redirect:"error"});const data=await response.json();if(!response.ok)throw Error(data.error||"Falha de comunicação local.");return data;}
+async function api(req){const response=await fetch("/api",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify(req),cache:"no-store",redirect:"error"});const data=await response.json();if(!response.ok)throw Error((data.error||"Falha de comunicação local.")+(data.code?" ["+data.code+"]":""));return data;}
 const pause=()=>new Promise(resolve=>setTimeout(resolve,200));
 const lockedControls=new Map();
 function lock(value){
@@ -81,11 +81,17 @@ async function uploadFiles(files){
   lock(true);
   const box=el("div",undefined,"info"),label=el("p"),progress=el("progress");progress.max=files.length;progress.value=0;box.append(label,progress);$("status").replaceChildren(box);
   try{
+    // Validate every filename and size before transferring the first byte.
+    for(const file of files){
+      label.textContent="Validando seleção: "+file.name+"…";
+      await api({op:"upload_check",name:file.name,size:file.size});
+    }
     for(const file of files){
       label.textContent="Enviando e verificando "+file.name+"…";
-      const response=await fetch("/upload",{method:"POST",headers:{"Content-Type":"application/octet-stream","Authorization":"Bearer "+token,"X-Artifact-Name":file.name},body:file,cache:"no-store",redirect:"error"});
+      let response;
+      try{response=await fetch("/upload",{method:"POST",headers:{"Content-Type":"application/octet-stream","Authorization":"Bearer "+token,"X-Artifact-Name":file.name},body:file,cache:"no-store",redirect:"error"});}catch(e){throw Error("Transferência interrompida: "+file.name+". Verifique se a sessão local está aberta e tente novamente. [UPLOAD_CONNECTION]");}
       const data=await response.json();
-      if(!response.ok||!data.verified)throw Error("Arquivo recusado: "+file.name+". Nesta validação, use somente os arquivos sintéticos originais do gate.");
+      if(!response.ok||!data.verified)throw Error("Arquivo recusado: "+file.name+". "+(data.error||"Transferência não confirmada.")+(data.code?" ["+data.code+"]":""));
       progress.value++;
     }
     $("status").replaceChildren();

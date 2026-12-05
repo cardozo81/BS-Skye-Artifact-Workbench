@@ -96,8 +96,30 @@ class HttpContracts(unittest.TestCase):
         self.assertNotIn("sample-a.zip",self.server.verified)
         self.assertEqual(self.call("POST","/upload",raw,headers)[0],200)
         self.assertIn("sample-a.zip",self.server.verified)
-        self.assertEqual(self.call("POST","/upload",raw+b"x",headers)[0],400)
+        status,_,body=self.call("POST","/upload",raw+b"x",headers)
+        self.assertEqual(status,400)
+        self.assertEqual(json.loads(body)["code"],"UPLOAD_SIZE")
         self.assertNotIn("sample-a.zip",self.server.verified)
+
+    def test_upload_preflight_and_recovery(self):
+        raw=b"synthetic test"
+        self.server.approved["sample-a.zip"]=(len(raw),hashlib.sha256(raw).hexdigest())
+        headers={"Content-Type":"application/json","Origin":"http://"+self.server.host,
+                 "Authorization":"Bearer "+self.server.token}
+        def check(name,size):
+            status,_,body=self.call("POST","/api",json.dumps({"op":"upload_check","name":name,"size":size}),headers)
+            return status,json.loads(body)
+        self.assertEqual(check("sample-a.zip",len(raw)+1)[1]["code"],"UPLOAD_SIZE")
+        self.assertEqual(check("unknown.zip",len(raw))[1]["code"],"UPLOAD_NOT_APPROVED")
+        self.assertEqual(check("sample-a.zip",0)[1]["code"],"UPLOAD_LIMIT")
+        self.assertEqual(check("sample-a.zip",len(raw)),(200,{"ok":True}))
+        self.assertNotIn("sample-a.zip",self.server.verified)
+        upload={**headers,"Content-Type":"application/octet-stream","X-Artifact-Name":"sample-a.zip"}
+        self.assertEqual(self.call("POST","/upload",raw,upload)[0],200)
+        self.assertIn("sample-a.zip",self.server.verified)
+        self.assertEqual(check("sample-a.zip",len(raw)+1)[0],400)
+        self.assertNotIn("sample-a.zip",self.server.verified)
+        self.assertEqual(self.call("POST","/upload",raw,upload)[0],200)
 
     def test_ingest_requires_transfer(self):
         headers={"Content-Type":"application/json","Origin":"http://"+self.server.host,
