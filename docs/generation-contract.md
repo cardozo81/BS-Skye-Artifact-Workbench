@@ -28,3 +28,8 @@ Proposta ainda não homologada: criar diretório novo e privado, externo ao repo
 ## Restrição recuperada do diagnóstico v0.3
 
 O corpo SQL observado está no interior do comentário autorizado. Preservar o envelope e seus bytes, inclusive delimitadores, até que o contrato de geração prove explicitamente o tratamento esperado. Não interpretar o comentário como autorização para descomentar a instrução; não remover delimitadores nem inserir texto fora da projeção. A saída operacional permanece bloqueada; revisão estrutural recuperada não confirma dialeto, capacidade, codec ou caso positivo real.
+
+
+## Vinculação ao lote confirmado (#11)
+
+A futura revisão/aprovação deve fixar revisão de lote de Definitions, IDs das versões/snapshots e respectivas identidades/hashes, ocorrências dos SQLs, ordem, escopo, ambiente, evidências e versão das regras. Alterar o filtro salvo ou importar nova Definition não muda o lote anterior. A associação automática é por bloco, admitindo relação N:N entre scripts e Definitions; um script original gera no máximo uma cópia por ocorrência no pacote, inclusive se referenciar várias Definitions. Preservar todos os scripts inalterados quando a geração for autorizada. Não criar cópias por vínculo nem transformar ausência de vínculo ou ambiguidade em autorização. Garantir disponibilidade e integridade dos bytes originais SQL antes da aprovação; a proveniência legada não implica retenção binária. Gate #7 e autorização #8 inalterados.

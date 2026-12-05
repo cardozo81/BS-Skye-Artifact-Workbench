@@ -14,7 +14,8 @@ Alvo exclusivo: Windows 11 / Python 3.13, execução offline e portátil. As dec
 | O1 | [#4](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/4) | F3-05.01/02 — Interface local, configuração e carga múltipla | #3 candidata revisada |
 | O1 | [#5](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/5) | Gate O1 — Validação integrada e candidato Catálogo | #4 candidata revisada |
 | O2 | [#6](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/6) | F3-04 — SQL Engine e correlação estática limitada | #5 concluída |
-| O2 | [#7](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/7) | F2-P02.02B/03 — Evidências de dialeto, codec e correlação positiva | #6 concluída |
+| O2 | [#11](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/11) | DS2 — Catálogo unificado, filtros e lotes reutilizáveis, upload e UX premium | #6 concluída; independente da evidência externa |
+| O2 | [#7](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/7) | F2-P02.02B/03 — Evidências de dialeto, codec e correlação positiva | #6 concluída; #11 antes do fechamento |
 | O3 | [#8](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/8) | F3-06 — Revisão, aprovação e Generation Engine controlado | #7 concluída |
 | O4 | [#9](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/9) | F3-07 — Distribuição portátil Windows | #8 concluída |
 | O4 | [#10](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/10) | F4-01 — Validação integrada, segurança e aceite final | #9 concluída |
@@ -68,3 +69,8 @@ Aceite do candidato sintético registrado em decisions.md. #6 pode avançar em a
 ## Refinamento transversal de experiência (#7)
 
 Central HTML local única e extensível, acesso independente aos módulos e auditoria geral. Substituir a UI nativa, retirar código e comandos órfãos; manter motores, esquema e gates. Validar regressão, gate-o2 e experiência no navegador em uma entrega macro. Não antecipar #8, #9 ou #10; ausência de evidência externa permanece bloqueio para geração.
+
+
+## Replanejamento DS2
+
+#11 é a próxima unidade executável, antes do encerramento de #7. A correção de upload e o refinamento estrutural do Catálogo/lotes são independentes do gate semântico externo. #7 permanece aberta para evidências e validação E06; não antecipar #8 nem fechar #7 por aceite de UX ou lote sintético. Entregar #11 em macro integrada, com plano físico revisto, testes de risco, migração e aceite Windows/browser; atualizar documentos e eliminar código substituído. Depois concluir o gate #7 quando houver evidência suficiente. #8 depende de #7 concluída e #11 aceita. Não há execução concorrente.
