@@ -20,19 +20,22 @@ def default_type_label(info):
     return label
 
 
-def fields(db, load, after=0, snapshot=None, *, artifact=None, default_state=None, default_type=None):
+def fields(db, load, after=0, snapshot=None, *, artifact=None, default_state=None, default_type=None, artifacts=None):
     if default_type is not None and (type(default_type) is not str or default_type not in DEFAULT_TYPES):
         raise ValueError("Filtro de tipo provável inválido.")
     if default_state is not None and default_state not in ('PRESENT','EMPTY','ABSENT','UNRESOLVED','AMBIGUOUS','INDETERMINATE'):
         raise ValueError("Filtro de Default Value inválido.")
-    if load is None and artifact is None:
+    if load is None and artifact is None and artifacts is None:
         raise ValueError("Selecione uma versão ou carga.")
+    # The multi-version caller validates all IDs before constructing this scope.
+    selection_sql="" if artifacts is None else " AND c.artifact_id IN ("+",".join("?" for _ in artifacts)+")"
+    selection_args=() if artifacts is None else tuple(artifacts)
     sql="""SELECT e.node_id,c.original_name,coalesce(b.value,'—'),coalesce(a.value,'—'),
                 e.uuid,e.identity_state,coalesce(d.state,'INDETERMINATE'),
                 CASE WHEN d.value_node_id IS NULL THEN NULL ELSE
                     (SELECT substr(group_concat(piece,''),1,?) FROM
                         (SELECT substr(t.value,1,?) AS piece FROM xml_text t WHERE t.node_id=d.value_node_id ORDER BY seq LIMIT 40)) END,
-                d.value_node_id
+                d.value_node_id,c.artifact_id
         FROM definition_entities e JOIN snapshots s ON s.id=e.snapshot_id
         JOIN catalog_items c ON c.id=s.item_id JOIN xml_nodes n ON n.id=e.node_id
         LEFT JOIN xml_attributes a ON a.node_id=e.node_id AND a.name='name'
@@ -41,18 +44,18 @@ def fields(db, load, after=0, snapshot=None, *, artifact=None, default_state=Non
         WHERE (? IS NULL OR c.id IN (SELECT x.id FROM effective_catalog_items x WHERE x.load_id=?)) AND (? IS NULL OR c.artifact_id=?)
         AND c.state='SUCCEEDED' AND e.kind='ProductPolicyAttribute'
         AND e.node_id>? AND (? IS NULL OR s.id=?)
-        AND (? IS NULL OR coalesce(d.state,'INDETERMINATE')=?)
-        ORDER BY e.node_id LIMIT ?"""
+        AND (? IS NULL OR coalesce(d.state,'INDETERMINATE')=?)"""+selection_sql+" ORDER BY e.node_id LIMIT ?"
     # Apply the type filter to the entire selected scope, not just the first
     # displayed page. Advance by node ID and retain at most PAGE matches.
     result=[]
     while True:
         rows=db.execute(sql,(PREVIEW,PREVIEW,load,load,artifact,artifact,after,
-                            snapshot,snapshot,default_state,default_state,PAGE)).fetchall()
+                            snapshot,snapshot,default_state,default_state,*selection_args,PAGE)).fetchall()
         for row in rows:
             info=classify_default(db,row[6],row[8])
             if default_type is None or info["kind"]==default_type:
-                result.append((*row[:8],default_type_label(info)))
+                projected=(*row[:8],default_type_label(info))
+                result.append(projected if artifacts is None else (*projected,row[9]))
                 if len(result)==PAGE:
                     return result
         if len(rows)<PAGE:
@@ -214,6 +217,25 @@ def catalog_fields(db, artifact, after=0, *, default_state=None, default_type=No
         WHERE a.id=? AND a.kind='DEFINITION_ZIP' AND c.state='SUCCEEDED'""",(artifact,)).fetchone() is None:
         raise ValueError("Versão Definition inexistente.")
     return fields(db,None,after,artifact=artifact,default_state=default_state,default_type=default_type)
+
+
+def catalog_selection_fields(db, ids, after=0, *, definition=None, default_state=None, default_type=None):
+    """Read-only, explicit occurrence selection; independent of saved SQL lots."""
+    if (type(ids) is not list or not 1<=len(ids)<=32
+            or any(type(i) is not int or not 0<i<2**63 for i in ids)
+            or len(set(ids))!=len(ids)):
+        raise ValueError("Selecione de 1 a 32 versões distintas.")
+    if definition is not None and (type(definition) is not int or definition not in ids):
+        raise ValueError("Definition fora da seleção.")
+    marks=",".join("?" for _ in ids)
+    valid={r[0] for r in db.execute("""SELECT DISTINCT a.id
+        FROM load_artifacts a JOIN catalog_items c ON c.artifact_id=a.id
+        JOIN snapshots s ON s.item_id=c.id AND s.identity_state='PRESENT'
+        WHERE a.kind='DEFINITION_ZIP' AND c.state='SUCCEEDED' AND a.id IN ("""+marks+")",ids)}
+    if valid!=set(ids):
+        raise ValueError("Versão Definition inexistente ou indisponível no catálogo.")
+    return fields(db,None,after,artifact=definition,artifacts=ids,
+                  default_state=default_state,default_type=default_type)
 
 
 def catalog_history(db, *, after=0):
