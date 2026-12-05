@@ -24,6 +24,10 @@ def report_rows(summary):
         ("Pares UUID observados (não confirmados)",summary["observed_pairs"]),
         ("Blocos com forma recuperada",sum(summary.get("observed_shape_reviews",{}).values())),
         ("Candidatos estruturais para revisão",summary.get("observed_shape_reviews",{}).get("STRUCTURAL_CANDIDATE_REVIEW_REQUIRED",0)),
+        ("Sem default direto (ignorar)",summary.get("observed_shape_reviews",{}).get("DEFAULT_ABSENT_IGNORED",0)),
+        ("Default vazio (ignorar)",summary.get("observed_shape_reviews",{}).get("DEFAULT_EMPTY_IGNORED",0)),
+        ("Blocos com possíveis expressões Skye",summary.get("expression_alert_blocks",0)),
+        ("Blocos sem classificação funcional registrada",summary["blocks"]-summary.get("functional_blocks",0)),
         ("Candidatos confirmados",summary["confirmed_candidates"]),
         ("Geração .sql","BLOQUEADA — gate de evidência, codec e aprovação pendentes"),
     ]

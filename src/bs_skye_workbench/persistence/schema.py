@@ -2,7 +2,7 @@
 import sqlite3
 
 APPLICATION_ID = 0x42535742
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 # Valores históricos de v1: não derivar de enums de domínio mutáveis.
 _ENVIRONMENTS = "'DEV', 'UAT', 'SIT', 'HF', 'PRD'"
 _CATALOG = "CATALOG"
@@ -380,7 +380,23 @@ _V6 = (
  WHEN EXISTS(SELECT 1 FROM definition_lot_members WHERE artifact_id=OLD.artifact_id)
  BEGIN SELECT RAISE(ABORT,'referenced item is immutable'); END""",
 )
-_MIGRATIONS = {1: _V1, 2: _V2, 3: _V3, 4: _V4, 5: _V5, 6: _V6}
+_V7 = (
+    """CREATE TABLE sql_functional_review (
+        block_id INTEGER PRIMARY KEY REFERENCES sql_blocks(id),
+        start_line INTEGER NOT NULL CHECK(start_line>=1),
+        end_line INTEGER NOT NULL CHECK(end_line>=start_line),
+        value_line INTEGER CHECK(value_line BETWEEN start_line AND end_line),
+        default_state TEXT NOT NULL CHECK(default_state IN ('PRESENT','ABSENT','EMPTY','AMBIGUOUS','UNRESOLVED','INDETERMINATE')),
+        default_prefix TEXT CHECK(default_prefix IN ('%{{','%{','%(','(')),
+        sql_prefix TEXT CHECK(sql_prefix IN ('%{{','%{','%(','(')),
+        CHECK(default_prefix IS NULL OR default_state='PRESENT')
+    ) STRICT""",
+    """CREATE TRIGGER functional_review_no_update BEFORE UPDATE ON sql_functional_review
+        BEGIN SELECT RAISE(ABORT,'history is immutable'); END""",
+    """CREATE TRIGGER functional_review_no_delete BEFORE DELETE ON sql_functional_review
+        BEGIN SELECT RAISE(ABORT,'history is immutable'); END""",
+)
+_MIGRATIONS = {1: _V1, 2: _V2, 3: _V3, 4: _V4, 5: _V5, 6: _V6, 7: _V7}
 _REQUIRED_V1 = {
     ("table", "loads"), ("table", "artifact_contents"), ("table", "load_artifacts"),
     ("index", "load_artifacts_content_idx"),
@@ -441,7 +457,10 @@ _REQUIRED_V6 = _REQUIRED_V5 | {
     ("trigger","block_link_no_update"), ("trigger","block_link_no_delete"),
     ("trigger","lot_artifact_guard"), ("trigger","lot_snapshot_guard"), ("trigger","lot_item_guard")
 }
-_REQUIRED = {1: _REQUIRED_V1, 2: _REQUIRED_V2, 3: _REQUIRED_V3, 4: _REQUIRED_V4, 5: _REQUIRED_V5, 6: _REQUIRED_V6}
+_REQUIRED_V7 = _REQUIRED_V6 | {
+    ("table","sql_functional_review"), ("trigger","functional_review_no_update"), ("trigger","functional_review_no_delete")
+}
+_REQUIRED = {1: _REQUIRED_V1, 2: _REQUIRED_V2, 3: _REQUIRED_V3, 4: _REQUIRED_V4, 5: _REQUIRED_V5, 6: _REQUIRED_V6, 7: _REQUIRED_V7}
 
 
 class SchemaError(RuntimeError):

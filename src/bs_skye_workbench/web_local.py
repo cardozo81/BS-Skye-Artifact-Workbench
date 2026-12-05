@@ -110,7 +110,7 @@ def query(ops, catalog, correlation, request):
     if method=="report" and mode is LoadMode.CORRELATION:
         return report_rows(correlation.summary(identifier(request.get("id"))))
     key=identifier(request.get("id"))
-    if method in ("fields","items","batch","scripts","sql_coverage","definition_coverage","root_coverage","sql_roots","block_links","executions","audit"):
+    if method in ("fields","items","batch","scripts","sql_coverage","definition_coverage","root_coverage","sql_roots","block_links","expression_alerts","executions","audit"):
         if ops._db.execute("SELECT mode FROM loads WHERE id=?",(key,)).fetchone()!=(mode.value,):
             raise ValueError("Carga não pertence ao módulo.")
     if method=="fields":
@@ -144,7 +144,7 @@ def query(ops, catalog, correlation, request):
             return result
         return rows
     if mode is LoadMode.CORRELATION and method in ("scripts","blocks","projections","sql_coverage",
-                                                     "definition_coverage","root_coverage","sql_roots","block_links"):
+                                                     "definition_coverage","root_coverage","sql_roots","block_links","expression_alerts"):
         return getattr(correlation,method)(key,after=after,limit=PAGE)
     raise ValueError("Consulta indisponível.")
 

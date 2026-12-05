@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import re
 
 from .catalog import CatalogService, Cancelled
+from .functional_review import default_expression, sql_expression, source_lines
 from .lots import LotService
 from .domain.contracts import LoadContext, LoadMode
 from .operational import ExecutionState
@@ -14,7 +15,7 @@ from .sources import normalize_source
 from .windows import WindowsControlError
 
 
-def _review_observed(db,load,block):
+def _review_observed(db,load,block,details):
     """Provisional structural checks only, never an authorization."""
     evidence=block.observed
     roots=db.execute("""SELECT s.id,n.id FROM snapshots s JOIN effective_catalog_items c ON c.id=s.item_id
@@ -51,8 +52,16 @@ def _review_observed(db,load,block):
         return "BRICK_CONTEXT_MISMATCH"
     if attribute[2]!=evidence.header_text_id or attribute[2]!=evidence.sql_text_id:
         return "TEXT_ID_MISMATCH"
-    default=db.execute("SELECT state FROM attribute_defaults WHERE node_id=?",(attribute[0],)).fetchone()
-    if default!=("PRESENT",):
+    default=db.execute("SELECT state,value_node_id FROM attribute_defaults WHERE node_id=?",(attribute[0],)).fetchone()
+    if default is not None:
+        details["default_state"]=default[0]
+        if default[0]=="PRESENT":
+            details["default_prefix"]=default_expression(db,default[1])
+        if default[0]=="ABSENT":
+            return "DEFAULT_ABSENT_IGNORED"
+        if default[0]=="EMPTY":
+            return "DEFAULT_EMPTY_IGNORED"
+    if default is None or default[0]!="PRESENT":
         return "DEFAULT_NOT_RESOLVED_NONEMPTY"
     if evidence.value_form!="EMPTY_LITERAL":
         return "SQL_VALUE_NOT_EMPTY_LITERAL"
@@ -120,6 +129,7 @@ class CorrelationService:
                     if len(raw)!=size:
                         raise SqlUnsupported("SQL_SOURCE_CHANGED")
                     analysis=analyze_sql(io.BytesIO(raw),check_cancel=check)
+                    lines=source_lines(raw,analysis.encoding,analysis.blocks)
                     if not path.matches(analysis.sha256,analysis.size_bytes):
                         raise SqlUnsupported("UPLOAD_SOURCE_CHANGED")
                     with self.ops._transaction():
@@ -141,12 +151,18 @@ class CorrelationService:
                                   block.state,block.code,block.root_observed,block.attribute_observed,block.value_state,
                                   val.start if val else None,val.end if val else None,guard.start if guard else None,guard.end if guard else None)).lastrowid
                             self._link_block(load,block_id,block.root_observed)
+                            details={"default_state":"INDETERMINATE","default_prefix":None}
                             if block.observed is not None:
                                 e=block.observed
-                                review=_review_observed(self.db,load,block)
+                                review=_review_observed(self.db,load,block,details)
                                 self.db.execute("INSERT INTO sql_observed_evidence VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                                     (block_id,e.brick_uuid,e.header_text_id,e.header_brick,e.sql_text_id,int(e.generator_is_uuid),
                                      e.generator.start,e.generator.end,e.comment.start,e.comment.end,e.value_form,review))
+                            self.db.execute("INSERT INTO sql_functional_review VALUES (?,?,?,?,?,?,?)",
+                                (block_id,lines[block.marker.start],
+                                 lines[block.observed.comment.end if block.observed else block.statement.end],
+                                 lines[val.start] if val else None,details["default_state"],
+                                 details["default_prefix"],sql_expression(raw,analysis.encoding,block)))
                             self.db.executemany("INSERT INTO sql_projections VALUES (?,?,?,?,?)",
                                  ((block_id,i,name,span.start,span.end) for i,(name,span) in enumerate(zip(block.columns,block.projections),1)))
                         state="UNSUPPORTED" if analysis.state=="UNSUPPORTED" or any(b.state=="UNSUPPORTED" for b in analysis.blocks) else "INDETERMINATE"
@@ -220,11 +236,26 @@ class CorrelationService:
                       WHERE i.load_id=? GROUP BY e.review_state""",(load,)))
         lot=self.db.execute("""SELECT r.id,l.name,r.revision FROM sql_review_lots x JOIN definition_lot_revisions r ON r.id=x.revision_id
             JOIN definition_lots l ON l.id=r.lot_id WHERE x.load_id=?""",(load,)).fetchone()
+        functional=self.db.execute("""SELECT count(f.block_id),
+              count(CASE WHEN f.default_prefix IS NOT NULL OR f.sql_prefix IS NOT NULL THEN 1 END)
+              FROM sql_blocks b JOIN sql_items i ON i.id=b.item_id
+              LEFT JOIN sql_functional_review f ON f.block_id=b.id WHERE i.load_id=?""",(load,)).fetchone()
         return {"load_id":row[0],"origin":row[1],"destination":row[2],"created_utc":row[3],"lot":lot,
+                "functional_blocks":functional[0],"expression_alert_blocks":functional[1],
                 "definitions":defs,"sql":sql,"blocks":blocks,"observed_pairs":observed,
                 "observed_shape_reviews":reviews,
                 "coverage":"INDETERMINATE","confirmed_candidates":0,"generation":"BLOCKED",
                 "reason":"SQL_ROLES_DIALECT_CODEC_UNCONFIRMED"}
+
+    def expression_alerts(self,load,*,after=0,limit=100):
+        """One row per block, with independent origins; legacy not backfilled."""
+        return self.db.execute("""SELECT b.id,i.original_name,i.artifact_id,b.ordinal,
+             f.start_line,f.end_line,f.value_line,f.sql_prefix,f.default_prefix,
+             f.default_state,'HUMAN_REVIEW'
+             FROM sql_functional_review f JOIN sql_blocks b ON b.id=f.block_id
+             JOIN sql_items i ON i.id=b.item_id
+             WHERE i.load_id=? AND b.id>? AND (f.sql_prefix IS NOT NULL OR f.default_prefix IS NOT NULL)
+             ORDER BY b.id LIMIT ?""",(load,after,self.catalog._limit(limit))).fetchall()
 
     def items(self,load,*,after=0,limit=100):
         return self.db.execute("SELECT id,ordinal,original_name,state,error_code FROM effective_catalog_items WHERE load_id=? AND id>? ORDER BY id LIMIT ?",

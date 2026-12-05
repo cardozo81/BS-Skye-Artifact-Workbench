@@ -122,6 +122,6 @@ class LotTests(unittest.TestCase):
                 schema.migrate(db)
         self.assertEqual(db.execute("PRAGMA user_version").fetchone(),(5,))
         self.assertEqual(set(db.execute("SELECT type,name,sql FROM sqlite_schema")),before)
-        self.assertEqual(schema.migrate(db),6)
+        self.assertEqual(schema.migrate(db),schema.SCHEMA_VERSION)
         self.assertTrue(before<=set(db.execute("SELECT type,name,sql FROM sqlite_schema")))
         self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(),[])
