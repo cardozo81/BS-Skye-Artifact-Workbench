@@ -59,7 +59,7 @@ async function job(req){
   if(ingesting){const cancel=el("button","Cancelar processamento");cancel.onclick=async()=>{cancel.disabled=true;try{await api({op:"cancel"});label.textContent="Cancelamento solicitado.";}catch(e){fail(e);}};box.append(cancel);}
   $("status").replaceChildren(box);
   try{const start=await api(req);for(;;){const s=await api({op:"status"});if(s.job!==start.job)throw Error("Contexto da operação alterado.");
-    if(s.phase==="done"){$("status").replaceChildren();return s.result;}
+    if(s.phase==="done"){$("status").replaceChildren();return ingesting?{...s.result,processing_ms:Math.round(performance.now()-started),file_metrics:s.file_metrics||[]}:s.result;}
     if(s.phase==="error"||s.phase==="fatal")throw Error(s.message);
     if(s.total){progress.max=s.total;progress.value=s.done;label.textContent="Arquivos concluídos: "+s.done+" de "+s.total+(s.done<s.total?" · Processando arquivo "+(s.done+1):"")+" · "+Math.floor((performance.now()-started)/1000)+" s";}
     else if(ingesting){label.textContent="Preparando e processando arquivos… · "+Math.floor((performance.now()-started)/1000)+" s";}
@@ -177,15 +177,28 @@ function prepare(){
     const nz=zi.files.length,ns=si.files.length;
     const origin=o.value,destination=d?.value||null;
     if(!confirm("Processar "+nz+" ZIP(s), origem "+origin+(d?" e "+ns+" SQL(s), destino "+destination:"")+"? Os originais não serão modificados."))return;
+    const transferStart=performance.now();
     const ids=await uploadFiles([...zi.files,...si.files]);
+    const transferMs=Math.round(performance.now()-transferStart);
     const zips=ids.slice(0,nz),scripts=ids.slice(nz);
     const result=await job({op:"ingest",mode,origin,destination,zips,scripts});
     load=result.load;loadLabel="Carga "+load+" | "+origin+(d?" → "+destination:"");stack=[];await openView(mode==="CORRELATION"?"report":"items",load,0,{},false);
-    $("status").replaceChildren(el("div","Carga concluída: "+result.succeeded+" processado(s), "+result.failed+" falha(s), "+result.cancelled+" cancelado(s). "+(mode==="CATALOG"?"Consulte os resultados por arquivo abaixo e abra Campos para os processados.":""),(result.failed||result.cancelled)?"warning":"info"));
+    showImportTiming(result,transferMs);
   },"primary");
   review.append(msg,run,el("p",operational?(released?"Selecione somente arquivos autorizados. Análise local, sem geração ou execução SQL. Cada importação cria uma versão.":"Candidato OP1 — use somente arquivos sintéticos do gate. Sem geração ou execução SQL. Cada importação cria uma versão."):"Upload local habilitado para teste: somente os arquivos sintéticos originais do gate serão aceitos. Cada nova importação cria uma versão, mesmo com conteúdo idêntico.","muted"));$("screen").append(review);
   function check(){const nz=zi.files.length,ns=si.files.length;msg.textContent=nz+" ZIP(s)"+(d?" · "+ns+" SQL(s)":"")+" · "+size([...zi.files,...si.files].reduce((n,f)=>n+f.size,0))+" selecionado(s). "+(!o.value||!nz||(d&&(!d.value||!ns))?"Preencha os ambientes e selecione os arquivos obrigatórios.":"Pronto para revisar e processar.");run.disabled=!o.value||!nz||(d&&(!d.value||!ns))||nz+ns>maxFiles;}
   zi.onchange=check;si.onchange=check;for(const input of [o,...(d?[d]:[])])input.addEventListener("change",check);check();
+}
+function showImportTiming(result,transferMs){
+  const root=el("div",undefined,(result.failed||result.cancelled)?"warning":"info");
+  const secs=ms=>Number.isFinite(ms)?(ms/1000).toFixed(2)+" s":"—";
+  root.append(el("p","Carga concluída: "+result.succeeded+" processado(s), "+result.failed+" falha(s), "+result.cancelled+" cancelado(s)."),
+    el("p","Preparação/transferência: "+secs(transferMs)+" · Processamento: "+secs(result.processing_ms)));
+  const details=el("details");details.append(el("summary","Detalhes de desempenho desta sessão"));
+  details.append(el("p","Arquivo por ordem de importação ZIP. O tempo do arquivo inclui leitura, hash, parser, SQLite e resolução; flush e resolução são componentes, não tempos adicionais. Os detalhes não são armazenados no histórico.","muted"));
+  if(result.file_metrics.length)details.append(table(["Ordem ZIP","Estado","Total","Leitura/análise XML","Flush SQLite","Resolução","Nós observados"],
+    result.file_metrics.map(m=>[m.ordinal,m.state,secs(m.total_ms),secs(m.archive_ms),secs(m.sqlite_flush_ms),secs(m.resolution_ms),m.observed_nodes]),null,[1]));
+  root.append(details);$("status").replaceChildren(root);
 }
 function table(headers,rows,action,stateCols=[]){
   const w=el("div",undefined,"tablewrap"),t=el("table"),thead=el("thead"),hr=el("tr");for(const h of headers)hr.append(el("th",h));if(action)hr.append(el("th","Ação"));thead.append(hr);t.append(thead);const body=el("tbody");
@@ -217,13 +230,13 @@ async function openView(view,id,after=0,extra={},push=true){
     for(const [value,text] of [["","Todos"],["PRESENT","Preenchido"],["EMPTY","Vazio"],["ABSENT","Sem default direto"],["UNRESOLVED","Referência não resolvida"],["AMBIGUOUS","Ambíguo"],["INDETERMINATE","Indeterminado"]])select.append(new Option(text,value));
     select.value=extra.default_state||"";label.append(select);
     bar.append(label,btn("Aplicar",()=>openView(view,id,0,{...extra,default_state:select.value||null},false),"primary"));
-    filters.append(bar,el("p","O valor é literal e a prévia é limitada. Zero, false e espaços são valores preenchidos. Use Ver propriedades para conferir a origem.","muted"));$("screen").append(filters);
+    filters.append(bar,el("p","O valor original é preservado. O tipo provável é apenas uma inferência; funções e formatos ambíguos exigem revisão humana. Use Ver propriedades para conferir espaços externos, sugestão decimal e origem.","muted"));$("screen").append(filters);
   }
   const specs={
     items:[["ID","Ordem","Arquivo","Estado","Código"],r=>r[3]==="SUCCEEDED"?link("Ver documentos","snapshots",r[0]):null,[3]],
     snapshots:[["ID","Membro","UUID raiz","Identidade","Documento"],r=>link("Ver estrutura","nodes",r[0],{section:({History:"HISTORY",Comments:"COMMENTS"})[r[4]]||"CURRENT"}),[3]],
-    fields:[["ID","Definition","Brick","Campo / nome observado","UUID","Identidade","Situação do default","Default Value (prévia)"],r=>link("Ver propriedades","field_detail",r[0]),[5,6]],
-    catalog_fields:[["ID","Definition","Brick","Campo / nome observado","UUID","Identidade","Situação do default","Default Value (prévia)"],r=>link("Ver propriedades","field_detail",r[0]),[5,6]],
+    fields:[["ID","Definition","Brick","Campo / nome observado","UUID","Identidade","Situação do default","Default Value (prévia)","Tipo provável"],r=>link("Ver propriedades","field_detail",r[0]),[5,6]],
+    catalog_fields:[["ID","Definition","Brick","Campo / nome observado","UUID","Identidade","Situação do default","Default Value (prévia)","Tipo provável"],r=>link("Ver propriedades","field_detail",r[0]),[5,6]],
     nodes:[["ID","Pai","Elemento","Namespace","UUID","Identidade","Default","Nó de valor"],r=>r[6]!=null?link("Ver Default Value","field_detail",r[0]):link("Detalhar elemento","properties",r[0]),[5,6]],
     properties:[["ID","Propriedade","Namespace","Prévia textual","Filhos"],r=>link(r[4]?"Ver filhos":"Ver texto",r[4]?"properties":"text_fragments",r[0]),[]],
     attributes:[["Nome","Valor (prévia)","Comprimento"],null,[]],
@@ -261,6 +274,10 @@ function renderField(data){
   $("screen").append(nav());const g=el("div",undefined,"grid"),a=card("Identificação"),b=card("Default Value · direto");
   a.append(pairs([["Definition",r[1]],["Versão ID",r[9]],["Origem",r[10]],["Nome observado",r[4]],["Brick",r[5]],["UUID",r[2]],["Identidade",stateLabels[r[3]]||r[3]]]),link("Atributos XML do campo","attributes",r[0]));
   b.append(el("p",stateLabels[r[6]]||r[6],"info"));
+  const t=data.default_type;
+  if(t){const names={STRING:"String",NUMERIC:"Numérico",FUNCTION:"Função (possível)",INDETERMINATE:"Indeterminado",NOT_APPLICABLE:"Não aplicável"};
+    b.append(pairs([["Tipo provável",names[t.kind]],["Espaços externos",t.outer_whitespace==null?"Não avaliados":t.outer_whitespace?"Presentes (preservados)":"Não identificados"],["Prefixo Skye",t.prefix],["Sugestão decimal (não aplicada)",t.suggestion]]),el("p",t.note,t.review?"warning":"muted"));
+  }
   if(r[6]==="EMPTY")b.append(el("p","Valor direto vazio.","muted"));
   else if(r[6]==="PRESENT"&&data.default_preview){b.append(el("div",data.default_preview[0]?.[1]||"","value"),el("p","Prévia do primeiro fragmento; consulte o valor integral abaixo. Espaços e quebras de linha são preservados.","muted"),link("Consultar Default Value integral","literal_piece",r[7]));}
   else b.append(el("p",r[6]==="ABSENT"?"Nenhum default direto identificado.":"Não foi possível determinar um valor direto; confira relações e propriedades abaixo.","muted"));g.append(a,b);$("screen").append(g);
@@ -403,7 +420,7 @@ async function prepareLotReview(id){
   area="module";mode="CORRELATION";load=null;current=null;stack=[];
   title("Nova revisão SQL","Lote "+r[2]+" · revisão "+r[5]+" · origem "+r[4]+". "+detail.members.length+" versões reutilizadas.");
   const c=card("Scripts de destino"),[dl,d]=envSelect("Ambiente de destino");c.append(dl);const si=fileList(c,".sql");$("screen").append(c);
-  const run=btn("Analisar scripts",async()=>{if(!confirm("Analisar "+si.files.length+" script(s) usando a composição congelada?"))return;const scripts=await uploadFiles(si.files);const result=await job({op:"ingest",mode:"CORRELATION",origin:r[4],destination:d.value,revision:id,zips:[],scripts});load=result.load;loadLabel="Carga "+load+" | "+r[4]+" → "+d.value;await openView("report",load,0,{},false);},"primary");
+  const run=btn("Analisar scripts",async()=>{if(!confirm("Analisar "+si.files.length+" script(s) usando a composição congelada?"))return;const transferStart=performance.now();const scripts=await uploadFiles(si.files);const transferMs=Math.round(performance.now()-transferStart);const result=await job({op:"ingest",mode:"CORRELATION",origin:r[4],destination:d.value,revision:id,zips:[],scripts});load=result.load;loadLabel="Carga "+load+" | "+r[4]+" → "+d.value;await openView("report",load,0,{},false);showImportTiming(result,transferMs);},"primary");
   function check(){run.disabled=!d.value||!si.files.length||si.files.length>maxFiles;}si.onchange=check;d.onchange=check;check();$("screen").append(run,btn("← Escolher outro lote",()=>lotList(0,true)));
 }
 async function workspaceAudit(after=0){
