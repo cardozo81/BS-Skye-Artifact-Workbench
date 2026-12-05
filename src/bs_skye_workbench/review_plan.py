@@ -1,0 +1,130 @@
+"""Read-only diagnosis of recorded SQL reviews; no matching by name or generation."""
+from .functional_review import classify_default
+from .web_queries import PAGE, default_type_label, text_preview
+
+REASONS = {
+    "DEFINITION_NOT_OBSERVED": ("Raiz não encontrada no escopo", "Conferir versões no catálogo; criar nova revisão se o lote estiver incompleto."),
+    "DEFINITION_AMBIGUOUS": ("Mais de uma raiz no escopo", "Selecionar uma única versão por raiz em nova revisão."),
+    "DEFINITION_IDENTITY_UNCONFIRMED": ("Identidade raiz não confirmada", "Revisar identidade e colisões de UUID."),
+    "ATTRIBUTE_MISSING_OR_AMBIGUOUS": ("Atributo ausente ou ambíguo", "Conferir UUID e versão da Definition; não substituir por nome."),
+    "BRICK_MISSING_OR_AMBIGUOUS": ("Brick ausente ou ambíguo", "Conferir identidade do brick."),
+    "BRICK_CONTEXT_MISMATCH": ("Contexto do brick divergente", "Conferir pai direto e nome literal do brick."),
+    "TEXT_ID_MISMATCH": ("Text-ID divergente", "Conferir identificador literal do atributo e cabeçalho SQL."),
+    "DEFAULT_ABSENT_IGNORED": ("Sem default direto", "Manter bloco inalterado."),
+    "DEFAULT_EMPTY_IGNORED": ("Default vazio", "Manter bloco inalterado."),
+    "DEFAULT_NOT_RESOLVED_NONEMPTY": ("Default não resolvido", "Revisar vínculo e estado do valor."),
+    "SQL_VALUE_NOT_EMPTY_LITERAL": ("Destino não é literal vazio", "Preservar valor SQL; não preencher automaticamente."),
+    "GENERATOR_UNCONFIRMED": ("Expressão geradora não confirmada", "Revisar evidência da expressão geradora."),
+    "AMBIGUOUS_SQL_PAIR_OBSERVED": ("Par repetido nos scripts", "Revisar ocorrências repetidas antes de qualquer alteração."),
+    "STRUCTURAL_CANDIDATE_REVIEW_REQUIRED": ("Candidato estrutural", "Avaliar preenchimento e ajuste do comentário; codec e aprovação pendentes."),
+    "LEGACY_OR_UNSUPPORTED": ("Forma não registrada ou não suportada", "Conferir evidência do bloco; sem autorização de alteração."),
+}
+
+def reason(code):
+    return REASONS.get(code,("Motivo técnico não classificado","Revisar evidência; não alterar."))
+
+_BASE = """FROM sql_blocks b JOIN sql_items i ON i.id=b.item_id
+    LEFT JOIN sql_observed_evidence e ON e.block_id=b.id
+    LEFT JOIN sql_functional_review f ON f.block_id=b.id"""
+_STATE = "coalesce(e.review_state,'LEGACY_OR_UNSUPPORTED')"
+
+def review_reasons(db,load):
+    rows=db.execute("SELECT "+_STATE+",count(*) "+_BASE+
+        " WHERE i.load_id=? GROUP BY "+_STATE+" ORDER BY count(*) DESC,1",(load,)).fetchall()
+    return [(code,reason(code)[0],count,reason(code)[1]) for code,count in rows]
+
+def review_scripts(db,load,after=0):
+    return db.execute("""SELECT i.id,i.original_name,i.state,count(b.id),
+        count(CASE WHEN e.review_state='STRUCTURAL_CANDIDATE_REVIEW_REQUIRED' THEN 1 END),
+        count(CASE WHEN e.review_state IN ('DEFAULT_ABSENT_IGNORED','DEFAULT_EMPTY_IGNORED') THEN 1 END),
+        count(b.id)-count(CASE WHEN e.review_state IN ('STRUCTURAL_CANDIDATE_REVIEW_REQUIRED',
+             'DEFAULT_ABSENT_IGNORED','DEFAULT_EMPTY_IGNORED') THEN 1 END)
+        FROM sql_items i LEFT JOIN sql_blocks b ON b.item_id=i.id
+        LEFT JOIN sql_observed_evidence e ON e.block_id=b.id
+        WHERE i.load_id=? AND i.id>? GROUP BY i.id ORDER BY i.id LIMIT ?""",(load,after,PAGE)).fetchall()
+
+def review_blocks(db,load,after=0,*,state=None,script=None):
+    if state is not None and (type(state) is not str or state not in REASONS):
+        raise ValueError("Motivo de revisão inválido.")
+    if script is not None and (type(script) is not int or not 0<script<2**63 or
+            db.execute("SELECT 1 FROM sql_items WHERE id=? AND load_id=?",(script,load)).fetchone() is None):
+        raise ValueError("Script fora da revisão.")
+    rows=db.execute("SELECT b.id,i.original_name,b.ordinal,f.start_line,f.end_line,"
+        "coalesce(e.value_form,b.value_state),"+_STATE+",f.default_state "+_BASE+
+        " WHERE i.load_id=? AND b.id>? AND (? IS NULL OR "+_STATE+"=?)"
+        " AND (? IS NULL OR i.id=?) ORDER BY b.id LIMIT ?",
+        (load,after,state,state,script,script,PAGE)).fetchall()
+    return [(*r,reason(r[6])[0],reason(r[6])[1]) for r in rows]
+
+def _catalog_matches(db,load,root,attribute,script_name,*,by_name=False):
+    # Scope is explicit; suggestions are limited to the same origin and never selected.
+    stem=script_name[:-4] if script_name.lower().endswith(".sql") else script_name
+    # A literal boundary comparison for the conventional MigrationScript_<stem>_... name.
+    # SQLite lower is ASCII-only; other cases may be missed, never authorize a match.
+    zip_stem="lower(substr(a.original_name,1,length(a.original_name)-4))"
+    predicate=("lower(?)="+zip_stem+" OR instr(lower(?),'migrationscript_'||"+zip_stem+"||'_')=1"
+        if by_name else "s.root_uuid=?")
+    args=(stem,stem) if by_name else (root,)
+    if not by_name and root is None:
+        return []
+    return db.execute("""SELECT a.id,a.original_name,s.id,l.definition_origin,
+        EXISTS(SELECT 1 FROM effective_catalog_items x WHERE x.load_id=? AND x.artifact_id=a.id),
+        CASE WHEN s.root_uuid=? THEN 1 ELSE 0 END,
+        (SELECT count(*) FROM definition_uuid_occurrences u WHERE u.snapshot_id=s.id AND u.uuid=?)
+        FROM load_artifacts a JOIN loads l ON l.id=a.load_id
+        JOIN catalog_items c ON c.artifact_id=a.id AND c.state='SUCCEEDED'
+        JOIN snapshots s ON s.item_id=c.id AND s.identity_state='PRESENT'
+        WHERE a.kind='DEFINITION_ZIP' AND l.definition_origin=(SELECT definition_origin FROM loads WHERE id=?)
+        AND ("""+predicate+""")
+        ORDER BY 5 DESC,a.id DESC,s.id LIMIT 11""",(load,root,attribute,load,*args)).fetchall()
+
+def review_block_detail(db,load,block):
+    r=db.execute("SELECT b.id,i.original_name,b.ordinal,b.root_observed,b.attribute_observed,"
+        "e.brick_uuid,substr(e.header_text_id,1,512),substr(e.header_brick,1,512),"
+        "substr(e.sql_text_id,1,512),coalesce(e.value_form,b.value_state),"+_STATE+
+        ",f.default_state,f.start_line,f.end_line,f.value_line,e.block_id "+_BASE+
+        " WHERE i.load_id=? AND b.id=?",(load,block)).fetchone()
+    if r is None:
+        raise ValueError("Bloco fora da revisão.")
+    root,attribute,code=r[3],r[4],r[10]
+    # Match only the frozen/explicit review scope; no fallback to catalog suggestions.
+    roots=db.execute("""SELECT s.id,c.artifact_id,c.original_name,n.id
+        FROM snapshots s JOIN effective_catalog_items c ON c.id=s.item_id
+        JOIN xml_nodes n ON n.snapshot_id=s.id AND n.parent_id IS NULL
+        WHERE c.load_id=? AND c.state='SUCCEEDED' AND s.identity_state='PRESENT'
+        AND s.root_uuid=? AND n.name='Product' AND n.namespace='' LIMIT 2""",(load,root)).fetchall()
+    field=None
+    if r[15] is not None and len(roots)==1:
+        sid,aid,name,root_node=roots[0]
+        def unique(uid):
+            hits=db.execute("SELECT node_id FROM definition_uuid_occurrences WHERE snapshot_id=? AND uuid=? LIMIT 2",
+                            (sid,uid)).fetchall()
+            return hits[0][0] if len(hits)==1 else None
+        if unique(root)==root_node:
+            field=db.execute("""SELECT e.node_id,substr(a.value,1,512),substr(p.value,1,512),
+                  coalesce(d.state,'INDETERMINATE'),d.value_node_id
+                FROM definition_entities e JOIN xml_nodes n ON n.id=e.node_id
+                LEFT JOIN xml_attributes a ON a.node_id=e.node_id AND a.name='name'
+                LEFT JOIN xml_attributes p ON p.node_id=n.parent_id AND p.name='name'
+                LEFT JOIN attribute_defaults d ON d.node_id=e.node_id
+                WHERE e.snapshot_id=? AND e.node_id=? AND e.kind='ProductPolicyAttribute'
+                AND e.identity_state='PRESENT'""",(sid,unique(attribute))).fetchone()
+    info=classify_default(db,field[3],field[4]) if field else None
+    # The default is an observed field property, not a proposal when context fails.
+    preview=text_preview(db,field[4])[:1] if field and field[4] is not None else []
+    action=reason(code)[1]
+    if code=="STRUCTURAL_CANDIDATE_REVIEW_REQUIRED":
+        if not field or field[3]!="PRESENT" or r[9]!="EMPTY_LITERAL":
+            action="Evidência atual insuficiente para proposta; revisar."
+        elif info["review"] or info["kind"] not in ("STRING","NUMERIC"):
+            action="Revisão humana do default antes de avaliar preenchimento e comentário."
+    exact=_catalog_matches(db,load,root,attribute,r[1])
+    nominal=_catalog_matches(db,load,root,attribute,r[1],by_name=True)
+    return {"block":r[:15],"reason":reason(code)[0],"action":action,
+            "scope_roots":len(roots),"scope_roots_capped":len(roots)==2,
+            "scope_definition":roots[0][1:3] if len(roots)==1 else None,
+            "field":field[:4] if field else None,"default_preview":preview,
+            "default_type":default_type_label(info) if info else None,
+            "root_suggestions":exact[:10],"root_more":len(exact)>10,
+            "name_suggestions":nominal[:10],"name_more":len(nominal)>10,
+            "generation":"BLOCKED"}
