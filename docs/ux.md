@@ -74,3 +74,8 @@ Cabeçalho Local · análise e aviso de uso autorizado distinguem a sessão de v
 ## Correção de resultado de importação
 
 Após carga Catálogo abrir Arquivos e documentos, incluindo falhas e cancelamentos com código, em vez de abrir diretamente Campos (que contém apenas processados). Acesso explícito aos campos e histórico. Indicar arquivo em processamento e tempo decorrido, sem estimativa artificial nem percentual interno de XML não medido. Tentativa rejeitada permanece no histórico, mas não cria versão catalogada.
+
+
+## OP1-PERF — consulta e falhas acionáveis
+
+Campos da carga ou versão: situação de Default Value, filtro por estado, prévia literal de até 1.000 caracteres e consulta exata paginada em trechos de até 4.096 caracteres. Sem registro de resolução é indeterminado, não ausência comprovada; vazio não equivale a zero, false ou espaços. A estrutura XML oferece acesso direto às propriedades de atributos e ao Default Value. O preflight de legibilidade e mensagens de conexão distinguem falha local de arquivo e comunicação; sem afirmação de MOTW quando não observável. Transferência exibe bytes, tempo e taxa média. Perda de resposta não autoriza repetir automaticamente a carga; conferir histórico. A transferência ainda antecede o processamento: pipeline concorrente e recuperação de transferência parcial não implementados neste incremento.
