@@ -2,6 +2,7 @@ import hashlib
 import tempfile
 import unittest
 from pathlib import Path
+from bs_skye_workbench.config import IngestLimits
 from bs_skye_workbench.upload_contract import UploadReservations, file_name
 from bs_skye_workbench.upload_stage import StageStore
 
@@ -41,9 +42,14 @@ class OperationalUploadTests(unittest.TestCase):
             self.res.consume(key,5)
         with self.assertRaises(ValueError):
             self.res.consume(key,4)
-        ids=[self.res.reserve("test.sql",4) for _ in range(32)]
+        limit=IngestLimits().max_files
+        self.assertEqual(limit,64)  # OP1-PERF operational import contract
+        ids=[self.res.reserve("test.sql",4) for _ in range(limit)]
+        self.assertEqual(len(set(ids)),limit)
+        self.assertEqual(len(self.res.pending),limit)
         with self.assertRaises(ValueError):
             self.res.reserve("test.sql",4)
+        self.assertEqual(len(self.res.pending),limit)
         self.res.reset()
         self.assertEqual(self.res.pending,{})
         with self.assertRaises(ValueError):
