@@ -1,11 +1,15 @@
 """Read-only functional projections for the local web candidate."""
-from .timekeeping import format_utc
+from datetime import UTC, date, datetime, time, timedelta
+
+from .timekeeping import format_utc, sao_paulo_zone
 
 PAGE = 40
 PREVIEW = 1000
 
 
-def fields(db, load, after=0, snapshot=None):
+def fields(db, load, after=0, snapshot=None, *, artifact=None):
+    if load is None and artifact is None:
+        raise ValueError("Selecione uma versão ou carga.")
     return db.execute("""SELECT e.node_id,c.original_name,coalesce(b.value,'—'),coalesce(a.value,'—'),
                 e.uuid,e.identity_state,coalesce(d.state,'ABSENT'),
                 CASE WHEN d.value_node_id IS NULL THEN NULL ELSE
@@ -15,14 +19,16 @@ def fields(db, load, after=0, snapshot=None):
         LEFT JOIN xml_attributes a ON a.node_id=e.node_id AND a.name='name'
         LEFT JOIN xml_attributes b ON b.node_id=n.parent_id AND b.name='name'
         LEFT JOIN attribute_defaults d ON d.node_id=e.node_id
-        WHERE c.load_id=? AND c.state='SUCCEEDED' AND e.kind='ProductPolicyAttribute'
+        WHERE (? IS NULL OR c.load_id=?) AND (? IS NULL OR c.artifact_id=?)
+        AND c.state='SUCCEEDED' AND e.kind='ProductPolicyAttribute'
         AND e.node_id>? AND (? IS NULL OR s.id=?)
-        ORDER BY e.node_id LIMIT ?""",(PREVIEW,load,after,snapshot,snapshot,PAGE)).fetchall()
+        ORDER BY e.node_id LIMIT ?""",(PREVIEW,load,load,artifact,artifact,after,snapshot,snapshot,PAGE)).fetchall()
 
 
 def field_detail(db, node):
     identity=db.execute("""SELECT e.node_id,c.original_name,e.uuid,e.identity_state,coalesce(a.value,'—'),
-        coalesce(b.value,'—'),coalesce(d.state,'ABSENT'),d.value_node_id,s.id
+        coalesce(b.value,'—'),coalesce(d.state,'ABSENT'),d.value_node_id,s.id,c.artifact_id,
+        (SELECT definition_origin FROM loads WHERE id=c.load_id)
         FROM definition_entities e JOIN snapshots s ON s.id=e.snapshot_id
         JOIN catalog_items c ON c.id=s.item_id JOIN xml_nodes n ON n.id=e.node_id
         LEFT JOIN xml_attributes a ON a.node_id=e.node_id AND a.name='name'
@@ -93,3 +99,59 @@ def artifact_versions(db,kind="ALL",after=0,name=None,root=None):
             AND s.identity_state='PRESENT' AND s.root_uuid=?))
         ORDER BY a.id LIMIT ?""",(after,kind,kind,name,name,root,root,PAGE)).fetchall()
     return [(*row[:8],format_utc(row[8]),*row[9:]) for row in rows]
+
+
+def catalog_versions(db, *, after=0, search=None, root=None, origin=None, day=None, version=None):
+    """Definitions only, one row per successful import, without SQL-specific context.
+
+    Search is literal substring (SQLite lower: ASCII case folding). Day is a
+    São Paulo civil date in ISO form; bounds are calculated with local TZif.
+    """
+    for value in (search, root):
+        if value is not None and (type(value) is not str or len(value)>512):
+            raise ValueError("Filtro inválido.")
+    if origin is not None and origin not in ("DEV","UAT","SIT","HF","PRD"):
+        raise ValueError("Ambiente inválido.")
+    if version is not None and (type(version) is not int or not 1<=version<2**63):
+        raise ValueError("Versão inválida.")
+    start=end=None
+    if day is not None:
+        if type(day) is not str or len(day)!=10:
+            raise ValueError("Data inválida.")
+        try:
+            selected=date.fromisoformat(day)
+            if selected.isoformat()!=day:
+                raise ValueError("Data inválida.")
+            def bound(d):
+                return datetime.combine(d,time.min,sao_paulo_zone()).astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00","Z")
+            start,end=bound(selected),bound(selected+timedelta(days=1))
+        except (ValueError,OverflowError):
+            raise ValueError("Data inválida.") from None
+    rows=db.execute("""WITH versions AS (
+        SELECT a.id,a.original_name,
+            (SELECT count(*) FROM load_artifacts p WHERE p.kind=a.kind
+             AND p.original_name=a.original_name AND p.id<=a.id) AS version,
+            s.root_uuid,l.id AS load_id,l.definition_origin,l.created_utc,l.actor,
+            c.id AS item_id,s.id AS snapshot_id,a.content_sha256,b.size_bytes,
+            c.state,a.source_kind
+        FROM load_artifacts a JOIN loads l ON l.id=a.load_id
+        JOIN artifact_contents b ON b.sha256=a.content_sha256
+        JOIN catalog_items c ON c.artifact_id=a.id AND c.state='SUCCEEDED'
+        JOIN snapshots s ON s.item_id=c.id AND s.identity_state='PRESENT'
+        WHERE a.kind='DEFINITION_ZIP' AND a.id>?
+        AND (? IS NULL OR l.definition_origin=?)
+        AND (? IS NULL OR l.created_utc>=?) AND (? IS NULL OR l.created_utc<?)
+        AND (? IS NULL OR s.root_uuid=?)
+        AND (? IS NULL OR instr(lower(a.original_name),lower(?))>0
+             OR instr(lower(s.root_uuid),lower(?))>0)
+    ) SELECT * FROM versions WHERE (? IS NULL OR version=?)
+        ORDER BY id LIMIT ?""",
+        (after,origin,origin,start,start,end,end,root,root,search,search,search,version,version,PAGE)).fetchall()
+    return [(*row[:6],format_utc(row[6]),*row[7:]) for row in rows]
+
+
+def catalog_fields(db, artifact, after=0):
+    if db.execute("""SELECT 1 FROM load_artifacts a JOIN catalog_items c ON c.artifact_id=a.id
+        WHERE a.id=? AND a.kind='DEFINITION_ZIP' AND c.state='SUCCEEDED'""",(artifact,)).fetchone() is None:
+        raise ValueError("Versão Definition inexistente.")
+    return fields(db,None,after,artifact=artifact)

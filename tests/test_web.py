@@ -9,7 +9,7 @@ from pathlib import Path
 from threading import Thread
 
 from bs_skye_workbench.web_local import LocalServer, authorized, identifier, selected_paths, query, MAX_REQUEST
-from bs_skye_workbench.web_queries import fields, field_detail, batch_review, audit_overview, artifact_versions
+from bs_skye_workbench.web_queries import fields, field_detail, batch_review, audit_overview, artifact_versions, catalog_versions, catalog_fields
 from bs_skye_workbench.catalog import CatalogService
 from bs_skye_workbench.correlation import CorrelationService
 from bs_skye_workbench.domain.contracts import Environment, LoadContext, LoadMode
@@ -193,3 +193,36 @@ class FunctionalQueries(unittest.TestCase):
         self.assertEqual(rows[0][10],rows[1][10])
         self.assertNotEqual(rows[0][0],rows[1][0])
         self.assertEqual(rows[1][12],1)
+
+    def test_shared_catalog_scope_and_literal_filters(self):
+        rows=catalog_versions(self.db)
+        self.assertEqual([r[4] for r in rows],[self.c,self.s])
+        self.assertEqual([r[2] for r in rows],[1,2])
+        self.assertEqual(len({r[0] for r in rows}),2)
+        self.assertEqual(len({r[10] for r in rows}),1)
+        self.assertTrue(all(r[5]=="DEV" and r[12]=="SUCCEEDED" for r in rows))
+        self.assertEqual(catalog_versions(self.db,search="A.ZIP"),rows)
+        self.assertEqual(catalog_versions(self.db,search="%"),[])
+        self.assertEqual(catalog_versions(self.db,search="' OR 1=1 --"),[])
+        self.assertEqual(catalog_versions(self.db,root=ROOT,origin="DEV",version=2),rows[1:])
+        self.assertEqual(catalog_versions(self.db,origin="UAT"),[])
+        self.assertEqual(catalog_versions(self.db,after=rows[0][0]),rows[1:])
+        day=rows[0][6][:10].split("/")
+        self.assertIn(rows[0],catalog_versions(self.db,day="-".join(reversed(day))))
+        for invalid in ({"origin":"bad"},{"version":True},{"day":"2026-02-31"},{"search":[]},{"root":"x"*513}):
+            with self.subTest(invalid=invalid),self.assertRaises(ValueError):
+                catalog_versions(self.db,**invalid)
+
+    def test_catalog_fields_scope_is_version_not_correlation_load(self):
+        rows=query(self.ops,self.catalog,self.correlation,{"view":"catalog_versions"})
+        counts=self.db.execute("SELECT count(*) FROM load_artifacts").fetchone()
+        for r in rows:
+            result=query(self.ops,self.catalog,self.correlation,{"view":"catalog_fields","id":r[0]})
+            self.assertEqual(len(result),1)
+            detail=field_detail(self.db,result[0][0])
+            self.assertEqual(detail["identity"][9:],(r[0],"DEV"))
+        self.assertNotEqual(catalog_fields(self.db,rows[0][0])[0][0],catalog_fields(self.db,rows[1][0])[0][0])
+        sql=artifact_versions(self.db,"SQL_SCRIPT")[0][0]
+        with self.assertRaises(ValueError):
+            catalog_fields(self.db,sql)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM load_artifacts").fetchone(),counts)

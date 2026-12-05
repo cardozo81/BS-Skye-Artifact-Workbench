@@ -15,7 +15,7 @@ from .correlation import CorrelationService
 from .domain.contracts import LoadMode, LoadContext, Environment
 from .persistence.storage import _open_candidate
 from .reporting import report_rows
-from .web_queries import fields, field_detail, properties, text_preview, batch_review, audit_overview, element_attributes, artifact_versions, PAGE
+from .web_queries import fields, field_detail, properties, text_preview, batch_review, audit_overview, element_attributes, artifact_versions, catalog_versions, catalog_fields, PAGE
 from .timekeeping import format_utc
 from .config import IngestLimits
 
@@ -56,6 +56,11 @@ def selected_paths(names, allowed, suffix):
 def query(ops, catalog, correlation, request):
     method=request.get("view")
     after=identifier(request.get("after",0),zero=True)
+    if method=="catalog_versions":
+        return catalog_versions(ops._db,after=after,search=request.get("search"),root=request.get("root"),
+                                origin=request.get("origin"),day=request.get("day"),version=request.get("version"))
+    if method=="catalog_fields":
+        return catalog_fields(ops._db,identifier(request.get("id")),after)
     if method=="versions":
         kind=request.get("kind","ALL")
         name=request.get("name")

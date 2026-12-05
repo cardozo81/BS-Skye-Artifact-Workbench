@@ -48,3 +48,7 @@ Na central HTML, selecionar os arquivos do workspace sintético pelo seletor do 
 ### Regressão de transporte DS1/DS2
 
 O erro Windows 10053 ocorreu no teste negativo de tamanho incorreto, antes de iniciar gate O2 e UI. Manter a expectativa HTTP 400 para o corpo pequeno divergente; validar código UPLOAD_SIZE, invalidar autorização anterior, verificar preflight sem transferência e recuperação posterior. Não transformar exceção de socket em teste aprovado. Regressão acumulada esperada: 86 testes após a correção. Aceite macro Windows continua necessário; usar somente fixtures do workspace recém-gerado na prova atual. Não repetir provas privadas.
+
+### Contratos da projeção DS2-C/D
+
+No aceite macro #11, incluir os testes de acervo compartilhado, pesquisa literal e filtros, paginação por ID, escopo de campos por versão e nenhuma nova ocorrência na consulta. Verificar no navegador: entrar no Catálogo, localizar ZIP importado pela Revisão SQL, abrir campos/documentos sem navegação SQL, selecionar versões em filtros/páginas distintas, revisar/remover/limpar. Seleção é apenas da sessão da página nesta etapa; filtros salvos e lotes persistidos são critérios posteriores. Não interpretar testes preparados como PASS.
