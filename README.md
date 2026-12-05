@@ -4,7 +4,7 @@ Bancada local de engenharia para catalogar Definitions e correlacioná-las estat
 
 ## Estado
 
-Onda 1: Catálogo sintético aprovado em Windows. Onda 2: análise estática limitada e interface de correlação candidatas aprovadas (#6); regressão de 66 testes e gate de volume no SHA 18a8c4a4bda3fcd8492d3143caf87a4aeeb25478, ajuste visual aprovado no SHA aa893e3c4d7c24b436e0b892aa8ff07490351511. #7 é gate externo de evidência semântica e codec; não há candidatos reais confirmados. Não utilizar dados reais pela aplicação candidata, não executar SQL importado e não gerar scripts operacionais. Consulte docs/decisions.md e docs/sql-evidence-gate.md.
+Onda 1: Catálogo sintético aprovado em Windows. Onda 2: análise estática limitada e interface de correlação candidatas aprovadas (#6); regressão de 66 testes e gate de volume no SHA 18a8c4a4bda3fcd8492d3143caf87a4aeeb25478, ajuste visual aprovado no SHA aa893e3c4d7c24b436e0b892aa8ff07490351511. DS2 (#11) aprovado em Windows: 99 testes, gate macro DS2 e aceite funcional/visual no SHA 71a8a5caf26de02ce5384cbdce4c27488c71ece3. #7 é gate externo de evidência semântica e codec; não há candidatos reais confirmados. Não utilizar dados reais pela aplicação candidata, não executar SQL importado e não gerar scripts operacionais. Consulte docs/decisions.md e docs/sql-evidence-gate.md.
 
 ## Documentação
 
@@ -29,6 +29,6 @@ Use `python -m bs_skye_workbench workbench-preview --workspace <workspace-sintet
 
 Cada importação bem-sucedida de um artefato gera uma versão por ocorrência, independentemente do ambiente e do conteúdo repetido. Consulte Versões importadas na central. O upload candidato processa bytes transferidos em staging privado, exclusivamente de fixtures autorizadas pelo manifesto; a importação arbitrária de dados reais continua bloqueada.
 
-O Catálogo passa a abrir no acervo compartilhado de ZIPs bem-sucedidos, com consulta por versão e seleção de sessão. Filtros salvos, lotes versionados e revisão a partir de lote confirmado são candidatos DS2 (#11); upload operacional de arquivos arbitrários e aceite macro continuam pendentes.
+O Catálogo passa a abrir no acervo compartilhado de ZIPs bem-sucedidos, com consulta por versão e seleção de sessão. Filtros salvos, lotes versionados e revisão a partir de lote confirmado integram DS2 (#11), homologada no escopo sintético. Upload operacional de arquivos arbitrários permanece bloqueado.
 
 Para o aceite consolidado DS2, usar `gate-ds2 --workspace <novo-workspace-sintetico>` após regressão acumulada; depois abrir a central uma única vez no mesmo workspace. Ver docs/development.md e scripts/accept-ds2.ps1. Nenhuma geração operacional está disponível.
