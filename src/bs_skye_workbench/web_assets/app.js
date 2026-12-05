@@ -229,7 +229,11 @@ async function openView(view,id,after=0,extra={},push=true){
     const filters=card("Default Value"),bar=el("div",undefined,"actions"),label=el("label","Situação do default","field"),select=el("select");
     for(const [value,text] of [["","Todos"],["PRESENT","Preenchido"],["EMPTY","Vazio"],["ABSENT","Sem default direto"],["UNRESOLVED","Referência não resolvida"],["AMBIGUOUS","Ambíguo"],["INDETERMINATE","Indeterminado"]])select.append(new Option(text,value));
     select.value=extra.default_state||"";label.append(select);
-    bar.append(label,btn("Aplicar",()=>openView(view,id,0,{...extra,default_state:select.value||null},false),"primary"));
+    const typeLabel=el("label","Tipo provável","field"),typeSelect=el("select");
+    for(const [value,text] of [["","Todos"],["STRING","String"],["NUMERIC","Numérico"],["FUNCTION","Função (possível)"],["INDETERMINATE","Indeterminado"],["NOT_APPLICABLE","Não aplicável"]])typeSelect.append(new Option(text,value));
+    typeSelect.value=extra.default_type||"";typeLabel.append(typeSelect);
+    bar.append(label,typeLabel,btn("Aplicar",()=>openView(view,id,0,{...extra,default_state:select.value||null,default_type:typeSelect.value||null},false),"primary"),
+      btn("Limpar filtros",()=>openView(view,id,0,{...extra,default_state:null,default_type:null},false)));
     filters.append(bar,el("p","O valor original é preservado. O tipo provável é apenas uma inferência; funções e formatos ambíguos exigem revisão humana. Use Ver propriedades para conferir espaços externos, sugestão decimal e origem.","muted"));$("screen").append(filters);
   }
   const specs={
