@@ -71,3 +71,25 @@ def audit_overview(db,scope="ALL",after=0):
         l.definition_origin,l.sql_destination FROM audit_events a JOIN loads l ON l.id=a.load_id
         WHERE a.id>? AND (?='ALL' OR l.mode=?) ORDER BY a.id LIMIT ?""",(after,scope,scope,PAGE)).fetchall()
     return [(*row[:3],format_utc(row[3]),*row[4:]) for row in rows]
+
+def artifact_versions(db,kind="ALL",after=0,name=None,root=None):
+    """One version per imported occurrence. Name series is not semantic identity."""
+    rows=db.execute("""SELECT a.id,a.kind,a.original_name,
+        (SELECT count(*) FROM load_artifacts p WHERE p.kind=a.kind
+            AND p.original_name=a.original_name AND p.id<=a.id),
+        l.id,l.mode,l.definition_origin,l.sql_destination,l.created_utc,l.actor,
+        a.content_sha256,c.size_bytes,
+        CASE WHEN EXISTS(SELECT 1 FROM load_artifacts p WHERE p.kind=a.kind
+             AND p.content_sha256=a.content_sha256 AND p.id<a.id) THEN 1 ELSE 0 END,
+        ci.id,si.id,
+        (SELECT s.root_uuid FROM snapshots s WHERE s.item_id=ci.id AND s.identity_state='PRESENT' LIMIT 1),
+        coalesce(ci.state,si.state)
+        FROM load_artifacts a JOIN loads l ON l.id=a.load_id
+        JOIN artifact_contents c ON c.sha256=a.content_sha256
+        LEFT JOIN catalog_items ci ON ci.artifact_id=a.id
+        LEFT JOIN sql_items si ON si.artifact_id=a.id
+        WHERE a.id>? AND (?='ALL' OR a.kind=?) AND (? IS NULL OR a.original_name=?)
+        AND (? IS NULL OR EXISTS(SELECT 1 FROM snapshots s WHERE s.item_id=ci.id
+            AND s.identity_state='PRESENT' AND s.root_uuid=?))
+        ORDER BY a.id LIMIT ?""",(after,kind,kind,name,name,root,root,PAGE)).fetchall()
+    return [(*row[:8],format_utc(row[8]),*row[9:]) for row in rows]

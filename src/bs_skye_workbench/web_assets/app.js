@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const token=location.hash.slice(1)||sessionStorage.getItem("workbenchToken")||"";
 if(location.hash){sessionStorage.setItem("workbenchToken",token);history.replaceState(null,"",location.pathname);}
-let mode=null, area="home", load=null, loadLabel="", fixtures=[], envs=[], busy=false, ingesting=false, closed=false, stack=[], current=null;
+let mode=null, area="home", load=null, loadLabel="", envs=[], maxFiles=32, busy=false, ingesting=false, closed=false, stack=[], current=null;
 const MODULES = [
   {id:"catalog",mode:"CATALOG",title:"Catálogo de Definitions",subtitle:"ZIP · extração e propriedades",description:"Importe Definitions e consulte campos, defaults, relações, histórico e comentários."},
   {id:"correlation",mode:"CORRELATION",title:"Revisão de scripts SQL",subtitle:"ZIP + SQL · cruzamento e lote",description:"Compare Definitions e scripts, revise divergências e consulte o lote de saída. Geração operacional ainda bloqueada."}
@@ -16,14 +16,27 @@ function card(title){const n=el("section",undefined,"card");n.append(el("h2",tit
 function title(t,desc){$("screen").replaceChildren(el("h1",t),el("p",desc,"lead"));context();}
 function context(){
   const selected=MODULES.find(m=>m.mode===mode);
-  $("context").textContent=area==="audit"?"Governança  ›  Auditoria geral":(selected?.title||"Visão geral")+(load===null?"":("  ›  "+loadLabel))+(current&&current.view&&load!==null?"  ›  "+(labels[current.view]?.[0]||"Resultado"):"");
+  $("context").textContent=area==="audit"?"Governança  ›  Auditoria geral":area==="versions"?"Acervo  ›  Versões importadas":(selected?.title||"Visão geral")+(load===null?"":("  ›  "+loadLabel))+(current&&current.view&&load!==null?"  ›  "+(labels[current.view]?.[0]||"Resultado"):"");
   for(const m of MODULES)$(m.id).classList.toggle("active",area==="module"&&mode===m.mode);
-  $("home").classList.toggle("active",area==="home");$("auditAll").classList.toggle("active",area==="audit");
+  $("home").classList.toggle("active",area==="home");$("auditAll").classList.toggle("active",area==="audit");$("versions").classList.toggle("active",area==="versions");
   for(const id of ["new","history"])$(id).hidden=area!=="module";
 }
 async function api(req){const response=await fetch("/api",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify(req),cache:"no-store",redirect:"error"});const data=await response.json();if(!response.ok)throw Error(data.error||"Falha de comunicação local.");return data;}
 const pause=()=>new Promise(resolve=>setTimeout(resolve,200));
-function lock(value){busy=value;for(const id of ["home",...MODULES.map(m=>m.id),"auditAll","new","history","exit"])$(id).disabled=value;}
+const lockedControls=new Map();
+function lock(value){
+  busy=value;
+  for(const id of ["home",...MODULES.map(m=>m.id),"auditAll","versions","new","history","exit"])$(id).disabled=value;
+  if(value){
+    for(const n of $("screen").querySelectorAll("input,select,button")){
+      if(!lockedControls.has(n))lockedControls.set(n,n.disabled);
+      n.disabled=true;
+    }
+  }else{
+    for(const [n,disabled] of lockedControls)n.disabled=disabled;
+    lockedControls.clear();
+  }
+}
 async function job(req){
   if(busy)throw Error("Já existe uma operação em andamento.");
   lock(true);ingesting=req.op==="ingest";
@@ -39,32 +52,69 @@ async function job(req){
   }}finally{ingesting=false;lock(false);}
 }
 function q(view,id=null,after=0,extra={}){return job({op:"query",mode,view,id,after,...extra});}
-function size(n){return new Intl.NumberFormat("pt-BR",{maximumFractionDigits:1}).format(n/1024/1024)+" MiB";}
+function size(n){const fmt=new Intl.NumberFormat("pt-BR",{maximumFractionDigits:1});return n<1024?fmt.format(n)+" B":n<1024*1024?fmt.format(n/1024)+" KiB":fmt.format(n/1024/1024)+" MiB";}
 function envSelect(title){const l=el("label",title,"field"),s=el("select");s.append(new Option("Selecione explicitamente…",""));for(const e of envs)s.append(new Option(e,e));l.append(s);return [l,s];}
-function fileList(c,kind){const inputs=[];for(const f of fixtures.filter(f=>f.kind===kind)){const label=el("label",undefined,"option"),i=el("input");i.type="checkbox";i.value=f.name;inputs.push(i);label.append(i,el("span",f.name),el("small",size(f.bytes)));c.append(label);}if(!inputs.length)c.append(el("p","Nenhuma fixture deste tipo disponível. Gere o workspace do gate O2.","warning"));return inputs;}
+function fileList(c,kind){
+  const picker=el("input");picker.type="file";picker.accept=kind;picker.multiple=true;picker.className="file-picker";
+  picker.setAttribute("aria-label",kind===".zip"?"Selecionar Definitions ZIP":"Selecionar scripts SQL");
+  const zone=el("div",undefined,"dropzone"),label=el("label","Selecionar arquivos "+kind.toUpperCase(),"upload-label");
+  label.append(picker);zone.append(el("strong","Adicione seus arquivos"),el("p","Selecione um ou vários arquivos no computador.","muted"),label);
+  const list=el("div",undefined,"file-list");c.append(zone,list);const group={files:[],onchange:()=>{}};
+  function render(){
+    list.replaceChildren();
+    for(const file of group.files){
+      const row=el("div",undefined,"file-row");
+      const details=el("div");details.append(el("strong",file.name),el("small",size(file.size),"muted"));
+      row.append(el("span",kind.slice(1).toUpperCase(),"file-type"),details,btn("Remover",()=>{group.files=group.files.filter(f=>f!==file);render();group.onchange();},"text-button"));list.append(row);
+    }
+    group.onchange();
+  }
+  picker.onchange=()=>{
+    const added=Array.from(picker.files);picker.value="";
+    if(added.some(f=>!f.name.toLowerCase().endsWith(kind))){fail(Error("Selecione somente arquivos "+kind+"."));return;}
+    for(const file of added)if(!group.files.some(f=>f.name===file.name))group.files.push(file);
+    render();
+  };
+  return group;
+}
+async function uploadFiles(files){
+  lock(true);
+  const box=el("div",undefined,"info"),label=el("p"),progress=el("progress");progress.max=files.length;progress.value=0;box.append(label,progress);$("status").replaceChildren(box);
+  try{
+    for(const file of files){
+      label.textContent="Enviando e verificando "+file.name+"…";
+      const response=await fetch("/upload",{method:"POST",headers:{"Content-Type":"application/octet-stream","Authorization":"Bearer "+token,"X-Artifact-Name":file.name},body:file,cache:"no-store",redirect:"error"});
+      const data=await response.json();
+      if(!response.ok||!data.verified)throw Error("Arquivo recusado: "+file.name+". Nesta validação, use somente os arquivos sintéticos originais do gate.");
+      progress.value++;
+    }
+    $("status").replaceChildren();
+  }finally{lock(false);}
+}
 function prepare(){
   if(!mode)return home();
   area="module";load=null;loadLabel="";stack=[];current=null;
   title(mode==="CATALOG"?"Importar Definitions":"Analisar Definitions e scripts SQL",mode==="CATALOG"?"Importe os ZIPs para consultar campos, valores, relações, histórico e comentários.":"Informe os ambientes e os arquivos. A análise cruza as identidades e prepara a revisão do lote de scripts.");
   const steps=el("div",undefined,"steps");for(const [i,t] of ["1 · Preparar arquivos","2 · Analisar","3 · Consultar resultados",...(mode==="CORRELATION"?["4 · Revisar lote SQL"]:[])].entries())steps.append(el("span",t,"step"+(i===0?" current":"")));$("screen").append(steps);
-  const grid=el("div",undefined,"grid"),z=card("Definitions de origem"),[ol,o]=envSelect("Ambiente de origem");z.append(ol,el("p","Selecione os ZIPs sintéticos disponíveis:","muted"));const zi=fileList(z,".zip");grid.append(z);let d=null,si=[];
-  if(mode==="CORRELATION"){const s=card("Scripts SQL de destino"),[dl,ds]=envSelect("Ambiente de destino");d=ds;s.append(dl,el("p","Selecione os scripts a cruzar com as Definitions:","muted"));si=fileList(s,".sql");grid.append(s);}
+  const grid=el("div",undefined,"grid"),z=card("Definitions de origem"),[ol,o]=envSelect("Ambiente de origem");z.append(ol,el("p","Selecione os arquivos ZIP para enviar:","muted"));const zi=fileList(z,".zip");grid.append(z);let d=null,si={files:[],onchange:()=>{}};
+  if(mode==="CORRELATION"){const s=card("Scripts SQL de destino"),[dl,ds]=envSelect("Ambiente de destino");d=ds;s.append(dl,el("p","Selecione os arquivos SQL para enviar:","muted"));si=fileList(s,".sql");grid.append(s);}
   $("screen").append(grid);
   const review=card("Revisão da carga"),msg=el("p"),run=btn("Revisar e processar",async()=>{
-    const zips=zi.filter(i=>i.checked).map(i=>i.value),scripts=si.filter(i=>i.checked).map(i=>i.value);
+    const zips=zi.files.map(f=>f.name),scripts=si.files.map(f=>f.name);
     const origin=o.value,destination=d?.value||null;
     if(!confirm("Processar "+zips.length+" ZIP(s), origem "+origin+(d?" e "+scripts.length+" SQL(s), destino "+destination:"")+"? Os originais não serão modificados."))return;
+    await uploadFiles([...zi.files,...si.files]);
     const result=await job({op:"ingest",mode,origin,destination,zips,scripts});
     load=result.load;loadLabel="Carga "+load+" | "+origin+(d?" → "+destination:"");stack=[];await openView(mode==="CORRELATION"?"report":"fields",load,0,{},false);
     $("status").replaceChildren(el("div","Carga concluída: "+result.succeeded+" processado(s), "+result.failed+" falha(s), "+result.cancelled+" cancelado(s).","info"));
   },"primary");
-  review.append(msg,run,el("p","Esta versão permite selecionar somente as fixtures do manifesto local. Nenhum upload externo está liberado.","muted"));$("screen").append(review);
-  function check(){const nz=zi.filter(i=>i.checked).length,ns=si.filter(i=>i.checked).length;msg.textContent=nz+" ZIP(s)"+(d?" · "+ns+" SQL(s)":"")+" selecionado(s). "+(!o.value||!nz||(d&&(!d.value||!ns))?"Preencha os ambientes e selecione os arquivos obrigatórios.":"Pronto para revisar e processar.");run.disabled=!o.value||!nz||(d&&(!d.value||!ns))||nz+ns>32;}
-  for(const input of [o,...zi,...si,...(d?[d]:[])])input.addEventListener("change",check);check();
+  review.append(msg,run,el("p","Upload local habilitado para teste: somente os arquivos sintéticos originais do gate serão aceitos. Cada nova importação cria uma versão, mesmo com conteúdo idêntico.","muted"));$("screen").append(review);
+  function check(){const nz=zi.files.length,ns=si.files.length;msg.textContent=nz+" ZIP(s)"+(d?" · "+ns+" SQL(s)":"")+" selecionado(s). "+(!o.value||!nz||(d&&(!d.value||!ns))?"Preencha os ambientes e selecione os arquivos obrigatórios.":"Pronto para revisar e processar.");run.disabled=!o.value||!nz||(d&&(!d.value||!ns))||nz+ns>maxFiles;}
+  zi.onchange=check;si.onchange=check;for(const input of [o,...(d?[d]:[])])input.addEventListener("change",check);check();
 }
 function table(headers,rows,action,stateCols=[]){
   const w=el("div",undefined,"tablewrap"),t=el("table"),thead=el("thead"),hr=el("tr");for(const h of headers)hr.append(el("th",h));if(action)hr.append(el("th","Ação"));thead.append(hr);t.append(thead);const body=el("tbody");
-  for(const row of rows){const tr=el("tr");row.forEach((v,i)=>tr.append(el("td",v==null?"—":String(stateCols.includes(i)?(stateLabels[v]||v):v))));if(action){const td=el("td"),a=action(row);if(a)td.append(a);tr.append(td);}body.append(tr);}
+  for(const row of rows){const tr=el("tr");row.forEach((v,i)=>{const td=el("td");if(stateCols.includes(i)&&v!=null){const tone=["SUCCEEDED","PRESENT"].includes(v)?"success":["FAILED","UNSUPPORTED"].includes(v)?"danger":["INDETERMINATE","BLOCKED","AMBIGUOUS","STRUCTURAL_CANDIDATE_REVIEW_REQUIRED"].includes(v)?"warning":"neutral";td.append(el("span",stateLabels[v]||String(v),"badge "+tone));}else td.textContent=v==null?"—":String(v);tr.append(td);});if(action){const td=el("td"),a=action(row);if(a)td.append(a);tr.append(td);}body.append(tr);}
   if(!rows.length){const tr=el("tr"),td=el("td","Nenhum registro nesta consulta.");td.colSpan=headers.length+(action?1:0);tr.append(td);body.append(tr);}t.append(body);w.append(t);return w;
 }
 function pairs(values){const dl=el("dl",undefined,"pairs");for(const [k,v] of values){dl.append(el("dt",k),el("dd",v==null?"—":String(v)));}return dl;}
@@ -132,6 +182,7 @@ function home(){
   mode=null;area="home";load=null;loadLabel="";stack=[];current=null;
   title("Central de trabalho","Escolha livremente o módulo que deseja utilizar. Todos os módulos compartilham a mesma sessão local e o histórico é preservado.");
   const g=el("div",undefined,"grid");for(const m of MODULES){const c=card(m.title);c.append(el("p",m.description),btn("Abrir módulo",()=>enterModule(m),"primary"));g.append(c);}
+  const v=card("Acervo e versões");v.append(el("p","Consulte todas as importações de ZIP e SQL, inclusive arquivos de mesmo conteúdo e de outros ambientes."),btn("Consultar versões",()=>versionView()));g.append(v);
   const a=card("Auditoria e governança");a.append(el("p","Consulte os eventos de todos os módulos, ambientes e cargas, sem iniciar uma nova operação."),btn("Consultar auditoria",()=>globalAudit()));g.append(a);$("screen").append(g);
 }
 async function globalAudit(scope="ALL",after=0){
@@ -146,10 +197,36 @@ async function globalAudit(scope="ALL",after=0){
   })));
   const pages=el("div",undefined,"actions");if(after)pages.append(btn("Primeira página",()=>globalAudit(scope)));if(data.length>=40)pages.append(btn("Próxima página",()=>globalAudit(scope,data.at(-1)[0])));$("screen").append(pages);
 }
+async function versionView(kind="ALL",after=0,name=null,root=null){
+  const data=await job({op:"query",view:"versions",kind,after,name,root});
+  mode=null;area="versions";load=null;loadLabel="";stack=[];current=null;
+  title("Versões importadas","Cada ocorrência importada é uma versão independente. O ambiente é contexto; conteúdo idêntico não elimina uma versão.");
+  const controls=card("Filtrar acervo"),bar=el("div",undefined,"actions"),type=el("select");
+  type.setAttribute("aria-label","Tipo de arquivo");for(const [label,value] of [["Todos os tipos","ALL"],["Definitions ZIP","DEFINITION_ZIP"],["Scripts SQL","SQL_SCRIPT"]])type.append(new Option(label,value));type.value=kind;
+  const file=el("input");file.type="search";file.placeholder="Nome exato do arquivo";file.setAttribute("aria-label","Nome exato do arquivo");file.value=name||"";
+  const uuid=el("input");uuid.type="search";uuid.placeholder="UUID raiz da Definition";uuid.setAttribute("aria-label","UUID raiz");uuid.value=root||"";
+  bar.append(type,file,uuid,btn("Filtrar",()=>versionView(type.value,0,file.value||null,uuid.value||null)),btn("Limpar",()=>versionView()));controls.append(bar,el("p","Número da série por tipo e nome original exato. UUID raiz permite localizar a mesma Definition mesmo quando o nome do ZIP muda. Identidade da série SQL não é inferida.","muted"));$("screen").append(controls);
+  const rows=data.map(r=>[r[0],r[1]==="DEFINITION_ZIP"?"ZIP":"SQL",r[2],"v"+r[3],r[4],r[6]+(r[7]?" → "+r[7]:""),r[8],r[9],r[12]?"Já importado":"Primeira ocorrência",r[16]]);
+  $("screen").append(table(["Versão ID","Tipo","Arquivo","Série do nome","Carga","Ambiente","Importação (São Paulo)","Operador","Conteúdo","Estado"],rows,r=>{
+    const orig=data.find(x=>x[0]===r[0]);return btn("Ver versão",()=>versionDetail(orig,kind,after,name,root));
+  },[9]));
+  const pages=el("div",undefined,"actions");if(after)pages.append(btn("Primeira página",()=>versionView(kind,0,name,root)));if(data.length>=40)pages.append(btn("Próxima página",()=>versionView(kind,data.at(-1)[0],name,root)));$("screen").append(pages);
+}
+function versionDetail(r,kind,after,name,root){
+  title("Versão "+r[0]+" · "+r[2],"Registro da ocorrência importada. A versão é independente de ambiente, hash ou módulo.");
+  const c=card("Identificação da versão");c.append(pairs([["Versão ID",r[0]],["Série do nome","v"+r[3]],["Arquivo",r[2]],["Carga",r[4]],["Módulo",MODULES.find(m=>m.mode===r[5])?.title||r[5]],["Origem",r[6]],["Destino SQL",r[7]],["Data de importação",r[8]],["Operador",r[9]],["SHA-256",r[10]],["Tamanho",r[11]+" bytes"],["Conteúdo previamente importado",r[12]?"Sim":"Não"],["UUID raiz observado",r[15]],["Estado",stateLabels[r[16]]||r[16]]]));
+  const actions=el("div",undefined,"actions");
+  actions.append(btn("Versões deste nome",()=>versionView(r[1],0,r[2])),...(r[15]?[btn("Versões desta Definition",()=>versionView("DEFINITION_ZIP",0,null,r[15]))]:[]),btn("Abrir ocorrência na carga",async()=>{
+    mode=r[5];area="module";load=r[4];loadLabel="Carga "+load+" | "+r[6]+(r[7]?" → "+r[7]:"");stack=[];current=null;
+    await openView(r[1]==="DEFINITION_ZIP"?"snapshots":"blocks",r[1]==="DEFINITION_ZIP"?r[13]:r[14],0,{},false);
+  },"primary"),btn("← Voltar",()=>versionView(kind,after,name,root)));
+  $("screen").append(c,actions);
+}
 for(const m of MODULES){const button=el("button",undefined,"module");button.id=m.id;button.append(el("strong",m.title),el("small",m.subtitle));button.onclick=()=>{if(!busy)enterModule(m);};$("modules").append(button);}
 $("home").onclick=()=>{if(!busy)home();};
 $("auditAll").onclick=()=>{if(!busy)globalAudit().catch(fail);};
+$("versions").onclick=()=>{if(!busy)versionView().catch(fail);};
 $("new").onclick=()=>{if(!busy&&mode)prepare();};
 $("history").onclick=()=>{if(!busy&&mode)historyView().catch(fail);};
 $("exit").onclick=async()=>{if(busy||!confirm("Encerrar a sessão local?"))return;try{await api({op:"close"});closed=true;sessionStorage.removeItem("workbenchToken");lock(true);$("screen").replaceChildren(el("h1","Sessão encerrada"),el("p","Feche esta aba. Os resultados permanecem no armazenamento local."));}catch(e){fail(e);}};
-(async()=>{lock(true);try{for(;;){const s=await api({op:"status"});if(s.phase==="ready"||s.phase==="done"||s.phase==="error")break;if(s.phase==="fatal")throw Error(s.message);await pause();}const f=await api({op:"fixtures"});fixtures=f.files;envs=f.environments;home();}catch(e){fail(e);}finally{lock(false);}})();
+(async()=>{lock(true);try{for(;;){const s=await api({op:"status"});if(s.phase==="ready"||s.phase==="done"||s.phase==="error")break;if(s.phase==="fatal")throw Error(s.message);await pause();}const f=await api({op:"fixtures"});envs=f.environments;maxFiles=f.max_files;home();}catch(e){fail(e);}finally{lock(false);}})();

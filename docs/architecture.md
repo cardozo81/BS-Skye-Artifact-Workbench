@@ -17,3 +17,7 @@ SQLite é SSOT dos resultados, sem sobrescrever snapshots. Separar conteúdo SHA
 ## Interface candidata vigente
 
 Central HTML única, servidor local stdlib de loopback e ativos estáticos próprios, sem dependência externa. A seleção do módulo é uma decisão do usuário; não acoplar ciclo de vida da aplicação ao de um módulo. Auditoria geral é função transversal, sem novo modo de carga. Serviços e SQLite permanecem SSOT; projeções de consulta reutilizáveis e somente leitura. Tkinter substituído, sem duas implementações concorrentes. A versão sintética não autoriza upload operacional nem geração. Gate de segurança/aceite da interface pendente.
+
+## Versionamento de importações
+
+Cada ocorrência importada de ZIP ou SQL é uma versão imutável do acervo, inclusive quando o conteúdo é binariamente igual ao de uma importação anterior. Ambiente e módulo são contexto e não partições da versão. O identificador estável da versão é load_artifacts.id; SHA-256 identifica conteúdo, não versão. UUID raiz identifica a Definition lógica; permite localizar versões com nomes diferentes. O número da série documental é contado por tipo e nome original exato, sem inferir equivalência semântica de SQL pelo nome. Falhas antes da persistência do artefato permanecem no histórico de tentativas da carga, não simulam conteúdo importado. Nenhum snapshot histórico é substituído. Comparações e eventual geração permanecem vinculadas à carga e às ocorrências explicitamente selecionadas, nunca à versão mais recente por padrão.

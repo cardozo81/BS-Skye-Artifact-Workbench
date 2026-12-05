@@ -53,3 +53,7 @@ Migração aditiva mantém DDL de v1–v3. sql_items representa o estado de aná
 ## Schema v5 — evidência recuperada
 
 Adição de definition_uuid_occurrences (UUID normalizado por nó atual; permite detectar duplicidade entre tipos) e sql_observed_evidence (papéis observados, forma do valor, offsets do comentário/gerador e estado de revisão). Mantém DDL v1–v4, sem backfill de evidência semântica: cargas antigas não são reclassificadas, novo processamento necessário para a forma recuperada. History/Comments são snapshots separados, não contam como raiz Definition; arquivos .log XML passam pelo mesmo controle de segurança/limites. Dados e valores de evidência ficam privados no SQLite local.
+
+## Versão de importação
+
+O requisito de versão independente de ambiente utiliza a ocorrência existente em load_artifacts, sem migração destrutiva ou cópia redundante por hash. A consulta transversal apresenta ID da ocorrência, sequência por tipo/nome exato, carga, ambientes, data, operador, estado, tamanho, SHA-256 e indicação de conteúdo previamente importado; a série não identifica semanticamente um script. Filtro pelo UUID raiz PRESENT permite recuperar Definitions renomeadas. A sequência da série é derivada da ordem de IDs persistidos; não há sobrescrita ou exclusão de versões pela interface. Falhas sem ocorrência válida continuam registradas em catalog_items/sql_items e auditoria. Dados importados não são armazenados como arquivos binários no banco; a versão conserva proveniência e resultado, não promete recuperação integral do ZIP/SQL original.

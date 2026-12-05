@@ -1,4 +1,5 @@
 import http.client
+import hashlib
 import io
 import json
 import sqlite3
@@ -8,7 +9,7 @@ from pathlib import Path
 from threading import Thread
 
 from bs_skye_workbench.web_local import LocalServer, authorized, identifier, selected_paths, query, MAX_REQUEST
-from bs_skye_workbench.web_queries import fields, field_detail, batch_review, audit_overview
+from bs_skye_workbench.web_queries import fields, field_detail, batch_review, audit_overview, artifact_versions
 from bs_skye_workbench.catalog import CatalogService
 from bs_skye_workbench.correlation import CorrelationService
 from bs_skye_workbench.domain.contracts import Environment, LoadContext, LoadMode
@@ -84,6 +85,26 @@ class HttpContracts(unittest.TestCase):
         self.assertEqual(self.call("POST","/api",body.encode()+b" "*MAX_REQUEST,headers)[0],400)
         self.assertEqual(self.call("POST","/api",json.dumps({"op":"generate"}),headers)[0],400)
 
+    def test_upload_checks_exact_bytes_and_authorization(self):
+        raw=b"synthetic test"
+        self.server.approved["sample-a.zip"]=(len(raw),hashlib.sha256(raw).hexdigest())
+        headers={"Content-Type":"application/octet-stream","Origin":"http://"+self.server.host,
+                 "Authorization":"Bearer "+self.server.token,"X-Artifact-Name":"sample-a.zip"}
+        self.assertEqual(self.call("POST","/upload",raw,{**headers,"Authorization":"Bearer bad"})[0],403)
+        self.assertEqual(self.call("POST","/upload",raw,{**headers,"X-Artifact-Name":"../sample-a.zip"})[0],400)
+        self.assertEqual(self.call("POST","/upload",b"x"*len(raw),headers)[0],400)
+        self.assertNotIn("sample-a.zip",self.server.verified)
+        self.assertEqual(self.call("POST","/upload",raw,headers)[0],200)
+        self.assertIn("sample-a.zip",self.server.verified)
+        self.assertEqual(self.call("POST","/upload",raw+b"x",headers)[0],400)
+        self.assertNotIn("sample-a.zip",self.server.verified)
+
+    def test_ingest_requires_transfer(self):
+        headers={"Content-Type":"application/json","Origin":"http://"+self.server.host,
+                 "Authorization":"Bearer "+self.server.token}
+        body=json.dumps({"op":"ingest","zips":["sample-a.zip"],"scripts":[]})
+        self.assertEqual(self.call("POST","/api",body,headers)[0],400)
+
 
 class FunctionalQueries(unittest.TestCase):
     def setUp(self):
@@ -126,3 +147,27 @@ class FunctionalQueries(unittest.TestCase):
         self.assertEqual(rows[0][1],"a.sql")
         self.assertEqual(rows[0][-1],"BLOCKED")
         self.assertEqual(self.correlation.summary(self.s)["confirmed_candidates"],0)
+
+    def test_zip_versions_independent_of_environment_module_and_hash(self):
+        self.catalog.ingest(LoadContext(LoadMode.CATALOG,Environment.PRD),[Path.cwd()/"a.zip"])
+        rows=artifact_versions(self.db,"DEFINITION_ZIP",name="a.zip")
+        self.assertEqual([r[3] for r in rows],[1,2,3])
+        self.assertEqual(len({r[0] for r in rows}),3)
+        self.assertEqual(len({r[10] for r in rows}),1)
+        self.assertEqual([r[12] for r in rows],[0,1,1])
+        self.assertEqual([r[6] for r in rows],["DEV","DEV","PRD"])
+        self.assertEqual(len(artifact_versions(self.db,"DEFINITION_ZIP",root=ROOT)),3)
+        self.data["renamed.zip"]=self.data["a.zip"]
+        self.catalog.ingest(LoadContext(LoadMode.CATALOG,Environment.HF),[Path.cwd()/"renamed.zip"])
+        self.assertEqual(len(artifact_versions(self.db,"DEFINITION_ZIP",root=ROOT)),4)
+        self.assertEqual(len(artifact_versions(self.db,"DEFINITION_ZIP",name="a.zip")),3)
+
+    def test_sql_versions_independent_of_destination(self):
+        self.correlation.ingest(LoadContext(LoadMode.CORRELATION,Environment.PRD,Environment.HF),
+                                [Path.cwd()/"a.zip"],[Path.cwd()/"a.sql"])
+        rows=artifact_versions(self.db,"SQL_SCRIPT",name="a.sql")
+        self.assertEqual([r[3] for r in rows],[1,2])
+        self.assertEqual([r[7] for r in rows],["UAT","HF"])
+        self.assertEqual(rows[0][10],rows[1][10])
+        self.assertNotEqual(rows[0][0],rows[1][0])
+        self.assertEqual(rows[1][12],1)

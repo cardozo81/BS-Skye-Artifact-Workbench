@@ -24,3 +24,7 @@ Este repositório público contém exclusivamente código, documentação saniti
 ## Interface candidata atual
 
 Use `python -m bs_skye_workbench workbench-preview --workspace <workspace-sintetico>` após o gate-o2. Uma sessão permite escolher livremente Catálogo, Revisão de scripts SQL ou Auditoria geral. Os antigos comandos catalog-preview e correlation-preview foram removidos, assim como a implementação Tkinter substituída. A revisão do lote não gera arquivos: #7/#8 seguem como gates obrigatórios. Consulte docs/development.md.
+
+### Acervo e importação
+
+Cada importação bem-sucedida de um artefato gera uma versão por ocorrência, independentemente do ambiente e do conteúdo repetido. Consulte Versões importadas na central. O upload do candidato transfere e verifica somente fixtures sintéticas idênticas às autorizadas pelo manifesto; a importação arbitrária de dados reais continua bloqueada.

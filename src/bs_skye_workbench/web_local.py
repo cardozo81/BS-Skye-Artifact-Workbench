@@ -5,6 +5,8 @@ from queue import Queue
 from threading import Thread, Event, Lock
 from secrets import token_urlsafe, compare_digest
 import json
+import hashlib
+import time
 import webbrowser
 
 from .fixtures import verify_workspace
@@ -13,11 +15,11 @@ from .correlation import CorrelationService
 from .domain.contracts import LoadMode, LoadContext, Environment
 from .persistence.storage import _open_candidate
 from .reporting import report_rows
-from .web_queries import fields, field_detail, properties, text_preview, batch_review, audit_overview, element_attributes, PAGE
+from .web_queries import fields, field_detail, properties, text_preview, batch_review, audit_overview, element_attributes, artifact_versions, PAGE
 from .timekeeping import format_utc
 from .config import IngestLimits
 
-VERSION = "O2-web-candidate"
+VERSION = "O2-web-ds1"
 MAX_REQUEST = 16 * 1024
 MAX_RESPONSE = 8 * 1024**2
 ASSETS = {
@@ -52,6 +54,13 @@ def selected_paths(names, allowed, suffix):
 def query(ops, catalog, correlation, request):
     method=request.get("view")
     after=identifier(request.get("after",0),zero=True)
+    if method=="versions":
+        kind=request.get("kind","ALL")
+        name=request.get("name")
+        root=request.get("root")
+        if kind not in ("ALL","DEFINITION_ZIP","SQL_SCRIPT") or any(v is not None and (type(v) is not str or len(v)>512) for v in (name,root)):
+            raise ValueError("Filtro inválido.")
+        return artifact_versions(ops._db,kind,after,name,root)
     if method=="audit_overview":
         scope=request.get("scope","ALL")
         if scope not in ("ALL","CATALOG","CORRELATION"):
@@ -189,7 +198,14 @@ class LocalServer(HTTPServer):
     def __init__(self,session,sources):
         self.session=session
         self.token=token_urlsafe(32)
-        self.sources=[{"name":p.name,"kind":p.suffix.lower(),"bytes":p.stat().st_size} for p in sources.values()]
+        from .transport import open_local_source
+        self.approved={}
+        for p in sources.values():
+            with open_local_source(p) as stream:
+                digest=hashlib.file_digest(stream,"sha256").hexdigest()
+                size=stream.tell()
+            self.approved[p.name]=(size,digest)
+        self.verified=set()
         self.assets={route:((Path(__file__).with_name("web_assets")/name).read_bytes(),mime)
                      for route,(name,mime) in ASSETS.items()}
         super().__init__(("127.0.0.1",0),Handler)
@@ -238,10 +254,13 @@ class Handler(BaseHTTPRequestHandler):
             self.json_reply(404,{"error":"Recurso inexistente."})
 
     def do_POST(self):
-        if self.path!="/api" or not authorized(self.headers,self.server.host,self.server.token):
+        if self.path not in ("/api","/upload") or not authorized(self.headers,self.server.host,self.server.token):
             self.json_reply(403,{"error":"Sessão local recusada."})
             return
         try:
+            if self.path=="/upload":
+                self.receive_fixture()
+                return
             if self.headers.get("Transfer-Encoding") or self.headers.get_content_type()!="application/json":
                 raise ValueError("Formato recusado.")
             if len(self.headers.get_all("Content-Length",[]))!=1:
@@ -260,7 +279,7 @@ class Handler(BaseHTTPRequestHandler):
             if op=="status":
                 value=session.status()
             elif op=="fixtures":
-                value={"files":self.server.sources,"environments":[e.value for e in Environment]}
+                value={"environments":[e.value for e in Environment],"max_files":IngestLimits().max_files}
             elif op=="cancel":
                 session.request_cancel()
                 value={"ok":True}
@@ -270,12 +289,52 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.closing=True
                 value={"ok":True}
             elif op in ("ingest","query"):
+                if op=="ingest":
+                    zips,scripts=req.get("zips",[]),req.get("scripts",[])
+                    if type(zips) is not list or type(scripts) is not list:
+                        raise ValueError("Seleção inválida.")
+                    names=zips+scripts
+                    if not names or len(names)>IngestLimits().max_files or not all(type(n) is str and n in self.server.verified for n in names):
+                        raise ValueError("Arquivo não enviado.")
                 value={"job":session.submit(req)}
+                if op=="ingest":
+                    self.server.verified.clear()
             else:
                 raise ValueError("Operação indisponível.")
             self.json_reply(200,value)
-        except (ValueError,KeyError,TypeError,UnicodeError,RecursionError):
+        except (ValueError,KeyError,TypeError,UnicodeError,RecursionError,OSError):
             self.json_reply(400,{"error":"Solicitação inválida ou operação indisponível."})
+
+    def receive_fixture(self):
+        # Actual browser transfer, bounded and hashed; no untrusted staging.
+        # Only exact synthetic bytes may enter the analysis pipeline.
+        name=self.headers.get("X-Artifact-Name")
+        self.server.verified.discard(name)
+        if (self.server.session.status()["phase"] not in ("ready","done","error")
+                or name not in self.server.approved or self.headers.get("Transfer-Encoding")
+                or self.headers.get_content_type()!="application/octet-stream"
+                or len(self.headers.get_all("Content-Length",[]))!=1):
+            raise ValueError("Upload recusado.")
+        size=int(self.headers["Content-Length"])
+        expected,digest=self.server.approved[name]
+        limit=IngestLimits().max_archive_bytes if name.endswith(".zip") else 8*1024**2
+        if not 0<size==expected<=limit:
+            raise ValueError("Tamanho incompatível.")
+        actual=hashlib.sha256()
+        remaining=size
+        deadline=time.monotonic()+120
+        while remaining:
+            if time.monotonic()>deadline:
+                raise ValueError("Tempo de transferência excedido.")
+            block=self.rfile.read(min(remaining,64*1024))
+            if not block:
+                raise ValueError("Transferência incompleta.")
+            actual.update(block)
+            remaining-=len(block)
+        if not compare_digest(actual.hexdigest(),digest):
+            raise ValueError("Conteúdo não autorizado.")
+        self.server.verified.add(name)
+        self.json_reply(200,{"name":name,"bytes":size,"verified":True})
 
 
 def launch(workspace,repository_root):
