@@ -13,3 +13,7 @@ SQL: somente marcador autorizado `/* -- Add attribute`; identificar value_field 
 ## Persistência e contexto
 
 SQLite é SSOT dos resultados, sem sobrescrever snapshots. Separar conteúdo SHA-256, identidade lógica e proveniência por carga. Contexto explícito DEV/UAT/SIT/HF/PRD; distinguir origem Definition e destino SQL, sem inferir ambiente. Registrar usuário efetivo Windows, UTC operacional, carga, execução, versões, duração, erros e decisões. Apresentar America/Sao_Paulo em DD/MM/AAAA HH24:MI:SS. Separar auditoria, histórico funcional, logs, métricas e histórico Editor. Usar transações, migrações versionadas, FKs, leitura incremental, lotes e paginação. Modelo físico será consolidado em F3-02; não presumir disponibilidade IANA ou identidade Windows sem teste.
+
+## Interface candidata vigente
+
+Central HTML única, servidor local stdlib de loopback e ativos estáticos próprios, sem dependência externa. A seleção do módulo é uma decisão do usuário; não acoplar ciclo de vida da aplicação ao de um módulo. Auditoria geral é função transversal, sem novo modo de carga. Serviços e SQLite permanecem SSOT; projeções de consulta reutilizáveis e somente leitura. Tkinter substituído, sem duas implementações concorrentes. A versão sintética não autoriza upload operacional nem geração. Gate de segurança/aceite da interface pendente.

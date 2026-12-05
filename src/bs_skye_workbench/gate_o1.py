@@ -11,7 +11,7 @@ import zipfile
 from .catalog import CatalogService
 from .domain.contracts import Environment, LoadContext, LoadMode
 from .persistence.storage import _open_candidate
-from .preview import verify_workspace
+from .fixtures import verify_workspace
 from .windows import WindowsApi, local_path
 
 ROOT="11111111-1111-1111-1111-111111111111"
@@ -128,18 +128,8 @@ def run(workspace,repository_root):
     for name,digest in hashes.items():
         with (workspace/name).open("rb") as stream:
             require(hashlib.file_digest(stream,"sha256").hexdigest()==digest,"ORIGINAL_CHANGED")
-    import tkinter as tk
-    from tkinter import ttk
-    root=tk.Tk()
-    try:
-        root.withdraw()
-        ttk.Treeview(root)
-        root.update_idletasks()
-        tcl=str(root.tk.call("info","patchlevel"))
-    finally:
-        root.destroy()
     return {"status":"PASS","volume_bytes":volume,"items":4,"succeeded":3,"failed_as_expected":1,
-            "dedup_contents":3,"occurrences":4,"sqlite":sqlite3.sqlite_version,"tcl":tcl,
+            "dedup_contents":3,"occurrences":4,"sqlite":sqlite3.sqlite_version,
             "seconds":round(perf_counter()-started,2),"peak_working_set_bytes":_peak_working_set(),
             "database_directory_bytes":sum(p.stat().st_size for p in data.iterdir() if p.is_file()),
             "manual_ui":"PENDING"}

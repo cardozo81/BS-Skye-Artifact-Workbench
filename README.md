@@ -1,6 +1,6 @@
 # BS Skye Artifact Workbench
 
-Bancada local de engenharia para catalogar Definitions e correlacioná-las estaticamente com SQL. Windows, offline, Python 3.13 e SQLite. Dois módulos sobre um núcleo compartilhado.
+Bancada local de engenharia para catalogar Definitions e correlacioná-las estaticamente com SQL. Windows, offline, Python 3.13 e SQLite. Central HTML local única, com módulos independentes e auditoria transversal sobre um núcleo compartilhado.
 
 ## Estado
 
@@ -20,3 +20,7 @@ Onda 1: Catálogo sintético aprovado em Windows. Onda 2: análise estática lim
 - [Orientação a agentes de IA](AGENTS.md)
 
 Este repositório público contém exclusivamente código, documentação sanitizada e material sintético. Os dados operacionais e privados ficam fora dele.
+
+## Interface candidata atual
+
+Use `python -m bs_skye_workbench workbench-preview --workspace <workspace-sintetico>` após o gate-o2. Uma sessão permite escolher livremente Catálogo, Revisão de scripts SQL ou Auditoria geral. Os antigos comandos catalog-preview e correlation-preview foram removidos, assim como a implementação Tkinter substituída. A revisão do lote não gera arquivos: #7/#8 seguem como gates obrigatórios. Consulte docs/development.md.

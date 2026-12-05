@@ -30,14 +30,12 @@ def main(argv: list[str] | None = None) -> int:
     check = commands.add_parser("check", help="Verificar configuração inicial")
     check.add_argument("--data-dir", type=Path, required=True, help="Diretório absoluto de dados, fora do repositório")
     commands.add_parser("probe-windows", help="Executar prova sintética local; não recebe dados do usuário")
-    preview = commands.add_parser("catalog-preview", help="Interface candidata exclusivamente sintética")
-    preview.add_argument("--workspace", type=Path, required=True)
+    web = commands.add_parser("workbench-preview", help="Central HTML local, exclusivamente sintética")
+    web.add_argument("--workspace", type=Path, required=True)
     gate = commands.add_parser("gate-o1", help="Gerar fixtures e executar prova integrada sintética")
     gate.add_argument("--workspace", type=Path, required=True, help="Novo diretório temporário, fora do repositório")
     gate2 = commands.add_parser("gate-o2", help="Prova macro de análise estática, somente sintética")
     gate2.add_argument("--workspace", type=Path, required=True)
-    preview2 = commands.add_parser("correlation-preview", help="Interface candidata de correlação sintética")
-    preview2.add_argument("--workspace", type=Path, required=True)
     args = parser.parse_args(argv)
     repository_root = Path(__file__).resolve().parents[2]
     if args.command == "gate-o2":
@@ -51,12 +49,12 @@ def main(argv: list[str] | None = None) -> int:
             safe=code if re.fullmatch(r"O2_[A-Z0-9_]{1,80}",code) else type(exc).__name__
             parser.exit(2,"Gate O2 falhou: "+safe+". Preserve diagnóstico local.\n")
         return 0
-    if args.command == "correlation-preview":
+    if args.command == "workbench-preview":
         try:
-            from .preview import launch
-            launch(args.workspace,repository_root=repository_root,correlation=True)
+            from .web_local import launch
+            launch(args.workspace,repository_root)
         except (ValueError,OSError,RuntimeError,ImportError,sqlite3.Error):
-            parser.exit(2,"Interface candidata indisponível ou workspace inválido.\n")
+            parser.exit(2,"Central local indisponível ou workspace inválido.\n")
         return 0
     if args.command == "gate-o1":
         import json
@@ -65,13 +63,6 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(run(args.workspace,repository_root),ensure_ascii=True))
         except (ValueError,OSError,RuntimeError,ImportError,sqlite3.Error) as exc:
             parser.exit(2,"Gate macro O1 falhou ("+type(exc).__name__+"). Preserve o diagnóstico local.\n")
-        return 0
-    if args.command == "catalog-preview":
-        try:
-            from .preview import launch
-            launch(args.workspace, repository_root=repository_root)
-        except (ValueError, OSError, RuntimeError, ImportError, sqlite3.Error):
-            parser.exit(2, "Interface candidata indisponível ou workspace sintético inválido.\n")
         return 0
     if args.command == "probe-windows":
         try:

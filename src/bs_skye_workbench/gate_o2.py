@@ -10,7 +10,7 @@ from .domain.contracts import Environment, LoadContext, LoadMode
 from .gate_o1 import generate, ROOT, ATTRIBUTE, BRICK, require, _peak_working_set
 import zipfile
 from .persistence.storage import _open_candidate
-from .preview import verify_workspace
+from .fixtures import verify_workspace
 from .reporting import report_rows
 from .windows import WindowsApi
 
@@ -93,20 +93,10 @@ def run(workspace,repository_root):
         require(len(svc.scripts(result.load_id))==3,"O2_HISTORY")
     require(len(verify_workspace(workspace,repository_root=repository_root))==7,"O2_ORIGINALS")
     require({p.name for p in workspace.glob("*.sql")}==set(scripts),"O2_OUTPUT_UNEXPECTED")
-    import tkinter as tk
-    from tkinter import ttk
-    root=tk.Tk()
-    try:
-        root.withdraw()
-        ttk.Treeview(root)
-        root.update_idletasks()
-        tcl=str(root.tk.call("info","patchlevel"))
-    finally:
-        root.destroy()
     return {"status":"PASS","coverage":summary["coverage"],"generation":summary["generation"],
             "definitions":summary["definitions"],"sql":summary["sql"],"blocks":summary["blocks"],
             "observed_pairs":summary["observed_pairs"],"confirmed_candidates":0,
             "observed_shape_reviews":summary["observed_shape_reviews"],"volume_bytes":volume,
             "seconds":round(perf_counter()-started,2),"peak_working_set_bytes":_peak_working_set(),
             "database_directory_bytes":sum(p.stat().st_size for p in data.iterdir() if p.is_file()),
-            "tcl":tcl,"manual_ui":"PENDING"}
+            "manual_ui":"PENDING"}
