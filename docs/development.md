@@ -32,3 +32,7 @@ Usar clone limpo do SHA candidato, Python 3.13.14 no Windows sem elevação. Exe
 ## Gate macro O2 (#6)
 
 Mesmo procedimento Windows de O1: clone limpo do SHA candidato, Python 3.13.14, sem elevação, regressão acumulada, depois `python -m bs_skye_workbench gate-o2 --workspace <novo-diretorio-temporario-absoluto>`. Gera localmente fixtures O1 (>200 MiB) e três scripts sintéticos; testa cobertura observada, divergência, falha de ZIP, SQL não suportado, valor preenchido, offsets, persistência, reabertura e bloqueio de geração. Nenhum SQL importado é executado. Abrir `correlation-preview --workspace <mesmo-workspace>` e verificar origem/destino, grupos de arquivos, progresso, resumo, relatórios nos dois sentidos e detalhamento. Compartilhar somente resumo sanitizado; aprovação não equivale a confirmação de dialeto, mapeamento real ou geração. Não executar testes isolados intermediários; gate #7 continua externo.
+
+## Gate macro de alinhamento E06
+
+Usar o mesmo comando gate-o2 em workspace novo: agora gera Product, Editor/History.log de >200 MiB e Comments em membros distintos, SQL com cabeçalho e corpo no comentário autorizado. Espera 3 blocos estruturais, 3 pares observados, 1 candidato estrutural para revisão (não confirmado), atributo ausente/ambíguo, raiz não observada, 1 script não suportado, 1 ZIP inválido; cobertura indeterminada, geração bloqueada. Testar regressão acumulada e UI uma vez no aceite macro; não reexecutar os probes privados nem publicar baseline.

@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import re
 import sqlite3
+from uuid import UUID
 
 from .config import IngestLimits
 from .domain.contracts import LoadContext, LoadMode
@@ -14,8 +15,9 @@ from .windows import WindowsControlError
 
 _UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 # Only evidenced element names. Other nodes remain available in the structural catalog.
-ENTITY_KINDS = ("ProductPolicyAttribute", "ProductValue", "ProductText", "ProductValueRange",
-                "DefinitionResource", "DefinitionBusinessObjectContext", "ProductBackendInfo")
+ENTITY_KINDS = ("ProductPolicyAttribute", "ProductBrick", "ProductValue", "ProductText", "ProductValueRange",
+                "DefinitionResource", "DefinitionBusinessObjectContext", "ProductBackendInfo",
+                "DefinitionDependencyDefaultValue", "DefinitionDependencyToDependency", "DefinitionDependencyVisibility")
 RELATION_TYPES = {
     "DefinitionValueRelation": ("DefinitionValueUUID", "ProductValue"),
     "ProductTextRelation": ("ProductTextUUID", "ProductText"),
@@ -96,32 +98,49 @@ def _scalar_state(db, nodes, *, uuid=False):
         if length!=36:
             return "INDETERMINATE",None
         value="".join(r[0] for r in db.execute("SELECT value FROM xml_text WHERE node_id=? ORDER BY seq",(node,)))
-        return ("PRESENT",value) if _UUID.fullmatch(value) else ("INDETERMINATE",None)
+        return ("PRESENT",str(UUID(value))) if _UUID.fullmatch(value) else ("INDETERMINATE",None)
     return "PRESENT",None
 
 
 def resolve_snapshot(db, snapshot):
-    roots=db.execute("SELECT id,namespace FROM xml_nodes WHERE snapshot_id=? AND parent_id IS NULL LIMIT 2",(snapshot,)).fetchall()
+    roots=db.execute("SELECT id,namespace,name FROM xml_nodes WHERE snapshot_id=? AND parent_id IS NULL LIMIT 2",(snapshot,)).fetchall()
     if len(roots)!=1:
         raise IngestError("XML_ROOT_INVALID")
-    root,ns=roots[0]
+    root,ns,root_name=roots[0]
+    if root_name in ("History","Comments"):
+        if ns:
+            raise IngestError("XML_ROOT_NAMESPACE_UNCONFIRMED")
+        return
+    # Definition is the legacy synthetic root; Product is the recovered shape.
+    if ns or root_name not in ("Product","Definition"):
+        raise IngestError("DEFINITION_ROOT_UNCONFIRMED")
     state,uuid=_scalar_state(db,_children(db,root,ns,"UUID"),uuid=True)
     db.execute("UPDATE snapshots SET root_uuid=?,identity_state=? WHERE id=?",(uuid,state,snapshot))
+    # Index every current direct UUID, including unknown element types.
+    # A cross-kind collision is ambiguous; no fallback by name.
+    for (node,) in db.execute("""SELECT DISTINCT p.id FROM xml_nodes p JOIN xml_nodes child
+                ON child.parent_id=p.id AND child.namespace=? AND child.name='UUID'
+                WHERE p.snapshot_id=? AND p.section='CURRENT' AND p.namespace=?""",(ns,snapshot,ns)):
+        ist,uid=_scalar_state(db,_children(db,node,ns,"UUID"),uuid=True)
+        if ist=="PRESENT":
+            db.execute("INSERT INTO definition_uuid_occurrences VALUES (?,?,?)",(node,snapshot,uid))
+    if uuid is not None and db.execute("SELECT count(*) FROM definition_uuid_occurrences WHERE snapshot_id=? AND uuid=?",(snapshot,uuid)).fetchone()[0]!=1:
+        db.execute("UPDATE snapshots SET identity_state='AMBIGUOUS' WHERE id=?",(snapshot,))
     placeholders=",".join("?" for _ in ENTITY_KINDS)
     for node,kind in db.execute(f"SELECT id,name FROM xml_nodes WHERE snapshot_id=? AND section='CURRENT' AND namespace=? AND name IN ({placeholders}) ORDER BY id",(snapshot,ns,*ENTITY_KINDS)):
         est,euuid=_scalar_state(db,_children(db,node,ns,"UUID"),uuid=True)
         db.execute("INSERT INTO definition_entities VALUES (?,?,?,?,?)",(node,snapshot,kind,euuid,est))
     db.execute("""UPDATE definition_entities AS e SET identity_state='AMBIGUOUS'
                   WHERE snapshot_id=? AND uuid IS NOT NULL AND EXISTS (
-                  SELECT 1 FROM definition_entities d WHERE d.snapshot_id=e.snapshot_id AND d.kind=e.kind
+                  SELECT 1 FROM definition_uuid_occurrences d WHERE d.snapshot_id=e.snapshot_id
                   AND d.uuid=e.uuid AND d.node_id!=e.node_id)""",(snapshot,))
     for kind,(reference,target_kind) in RELATION_TYPES.items():
         for node,parent in db.execute("SELECT id,parent_id FROM xml_nodes WHERE snapshot_id=? AND section='CURRENT' AND namespace=? AND name=? AND parent_id IS NOT NULL ORDER BY id",(snapshot,ns,kind)):
             rs,ref=_scalar_state(db,_children(db,node,ns,reference),uuid=True)
             target=None
             if rs=="PRESENT":
-                hits=db.execute("SELECT node_id FROM definition_entities WHERE snapshot_id=? AND kind=? AND uuid=? LIMIT 2",(snapshot,target_kind,ref)).fetchall()
-                if len(hits)==1:
+                hits=db.execute("SELECT node_id,identity_state FROM definition_entities WHERE snapshot_id=? AND kind=? AND uuid=? LIMIT 2",(snapshot,target_kind,ref)).fetchall()
+                if len(hits)==1 and hits[0][1]=="PRESENT":
                     target=hits[0][0]
                 else:
                     rs="AMBIGUOUS" if hits else "UNRESOLVED"
@@ -188,6 +207,10 @@ class CatalogService:
                     check()
                     with self.opener(path) as source, self.ops._transaction():
                         result=inspect_archive(source,SnapshotWriter(self.db,item).emit,budget=budget,check_cancel=check)
+                        root_counts=dict(self.db.execute("""SELECT n.name,count(*) FROM xml_nodes n JOIN snapshots s ON s.id=n.snapshot_id
+                            WHERE s.item_id=? AND n.parent_id IS NULL GROUP BY n.name""",(item,)))
+                        if root_counts.get("Product",0)+root_counts.get("Definition",0)!=1 or any(root_counts.get(k,0)>1 for k in ("History","Comments")):
+                            raise IngestError("DEFINITION_MEMBER_AMBIGUOUS")
                         count=self.db.execute("SELECT count(*) FROM snapshots WHERE item_id=? AND identity_state='PRESENT'",(item,)).fetchone()[0]
                         if count!=1:
                             raise IngestError("DEFINITION_IDENTITY_UNCONFIRMED")
@@ -239,8 +262,9 @@ class CatalogService:
         return self.db.execute("SELECT id,ordinal,original_name,state,error_code FROM catalog_items WHERE load_id=? AND id>? ORDER BY id LIMIT ?",(load,after,self._limit(limit))).fetchall()
 
     def snapshots(self,item,*,after=0,limit=100):
-        return self.db.execute("""SELECT s.id,s.member_name,s.root_uuid,s.identity_state FROM snapshots s
+        return self.db.execute("""SELECT s.id,s.member_name,s.root_uuid,s.identity_state,n.name FROM snapshots s
                                   JOIN catalog_items i ON i.id=s.item_id AND i.state='SUCCEEDED'
+                                  JOIN xml_nodes n ON n.snapshot_id=s.id AND n.parent_id IS NULL
                                   WHERE s.item_id=? AND s.id>? ORDER BY s.id LIMIT ?""",(item,after,self._limit(limit))).fetchall()
 
     def nodes(self,snapshot,*,section="CURRENT",after=0,limit=100):

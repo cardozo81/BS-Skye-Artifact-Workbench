@@ -12,6 +12,53 @@ from .transport import open_local_source
 from .windows import WindowsControlError
 
 
+def _review_observed(db,load,block):
+    """Provisional structural checks only, never an authorization."""
+    evidence=block.observed
+    roots=db.execute("""SELECT s.id,n.id FROM snapshots s JOIN catalog_items c ON c.id=s.item_id
+                     JOIN xml_nodes n ON n.snapshot_id=s.id AND n.parent_id IS NULL
+                     WHERE c.load_id=? AND c.state='SUCCEEDED' AND s.identity_state='PRESENT'
+                     AND s.root_uuid=? AND n.name='Product' AND n.namespace='' LIMIT 2""",
+                     (load,block.root_observed)).fetchall()
+    if not roots:
+        return "DEFINITION_NOT_OBSERVED"
+    if len(roots)!=1:
+        return "DEFINITION_AMBIGUOUS"
+    snapshot,root=roots[0]
+    def unique(uid):
+        rows=db.execute("SELECT node_id FROM definition_uuid_occurrences WHERE snapshot_id=? AND uuid=? LIMIT 2",(snapshot,uid)).fetchall()
+        return rows[0][0] if len(rows)==1 else None
+    if unique(block.root_observed)!=root:
+        return "DEFINITION_IDENTITY_UNCONFIRMED"
+    def entity(kind,uid):
+        node=unique(uid)
+        if node is None:
+            return None
+        return db.execute("""SELECT e.node_id,n.parent_id,a.value FROM definition_entities e
+                             JOIN xml_nodes n ON n.id=e.node_id
+                             LEFT JOIN xml_attributes a ON a.node_id=e.node_id AND a.name='name'
+                             WHERE e.snapshot_id=? AND e.node_id=? AND e.kind=? AND e.identity_state='PRESENT'""",
+                          (snapshot,node,kind)).fetchone()
+    attribute=entity("ProductPolicyAttribute",block.attribute_observed)
+    if attribute is None:
+        return "ATTRIBUTE_MISSING_OR_AMBIGUOUS"
+    brick=entity("ProductBrick",evidence.brick_uuid)
+    if brick is None:
+        return "BRICK_MISSING_OR_AMBIGUOUS"
+    if attribute[1]!=brick[0] or brick[2]!=evidence.header_brick:
+        return "BRICK_CONTEXT_MISMATCH"
+    if attribute[2]!=evidence.header_text_id or attribute[2]!=evidence.sql_text_id:
+        return "TEXT_ID_MISMATCH"
+    default=db.execute("SELECT state FROM attribute_defaults WHERE node_id=?",(attribute[0],)).fetchone()
+    if default!=("PRESENT",):
+        return "DEFAULT_NOT_RESOLVED_NONEMPTY"
+    if evidence.value_form!="EMPTY_LITERAL":
+        return "SQL_VALUE_NOT_EMPTY_LITERAL"
+    if not evidence.generator_is_uuid:
+        return "GENERATOR_UNCONFIRMED"
+    return "STRUCTURAL_CANDIDATE_REVIEW_REQUIRED"
+
+
 @dataclass(frozen=True, slots=True)
 class CorrelationResult:
     load_id: int
@@ -67,6 +114,12 @@ class CorrelationService:
                                  (item,block_no,block.marker.start,block.marker.end,block.statement.start,block.statement.end,
                                   block.state,block.code,block.root_observed,block.attribute_observed,block.value_state,
                                   val.start if val else None,val.end if val else None,guard.start if guard else None,guard.end if guard else None)).lastrowid
+                            if block.observed is not None:
+                                e=block.observed
+                                review=_review_observed(self.db,load,block)
+                                self.db.execute("INSERT INTO sql_observed_evidence VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                                    (block_id,e.brick_uuid,e.header_text_id,e.header_brick,e.sql_text_id,int(e.generator_is_uuid),
+                                     e.generator.start,e.generator.end,e.comment.start,e.comment.end,e.value_form,review))
                             self.db.executemany("INSERT INTO sql_projections VALUES (?,?,?,?,?)",
                                  ((block_id,i,name,span.start,span.end) for i,(name,span) in enumerate(zip(block.columns,block.projections),1)))
                         state="UNSUPPORTED" if analysis.state=="UNSUPPORTED" or any(b.state=="UNSUPPORTED" for b in analysis.blocks) else "INDETERMINATE"
@@ -86,6 +139,12 @@ class CorrelationService:
                     else:
                         failed+=1
                 progress(ordinal,total)
+            with self.ops._transaction():
+                self.db.execute("""UPDATE sql_observed_evidence AS ev SET review_state='AMBIGUOUS_SQL_PAIR_OBSERVED'
+                    WHERE ev.review_state='STRUCTURAL_CANDIDATE_REVIEW_REQUIRED' AND ev.block_id IN (
+                    SELECT b.id FROM sql_blocks b JOIN sql_items i ON i.id=b.item_id WHERE i.load_id=?
+                    AND (SELECT count(*) FROM sql_blocks q JOIN sql_items j ON j.id=q.item_id
+                         WHERE j.load_id=i.load_id AND q.root_observed=b.root_observed AND q.attribute_observed=b.attribute_observed)>1)""",(load,))
             self.ops.finish_execution(run,state=ExecutionState.FAILED if failed or stopped else ExecutionState.SUCCEEDED,
                                       error_code="SQL_ANALYSIS_INCOMPLETE" if failed or stopped else None)
         except BaseException:
@@ -114,8 +173,12 @@ class CorrelationService:
         observed=self.db.execute("""SELECT count(*) FROM sql_blocks b JOIN sql_items i ON i.id=b.item_id
                                    WHERE i.load_id=? AND b.root_observed IS NOT NULL AND b.attribute_observed IS NOT NULL""",(load,)).fetchone()[0]
         blocks=self.db.execute("SELECT count(*) FROM sql_blocks b JOIN sql_items i ON i.id=b.item_id WHERE i.load_id=?",(load,)).fetchone()[0]
+        reviews=dict(self.db.execute("""SELECT e.review_state,count(*) FROM sql_observed_evidence e
+                      JOIN sql_blocks b ON b.id=e.block_id JOIN sql_items i ON i.id=b.item_id
+                      WHERE i.load_id=? GROUP BY e.review_state""",(load,)))
         return {"load_id":row[0],"origin":row[1],"destination":row[2],"created_utc":row[3],
                 "definitions":defs,"sql":sql,"blocks":blocks,"observed_pairs":observed,
+                "observed_shape_reviews":reviews,
                 "coverage":"INDETERMINATE","confirmed_candidates":0,"generation":"BLOCKED",
                 "reason":"SQL_ROLES_DIALECT_CODEC_UNCONFIRMED"}
 
@@ -124,20 +187,24 @@ class CorrelationService:
                                   WHERE load_id=? AND id>? ORDER BY id LIMIT ?""",(load,after,self.catalog._limit(limit))).fetchall()
 
     def blocks(self,item,*,after=0,limit=100):
-        return self.db.execute("""SELECT id,ordinal,state,code,value_state FROM sql_blocks
-                                  WHERE item_id=? AND id>? ORDER BY id LIMIT ?""",(item,after,self.catalog._limit(limit))).fetchall()
+        return self.db.execute("""SELECT b.id,b.ordinal,b.state,b.code,coalesce(e.value_form,b.value_state)
+                                  FROM sql_blocks b LEFT JOIN sql_observed_evidence e ON e.block_id=b.id
+                                  WHERE b.item_id=? AND b.id>? ORDER BY b.id LIMIT ?""",(item,after,self.catalog._limit(limit))).fetchall()
 
     def block_detail(self,block):
-        return self.db.execute("""SELECT id,root_observed,attribute_observed,marker_start,marker_end,statement_start,statement_end,
-                                  value_start,value_end,guard_start,guard_end FROM sql_blocks WHERE id=?""",(block,)).fetchall()
+        return self.db.execute("""SELECT b.id,b.root_observed,b.attribute_observed,b.marker_start,b.marker_end,b.statement_start,b.statement_end,
+                                  b.value_start,b.value_end,b.guard_start,b.guard_end,
+                                  e.brick_uuid,e.header_text_id,e.header_brick,e.sql_text_id,e.value_form,e.review_state,
+                                  e.generator_start,e.generator_end,e.comment_start,e.comment_end
+                                  FROM sql_blocks b LEFT JOIN sql_observed_evidence e ON e.block_id=b.id WHERE b.id=?""",(block,)).fetchall()
 
     def projections(self,block,*,after=0,limit=100):
         return self.db.execute("SELECT ordinal,column_name,start_byte,end_byte FROM sql_projections WHERE block_id=? AND ordinal>? ORDER BY ordinal LIMIT ?",
                                (block,after,self.catalog._limit(limit))).fetchall()
 
     def sql_coverage(self,load,*,after=0,limit=100):
-        # Observed role names are synthetic; even exact UUID hits are not confirmed matches.
-        return self.db.execute("""SELECT b.id,i.original_name,b.ordinal,b.value_state,
+        # Both recovered structural roles and legacy synthetic observations remain provisional.
+        return self.db.execute("""SELECT b.id,i.original_name,b.ordinal,coalesce(ev.value_form,b.value_state),
           CASE WHEN b.root_observed IS NULL OR b.attribute_observed IS NULL THEN 'INDETERMINATE'
                WHEN (SELECT count(*) FROM snapshots s JOIN catalog_items c ON c.id=s.item_id
                      WHERE c.load_id=i.load_id AND c.state='SUCCEEDED' AND s.identity_state='PRESENT' AND s.root_uuid=b.root_observed)>1
@@ -154,8 +221,10 @@ class CorrelationService:
                     THEN CASE WHEN (SELECT count(*) FROM sql_blocks q JOIN sql_items j ON j.id=q.item_id
                                      WHERE j.load_id=i.load_id AND q.root_observed=b.root_observed AND q.attribute_observed=b.attribute_observed)>1
                          THEN 'AMBIGUOUS_SQL_PAIR_OBSERVED' ELSE 'PAIR_OBSERVED_UNCONFIRMED' END
-               ELSE 'ATTRIBUTE_NOT_OBSERVED' END
+               ELSE 'ATTRIBUTE_NOT_OBSERVED' END,
+          coalesce(ev.review_state,'LEGACY_OR_UNSUPPORTED')
           FROM sql_blocks b JOIN sql_items i ON i.id=b.item_id
+          LEFT JOIN sql_observed_evidence ev ON ev.block_id=b.id
           WHERE i.load_id=? AND b.id>? ORDER BY b.id LIMIT ?""",(load,after,self.catalog._limit(limit))).fetchall()
 
     def definition_coverage(self,load,*,after=0,limit=100):
@@ -181,7 +250,8 @@ class CorrelationService:
                 (SELECT count(*) FROM sql_blocks b JOIN sql_items i ON i.id=b.item_id
                  WHERE i.load_id=c.load_id AND b.root_observed=s.root_uuid)
                 FROM snapshots s JOIN catalog_items c ON c.id=s.item_id
-                WHERE c.load_id=? AND c.state='SUCCEEDED' AND s.id>? ORDER BY s.id LIMIT ?""",
+                JOIN xml_nodes n ON n.snapshot_id=s.id AND n.parent_id IS NULL
+                WHERE c.load_id=? AND c.state='SUCCEEDED' AND n.name IN ('Product','Definition') AND s.id>? ORDER BY s.id LIMIT ?""",
                 (load,after,self.catalog._limit(limit))).fetchall()
 
     def sql_roots(self,load,*,after=0,limit=100):

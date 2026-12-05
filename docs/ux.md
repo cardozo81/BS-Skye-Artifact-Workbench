@@ -20,3 +20,7 @@ Tela principal com resumo funcional de carga: origem/destino, data São Paulo, c
 ### Correção de navegabilidade O2-UX2
 
 Relatórios e histórico devem permanecer visíveis acima da tabela, com navegação em três colunas, carga ativa explícita e acesso persistente de qualquer visão ao resumo, raízes, coberturas, scripts, execução e auditoria. Seleção de ZIP e SQL usa botões nominados, e a geração exibe aviso persistente e controle desativado. Abrir selecionado (duplo clique ou Enter) aprofunda Scripts SQL → Blocos SQL → Evidência estrutural → Projeções. Reutilizar o workspace sintético do gate aprovado para o aceite visual, sem gerar novamente a massa. A validação visual no Windows é obrigatória; não presumir que PASS automatizado valida ergonomia.
+
+## Complemento E06
+
+Relatório distingue candidatos estruturais para revisão de candidatos confirmados (sempre zero nesta etapa). SQL → Definition mostra revisão complementar e estado NULL distinto de literal vazio. Evidência estrutural inclui brick/Text-ID, estado, intervalos do gerador e comentário; não expor esses detalhes no resumo. Membros History e Comments ficam navegáveis individualmente na seção correspondente; raízes ZIP excluem membros Editor. O candidato não libera dados reais.

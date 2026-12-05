@@ -2,7 +2,7 @@
 import sqlite3
 
 APPLICATION_ID = 0x42535742
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 # Valores históricos de v1: não derivar de enums de domínio mutáveis.
 _ENVIRONMENTS = "'DEV', 'UAT', 'SIT', 'HF', 'PRD'"
 _CATALOG = "CATALOG"
@@ -227,7 +227,30 @@ _V4 = (
         OR NOT EXISTS (SELECT 1 FROM executions WHERE id=NEW.execution_id AND load_id=NEW.load_id)
         BEGIN SELECT RAISE(ABORT,'invalid SQL load context'); END""",
 )
-_MIGRATIONS = {1: _V1, 2: _V2, 3: _V3, 4: _V4}
+_V5 = (
+    """CREATE TABLE definition_uuid_occurrences (
+        node_id INTEGER PRIMARY KEY REFERENCES xml_nodes(id),
+        snapshot_id INTEGER NOT NULL REFERENCES snapshots(id),
+        uuid TEXT NOT NULL
+    ) STRICT""",
+    "CREATE INDEX definition_uuid_occurrence_idx ON definition_uuid_occurrences(snapshot_id,uuid)",
+    """CREATE TABLE sql_observed_evidence (
+        block_id INTEGER PRIMARY KEY REFERENCES sql_blocks(id),
+        brick_uuid TEXT NOT NULL,
+        header_text_id TEXT NOT NULL,
+        header_brick TEXT NOT NULL,
+        sql_text_id TEXT NOT NULL,
+        generator_is_uuid INTEGER NOT NULL CHECK(generator_is_uuid IN (0,1)),
+        generator_start INTEGER NOT NULL,
+        generator_end INTEGER NOT NULL,
+        comment_start INTEGER NOT NULL,
+        comment_end INTEGER NOT NULL,
+        value_form TEXT NOT NULL CHECK(value_form IN ('NULL','EMPTY_LITERAL','NONEMPTY_LITERAL')),
+        review_state TEXT NOT NULL,
+        CHECK(comment_start>=0 AND comment_start<generator_start AND generator_start<generator_end AND generator_end<comment_end)
+    ) STRICT""",
+)
+_MIGRATIONS = {1: _V1, 2: _V2, 3: _V3, 4: _V4, 5: _V5}
 _REQUIRED_V1 = {
     ("table", "loads"), ("table", "artifact_contents"), ("table", "load_artifacts"),
     ("index", "load_artifacts_content_idx"),
@@ -252,7 +275,10 @@ _REQUIRED_V4 = _REQUIRED_V3 | {
     ("table","sql_items"), ("table","sql_blocks"), ("table","sql_projections"),
     ("index","sql_blocks_root_idx"), ("trigger","sql_items_correlation_only")
 }
-_REQUIRED = {1: _REQUIRED_V1, 2: _REQUIRED_V2, 3: _REQUIRED_V3, 4: _REQUIRED_V4}
+_REQUIRED_V5 = _REQUIRED_V4 | {
+    ("table","definition_uuid_occurrences"), ("index","definition_uuid_occurrence_idx"), ("table","sql_observed_evidence")
+}
+_REQUIRED = {1: _REQUIRED_V1, 2: _REQUIRED_V2, 3: _REQUIRED_V3, 4: _REQUIRED_V4, 5: _REQUIRED_V5}
 
 
 class SchemaError(RuntimeError):

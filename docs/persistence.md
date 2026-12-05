@@ -49,3 +49,7 @@ Cada item registra ocorrência, execução, origem local, estado e erro sanitiza
 ## Schema v4 — análise SQL candidata
 
 Migração aditiva mantém DDL de v1–v3. sql_items representa o estado de análise por ocorrência, sql_blocks preserva offsets em bytes, observações de UUID e estado lexical da projeção value_field, sql_projections mapeia colunas para spans. A carga CORRELATION compartilha contexto, snapshots, artefatos e auditoria; execução de Definitions e de SQL são distintas. PENDING interrompido é recuperado como FAILED. A consulta histórica é derivada da carga e nunca interpreta observação como candidato confirmado. Ver sql-static.md para limites e generation-contract.md para gates.
+
+## Schema v5 — evidência recuperada
+
+Adição de definition_uuid_occurrences (UUID normalizado por nó atual; permite detectar duplicidade entre tipos) e sql_observed_evidence (papéis observados, forma do valor, offsets do comentário/gerador e estado de revisão). Mantém DDL v1–v4, sem backfill de evidência semântica: cargas antigas não são reclassificadas, novo processamento necessário para a forma recuperada. History/Comments são snapshots separados, não contam como raiz Definition; arquivos .log XML passam pelo mesmo controle de segurança/limites. Dados e valores de evidência ficam privados no SQLite local.

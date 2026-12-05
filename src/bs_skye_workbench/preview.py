@@ -297,7 +297,7 @@ def launch(workspace: Path, *, repository_root: Path, correlation=False):
     specs={
         "loads":("ID","Ambiente","Criação (São Paulo)","Operador","Itens","Aprovados"),
         "items":("ID","Ordem","Arquivo","Estado","Código"),
-        "snapshots":("ID","Membro","UUID raiz","Identidade"),
+        "snapshots":("ID","Membro","UUID raiz","Identidade","Documento"),
         "nodes":("ID","Pai","Elemento","Namespace","UUID","Identidade","Default","Nó de valor"),
         "text_fragments":("Sequência","Texto"),
         "attributes":("Propriedade","Valor"),
@@ -311,9 +311,9 @@ def launch(workspace: Path, *, repository_root: Path, correlation=False):
             "report":("Indicador","Resultado"),
             "scripts":("ID","Script","Estado","Código","Encoding"),
             "blocks":("ID","Bloco","Estado","Código","Valor SQL"),
-            "block_detail":("ID","UUID raiz observado","UUID atributo observado","Marcador início","Marcador fim","SQL início","SQL fim","Valor início","Valor fim","Guard início","Guard fim"),
+            "block_detail":("ID","UUID raiz observado","UUID atributo observado","Marcador início","Marcador fim","SQL início","SQL fim","Valor início","Valor fim","Guard início","Guard fim","UUID brick","Text-ID cabeçalho","Brick cabeçalho","Text-ID SQL","Forma do valor","Revisão estrutural","Gerador início","Gerador fim","Comentário início","Comentário fim"),
             "projections":("Ordem","Coluna","Início byte","Fim byte"),
-            "sql_coverage":("ID","Script","Bloco","Valor SQL","Observação SQL → Definition"),
+            "sql_coverage":("ID","Script","Bloco","Valor SQL","Observação SQL → Definition","Revisão estrutural"),
             "definition_coverage":("Nó","Definition","Identidade","Default","Observação Definition → SQL"),
             "root_coverage":("Snapshot","Definition","UUID raiz","Identidade","Blocos observados (não confirmados)"),
             "sql_roots":("ID","Script","Bloco","UUID raiz observado","Snapshots observados (não confirmados)"),
@@ -386,6 +386,7 @@ def launch(workspace: Path, *, repository_root: Path, correlation=False):
             query("projections",(row[0],),push=True)
         elif method=="root_coverage":
             snapshot_id=row[0]
+            section.set("CURRENT")
             query("nodes",(row[0],),{"section":section.get()},push=True)
         elif method=="definition_coverage":
             query("text_fragments",(row[0],),push=True)
@@ -393,6 +394,7 @@ def launch(workspace: Path, *, repository_root: Path, correlation=False):
             query("snapshots",(row[0],),push=True)
         elif method=="snapshots":
             snapshot_id=row[0]
+            section.set({"History":"HISTORY","Comments":"COMMENTS"}.get(row[4],"CURRENT"))
             query("nodes",(row[0],),{"section":section.get()},push=True)
         elif method=="nodes":
             query("text_fragments",(row[0],),push=True)

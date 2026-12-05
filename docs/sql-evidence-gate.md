@@ -22,7 +22,7 @@ Obter de fonte autorizada, local, com contexto e revisão coerentes. Manter os o
 
 ## Recuperação de evidência anterior
 
-O proprietário já recuperou f2_p01_probe_v0_3.py e f2_p02_sql_probe_v0_3.py com integridade validada localmente. O fonte não está acessível neste contexto. Reutilizar o fonte original se revisado e sanitizado; não executar novamente contra o acervo anterior só para reconstruir regras. Não copiar o arquivo para o repositório antes da revisão de confidencialidade. Hash do código diagnóstico sanitizado pode ser verificado localmente; não é hash de dados reais.
+O proprietário já recuperou f2_p01_probe_v0_3.py e f2_p02_sql_probe_v0_3.py com integridade validada localmente. Os dois fontes foram recuperados e inspecionados neste contexto. O SHA-256 do helper XML coincide com o pin interno do probe SQL. Não publicar os fontes integrais (contêm baseline de acervo); incorporar apenas regras estruturais e fixtures novas, abstratas/sintéticas. Não reexecutar o acervo anterior. Hash do código diagnóstico sanitizado pode ser verificado localmente; não é hash de dados reais.
 
 ## Retorno sanitizado para revisão
 
@@ -51,3 +51,7 @@ E09 codec: PENDENTE DE REVISÃO
 ## Saída do gate
 
 Enquanto qualquer premissa necessária estiver indeterminada, #7 permanece aberta, #8 bloqueada, geração operacional proibida. Documentar evidências efetivamente obtidas e lacunas; quando suficiente, atualizar parser/mapeamento e validar a integração local com dados autorizados e codec comprovado. Não habilitar geração por flag, aprovação visual, fixture sintética ou simples preenchimento de checklist. A autorização específica de geração continua necessária na #8. Testes de implementação agrupados por entrega macro, sem repetir volume O1/O2 sem mudança que o justifique.
+
+## Recuperação E06 — alinhamento do candidato
+
+Os diagnósticos recuperados demonstram uma forma distinta da primeira hipótese de O2: o INSERT/SELECT completo está **dentro** do comentário autorizado, com cabeçalho Text-ID/brick, projeção de atributo em definition_uuid, predicado de raiz e brick em aliases distintos, e NOT EXISTS com repetição de papéis. A expressão uuid_to_bin(uuid()) é um indício estrutural, não comprovação do SGBD/codec. O caso positivo do autoteste original é sintético. A ordem fixa do probe era limitação diagnóstica; o candidato reconstrói a associação por lista explícita e projeções antes de validar a forma observada. A estrutura exige Product e membros XML de History/Comments, inclusive .log; entidades ProductBrick e dependências são preservadas e UUIDs de todos os elementos atuais são indexados para detectar colisões entre tipos. A comparação usa UUID normalizado, Text-ID e nome do brick literais, pai direto e default resolvido localmente. NULL não equivale a literal vazio. Não há geração, remoção de comentário ou autorização. E06 recuperada para o subconjunto observado, pendente de aceite macro e aderência real; E01–E05, E07–E09 permanecem externos/pendentes. O gate automatizado usa a forma recuperada com dados exclusivamente sintéticos e mantém zero candidatos confirmados; não substitui E07.

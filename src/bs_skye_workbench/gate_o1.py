@@ -22,6 +22,10 @@ PREFIX=(f"<Definition><UUID>{ROOT}</UUID><ProductPolicyAttribute><UUID>{ATTRIBUT
         "<Unknown>synthetic</Unknown></ProductPolicyAttribute>"
         f"<ProductValue><UUID>{VALUE}</UUID><Value> 0 false &amp; ' </Value></ProductValue>").encode()
 SUFFIX=b"</Definition>"
+BRICK="66666666-6666-4666-8666-666666666666"
+PRODUCT=(f"<Product modelType='generic'><UUID>{ROOT}</UUID><ProductBrick name='B'><UUID>{BRICK}</UUID>"
+         f"<ProductPolicyAttribute name='A'><UUID>{ATTRIBUTE}</UUID><DefinitionValueRelation><DefinitionValueUUID>{VALUE}</DefinitionValueUUID></DefinitionValueRelation></ProductPolicyAttribute></ProductBrick>"
+         f"<ProductValue><UUID>{VALUE}</UUID><Value> 0 false &amp; ' </Value></ProductValue></Product>").encode()
 VOLUME_TARGET=205*1024**2
 
 
@@ -30,7 +34,7 @@ def require(value,code):
         raise RuntimeError(code)
 
 
-def generate(workspace,repository_root):
+def generate(workspace,repository_root,*,observed_product=False):
     raw=local_path(workspace)
     api=WindowsApi()
     actor=api.actor()
@@ -49,14 +53,22 @@ def generate(workspace,repository_root):
         for name,data in (("sample-a.zip",small),("sample-b.zip",small.replace(b"synthetic",b"synthetic-b")),
                           ("sample-invalid.zip",b"<broken>")):
             with zipfile.ZipFile(workspace/name,"w",compression=zipfile.ZIP_DEFLATED) as archive:
-                archive.writestr("definition.xml",data)
+                if observed_product and name!="sample-invalid.zip":
+                    archive.writestr("arbitrary.xml",PRODUCT)
+                    archive.writestr("Editor/History.log",b"<History><Entry Op='synthetic'/></History>")
+                    archive.writestr("Editor/Comments.xml",f"<Comments><Comment Uuid='{ATTRIBUTE}'><Content>{name}</Content></Comment></Comments>")
+                else:
+                    archive.writestr("definition.xml",data)
         with zipfile.ZipFile(workspace/"sample-volume.zip","w",compression=zipfile.ZIP_STORED) as archive:
-            with archive.open("definition.xml","w") as stream:
-                stream.write(PREFIX+b"<History>")
+            if observed_product:
+                archive.writestr("arbitrary.xml",PRODUCT)
+                archive.writestr("Editor/Comments.xml",f"<Comments><Comment Uuid='{ATTRIBUTE}'><Content>synthetic</Content></Comment></Comments>")
+            with archive.open("Editor/History.log" if observed_product else "definition.xml","w") as stream:
+                stream.write(b"<History>" if observed_product else PREFIX+b"<History>")
                 entry=b"<Entry><Description>"+b"x"*4096+b"</Description></Entry>"
                 for i in range(VOLUME_TARGET//len(entry)+1):
                     stream.write(entry)
-                stream.write(b"</History>"+SUFFIX)
+                stream.write(b"</History>"+(b"" if observed_product else SUFFIX))
         hashes={}
         for path in sorted(workspace.glob("*.zip")):
             with path.open("rb") as stream:

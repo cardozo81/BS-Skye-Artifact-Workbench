@@ -260,7 +260,7 @@ def inspect_archive(stream: BinaryIO, emit: Callable[[XmlEvent], None], *, budge
                 raise IngestError("ZIP_OVERLAP")
             boundaries=dict(zip(offsets,offsets[1:]+[directory_offset]))
             for info in infos:
-                is_xml = not info.is_dir() and PurePosixPath(info.filename).suffix.lower() == ".xml"
+                is_xml = not info.is_dir() and PurePosixPath(info.filename).suffix.lower() in (".xml",".log")
                 parser = _xml_parser(info.filename, emit, limits) if is_xml else None
                 count = checksum = 0
                 for chunk in _member_chunks(stream,archive,info,boundaries[info.header_offset],limits,check_cancel):

@@ -1,5 +1,6 @@
 """Análise lexical e estrutural somente leitura. Nenhum executor SQL ou gerador."""
 from dataclasses import dataclass
+from uuid import UUID
 import hashlib
 import re
 from typing import BinaryIO
@@ -41,6 +42,18 @@ class Token:
 
 
 @dataclass(frozen=True, slots=True)
+class ObservedRoles:
+    brick_uuid: str
+    header_text_id: str
+    header_brick: str
+    sql_text_id: str
+    generator_is_uuid: bool
+    generator: Span
+    comment: Span
+    value_form: str
+
+
+@dataclass(frozen=True, slots=True)
 class SqlBlock:
     marker: Span
     statement: Span
@@ -53,6 +66,7 @@ class SqlBlock:
     root_observed: str | None = None
     attribute_observed: str | None = None
     value_state: str = "UNKNOWN"
+    observed: ObservedRoles | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,7 +97,7 @@ _NUMBER=re.compile(r"[0-9]+(?:\.[0-9]+)?")
 _SPACE=re.compile(r"[ \t\r\n\f]+")
 
 
-def _lex(text,encoding,offset,limits,check_cancel):
+def _lex(text,encoding,offset,limits,check_cancel,*,body=False):
     i=0
     tokens=0
     while i<len(text):
@@ -100,14 +114,20 @@ def _lex(text,encoding,offset,limits,check_cancel):
             fragment=text[start:i]
             if fragment.startswith(("/*!","/*+","/*M!","/*m!")):
                 raise SqlUnsupported("SQL_EXECUTABLE_COMMENT")
+            if body:
+                raise SqlUnsupported("SQL_BODY_COMMENT_UNSUPPORTED")
             if fragment.startswith(MARKER) and (fragment[len(MARKER):].startswith("*/") or
                     fragment[len(MARKER):len(MARKER)+1] in (" ","\t","\r","\n")):
                 kind="MARKER"
+            elif re.match(r"/\*\s*--\s*add\s+attribute\b",fragment,re.I):
+                raise SqlUnsupported("SQL_MARKER_VARIANT_UNSUPPORTED")
         elif text.startswith("--",i):
+            if body:
+                raise SqlUnsupported("SQL_BODY_COMMENT_UNSUPPORTED")
             if i+2<len(text) and text[i+2] not in " \t\r\n\f":
                 raise SqlUnsupported("SQL_COMMENT_MODE_UNCONFIRMED")
-            end=text.find("\n",i+2)
-            i=len(text) if end<0 else end
+            end=re.search(r"[\r\n]",text[i+2:])
+            i=len(text) if end is None else i+2+end.start()
         elif text[i] in ("'",chr(96)):
             quote=text[i]
             i+=1
@@ -132,6 +152,8 @@ def _lex(text,encoding,offset,limits,check_cancel):
         elif match:=_NUMBER.match(text,i):
             i=match.end()
             kind="NUMBER"
+        elif text.startswith("*/",i):
+            raise SqlUnsupported("SQL_COMMENT_END")
         elif text[i] in "(),.;=+-*/<>!%":
             i+=1
             kind="SYMBOL"
@@ -276,6 +298,124 @@ def _parse(marker,statement,limits):
         return SqlBlock(marker,whole,"UNSUPPORTED",str(exc) if isinstance(exc,SqlUnsupported) else "SQL_GRAMMAR_UNSUPPORTED")
 
 
+# Reconstructed from the reviewed v0.3 diagnostic shape; identifiers are
+# placeholders, not corporate schema names. Fixed predicate form is deliberate.
+_HEADER=re.compile(r"/\* -- Add attribute '((?:[^'\r\n]|'')*)' on brick '((?:[^'\r\n]|'')*)'[ \t]*")
+_PATTERN="""insert into @target:w ( uuid , text_id , @parentcol:w , definition_uuid , root_uuid , value_field , @othercol:w )
+select uuid_to_bin ( @generator:w ( ) ) , @text:s , @brickalias:w . uuid , uuid_to_bin ( @attr:u ) , r . uuid , @value:v , @number:n
+from @root_table:w r inner join @brick_table:w @brickalias:w on r . uuid = @brickalias:w . root_uuid
+where @brickalias:w . definition_uuid = uuid_to_bin ( @brick:u ) and r . definition_uuid = uuid_to_bin ( @root:u )
+and not exists ( select @existing:w . definition_uuid from @target:w @existing:w where @existing:w . root_uuid = r . uuid
+and @existing:w . text_id = @text:s and @existing:w . definition_uuid = uuid_to_bin ( @attr:u ) ) ;""".split()
+
+
+def _parse_observed(token,encoding,limits,check_cancel):
+    line=re.search(r"\r\n|\r|\n",token.text)
+    if line is None:
+        raise SqlUnsupported("SQL_OBSERVED_HEADER")
+    header=_HEADER.fullmatch(token.text[:line.start()])
+    if header is None or "\\" in token.text[:line.start()]:
+        raise SqlUnsupported("SQL_OBSERVED_HEADER")
+    header_text,header_brick=(x.replace("''","'") for x in header.groups())
+    body=token.text[line.end():-2]
+    body_offset=token.span.start+len(token.text[:line.end()].encode(encoding))
+    ts=list(_lex(body,encoding,body_offset,limits,check_cancel,body=True))
+    captures={}
+    locations={}
+    # Map explicit column and SELECT lists structurally before checking the
+    # observed predicate shape. The shape is strict, not a general dialect.
+    try:
+        if len(ts)<10 or not _symbol(ts[3],"("):
+            raise SqlUnsupported("SQL_OBSERVED_GRAMMAR")
+        end=_matching(ts,3,limits.max_depth)
+        column_parts=_split_top(ts[4:end])
+        columns=tuple(p[0].text.casefold() if len(p)==1 and p[0].kind=="WORD" else "" for p in column_parts)
+        if len(columns)!=7 or len(set(columns))!=7 or "" in columns or not _word(ts[end+1],"SELECT"):
+            raise SqlUnsupported("SQL_OBSERVED_COLUMNS")
+        depth=0
+        boundary=None
+        for j in range(end+2,len(ts)):
+            if _symbol(ts[j],"("):
+                depth+=1
+                if depth>limits.max_depth:
+                    raise SqlUnsupported("SQL_DEPTH")
+            elif _symbol(ts[j],")"):
+                depth-=1
+            elif depth==0 and _word(ts[j],"FROM"):
+                boundary=j
+                break
+        if boundary is None:
+            raise SqlUnsupported("SQL_OBSERVED_GRAMMAR")
+        parts=_split_top(ts[end+2:boundary])
+        if len(parts)!=7:
+            raise SqlUnsupported("SQL_OBSERVED_COLUMNS")
+        # Scope of the recovered evidence: the two unknown column roles are
+        # distinguished by their projections (brick alias UUID and integer).
+        known=("uuid","text_id","definition_uuid","root_uuid","value_field")
+        if not set(known)<=set(columns):
+            raise SqlUnsupported("SQL_OBSERVED_COLUMNS")
+        mapping=dict(zip(columns,parts))
+        unknown=[c for c in columns if c not in known]
+        parent=[c for c in unknown if len(mapping[c])==3 and _symbol(mapping[c][1],".") and _word(mapping[c][2],"UUID")]
+        other=[c for c in unknown if len(mapping[c])==1 and mapping[c][0].kind=="NUMBER" and mapping[c][0].text.isdigit()]
+        if len(parent)!=1 or len(other)!=1 or parent[0]==other[0]:
+            raise SqlUnsupported("SQL_OBSERVED_COLUMNS")
+        ordered=("uuid","text_id",parent[0],"definition_uuid","root_uuid","value_field",other[0])
+        # Canonical token view only; no source rewriting. Spans refer to original.
+        by_column=dict(zip(columns,column_parts))
+        comma=next(t for t in ts[4:end] if _symbol(t,","))
+        canonical=list(ts[:4])
+        for i,c in enumerate(ordered):
+            if i: canonical.append(comma)
+            canonical.extend(by_column[c])
+        canonical.extend(ts[end:end+2])
+        for i,c in enumerate(ordered):
+            if i: canonical.append(comma)
+            canonical.extend(mapping[c])
+        canonical.extend(ts[boundary:])
+        if len(canonical)!=len(_PATTERN):
+            raise SqlUnsupported("SQL_OBSERVED_GRAMMAR")
+        for spec,t in zip(_PATTERN,canonical):
+            if not spec.startswith("@"):
+                if not ((t.kind=="WORD" and t.text.casefold()==spec) or _symbol(t,spec)):
+                    raise SqlUnsupported("SQL_OBSERVED_GRAMMAR")
+                continue
+            name,kind=spec[1:].split(":")
+            if kind=="w" and t.kind=="WORD":
+                val=t.text if name in ("target","root_table","brick_table") else t.text.casefold()
+            elif kind in ("s","u") and t.kind=="STRING":
+                val=t.text[1:-1].replace("''","'")
+                if kind=="u":
+                    if not _UUID_LITERAL.fullmatch(t.text):
+                        raise SqlUnsupported("SQL_OBSERVED_UUID")
+                    val=str(UUID(val))
+            elif kind=="v" and (t.kind=="STRING" or _word(t,"NULL")):
+                val=t.text[1:-1].replace("''","'") if t.kind=="STRING" else None
+            elif kind=="n" and t.kind=="NUMBER" and t.text.isdigit() and len(t.text)<=20:
+                val=t.text
+            else:
+                raise SqlUnsupported("SQL_OBSERVED_ROLE")
+            if name in captures and captures[name]!=val:
+                raise SqlUnsupported("SQL_OBSERVED_REPEATED_ROLE")
+            captures[name]=val
+            locations[name]=t
+        if len({"r",captures["brickalias"],captures["existing"]})!=3:
+            raise SqlUnsupported("SQL_OBSERVED_ALIAS")
+        guard_index=next(i for i in range(boundary,len(ts)-2)
+                         if _word(ts[i],"NOT") and _word(ts[i+1],"EXISTS") and _symbol(ts[i+2],"("))
+        value_form="NULL" if captures["value"] is None else "EMPTY_LITERAL" if captures["value"]=="" else "NONEMPTY_LITERAL"
+        value_state="EXPRESSION" if value_form=="NULL" else value_form
+        return SqlBlock(Span(token.span.start,body_offset),_span(ts),"INDETERMINATE","SQL_OBSERVED_SHAPE_REVIEW_REQUIRED",
+                        columns,tuple(_span(p) for p in parts),locations["value"].span,_span(ts[guard_index:-1]),
+                        captures["root"],captures["attr"],value_state,
+                        ObservedRoles(captures["brick"],header_text,header_brick,captures["text"],captures["generator"]=="uuid",
+                                      _span(mapping["uuid"]),token.span,value_form))
+    except (IndexError,StopIteration,ValueError) as exc:
+        if isinstance(exc,SqlUnsupported):
+            raise
+        raise SqlUnsupported("SQL_OBSERVED_GRAMMAR") from None
+
+
 def analyze_sql(stream: BinaryIO, *, limits=SqlLimits(), check_cancel=lambda:None):
     """Source bytes untouched; offsets are half-open byte ranges including BOM offset."""
     stream.seek(0,2)
@@ -290,6 +430,8 @@ def analyze_sql(stream: BinaryIO, *, limits=SqlLimits(), check_cancel=lambda:Non
     encoding=None
     try:
         text,encoding,bom=_decode(raw)
+        if "\x00" in text:
+            raise SqlUnsupported("SQL_NUL")
         marker=None
         statement=[]
         blocks=[]
@@ -298,7 +440,12 @@ def analyze_sql(stream: BinaryIO, *, limits=SqlLimits(), check_cancel=lambda:Non
             if token.kind=="MARKER":
                 if statement or marker is not None:
                     raise SqlUnsupported("SQL_MARKER_AMBIGUOUS")
-                marker=token.span
+                if token.text=="/* -- Add attribute synthetic */":
+                    marker=token.span  # legacy synthetic regression only
+                else:
+                    blocks.append(_parse_observed(token,encoding,limits,check_cancel))
+                    if len(blocks)>limits.max_blocks:
+                        raise SqlUnsupported("SQL_BLOCK_LIMIT")
                 continue
             if _symbol(token,"("):
                 depth+=1
@@ -322,7 +469,7 @@ def analyze_sql(stream: BinaryIO, *, limits=SqlLimits(), check_cancel=lambda:Non
         if depth or marker is not None or statement:
             raise SqlUnsupported("SQL_STATEMENT_INCOMPLETE")
         return SqlAnalysis(digest,size,encoding,"INDETERMINATE",
-                           "SQL_ROLES_UNCONFIRMED" if blocks else "SQL_MARKER_MISSING",tuple(blocks))
+                           ("SQL_OBSERVED_SHAPE_REVIEW_REQUIRED" if any(b.observed for b in blocks) else "SQL_ROLES_UNCONFIRMED") if blocks else "SQL_MARKER_MISSING",tuple(blocks))
     except UnicodeError:
         return SqlAnalysis(digest,size,encoding,"UNSUPPORTED","SQL_ENCODING_INVALID")
     except SqlUnsupported as exc:

@@ -87,4 +87,4 @@ class CorrelationTests(unittest.TestCase):
         before=set(db.execute("SELECT type,name,sql FROM sqlite_schema"))
         schema.migrate(db)
         self.assertTrue(before<=set(db.execute("SELECT type,name,sql FROM sqlite_schema")))
-        self.assertEqual(db.execute("PRAGMA user_version").fetchone(),(4,))
+        self.assertEqual(db.execute("PRAGMA user_version").fetchone(),(schema.SCHEMA_VERSION,))

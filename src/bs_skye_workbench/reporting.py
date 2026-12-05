@@ -20,6 +20,8 @@ def report_rows(summary):
         ("Scripts com falha / cancelados",scripts.get("FAILED",0)+scripts.get("CANCELLED",0)),
         ("Blocos identificados",summary["blocks"]),
         ("Pares UUID observados (não confirmados)",summary["observed_pairs"]),
+        ("Blocos com forma recuperada",sum(summary.get("observed_shape_reviews",{}).values())),
+        ("Candidatos estruturais para revisão",summary.get("observed_shape_reviews",{}).get("STRUCTURAL_CANDIDATE_REVIEW_REQUIRED",0)),
         ("Candidatos confirmados",summary["confirmed_candidates"]),
         ("Geração .sql","BLOQUEADA — gate de evidência, codec e aprovação pendentes"),
     ]
