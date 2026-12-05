@@ -33,3 +33,7 @@ POST /upload usa os mesmos controles Host/Origin/token, Content-Type application
 ### Rejeição HTTP no Windows
 
 Para POST com Content-Length único e válido, rejeições de corpo ainda não consumido de até 64 KiB descartam os bytes restantes com prazo de dois segundos antes da resposta, sem persistência ou autorização. Corpos grandes, framing inválido ou conexão interrompida não exigem consumo ilimitado; encerramento pode impedir a entrega do JSON. Preflight autenticado valida nome/tamanho antes de transferir e não autoriza ingestão; SHA-256 integral continua obrigatório. A autorização de fixture anterior é invalidada no novo preflight/tentativa autenticada. Mensagens com códigos fixos, sem detalhes privados. Não reduzir controles de Host/Origin/token, limites ou manifesto.
+
+### DS2 — controle de autorização temporária de upload
+
+O cliente candidato usa XHR para progresso real de bytes e cancelamento, com reset autenticado das verificações da sessão antes de novo conjunto de transferências e após falha/cancelamento. O servidor serial limpa somente autorizações efêmeras, sem excluir originais ou dados persistidos. Cancelar não concede ingestão nem reduz controles de manifesto e SHA-256. Se a limpeza não for confirmada, a UI orienta reiniciar a sessão. Ainda não há staging privado de arquivos arbitrários nem retenção operacional. Validar cancelamento e recuperação no navegador Windows antes do aceite.

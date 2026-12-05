@@ -49,3 +49,7 @@ DS2 combina a revisão funcional com o padrão premium solicitado: hierarquia vi
 ### Incremento DS2-C/D — consulta e seleção de sessão
 
 O módulo Catálogo inicia no acervo de versões ZIP processadas, sem dados de correlação/geração; pesquisa literal por nome/raiz, raiz exata, origem, dia civil São Paulo e versão da série. Abrir versão consulta campos por ocorrência e documentos persistidos; não reimporta ZIP. A seleção explícita por ID é preservada em memória da sessão da página entre filtros, paginação e módulos; revisão, remoção e limpeza são disponíveis. Ainda não é lote persistido nem filtro salvo. Histórico de cargas próprias mantém tentativas do fluxo de entrada Catálogo; o acervo inclui importações bem-sucedidas de ambos os módulos. Os estados de falha não são versões inventadas. Aceite visual e demais fluxos DS2 pendentes.
+
+### DS2 — interação de transferência sintética
+
+Seletor e arrastar/soltar compartilham a mesma lista, validação de extensão e limite; remoção individual, contagem e tamanho total ficam visíveis. A transferência usa progresso em bytes do arquivo e do conjunto, distingue envio de verificação e oferece cancelamento antes da ingestão. A autorização temporária é reiniciada entre tentativas. Não confundir com upload operacional: manifesto sintético obrigatório, staging e proveniência BROWSER_UPLOAD ainda pendentes.

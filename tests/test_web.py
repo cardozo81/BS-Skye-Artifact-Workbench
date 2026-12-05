@@ -121,6 +121,19 @@ class HttpContracts(unittest.TestCase):
         self.assertNotIn("sample-a.zip",self.server.verified)
         self.assertEqual(self.call("POST","/upload",raw,upload)[0],200)
 
+    def test_upload_reset_revokes_previous_verification(self):
+        self.server.verified.add("sample-a.zip")
+        body=json.dumps({"op":"upload_reset"})
+        headers={"Content-Type":"application/json","Origin":"http://"+self.server.host,
+                 "Authorization":"Bearer "+self.server.token}
+        self.assertEqual(self.call("POST","/api",body,{**headers,"Authorization":"Bearer bad"})[0],403)
+        self.assertIn("sample-a.zip",self.server.verified)
+        status,_,payload=self.call("POST","/api",body,headers)
+        self.assertEqual((status,json.loads(payload)),(200,{"ok":True}))
+        self.assertEqual(self.server.verified,set())
+        ingest=json.dumps({"op":"ingest","zips":["sample-a.zip"],"scripts":[]})
+        self.assertEqual(self.call("POST","/api",ingest,headers)[0],400)
+
     def test_ingest_requires_transfer(self):
         headers={"Content-Type":"application/json","Origin":"http://"+self.server.host,
                  "Authorization":"Bearer "+self.server.token}

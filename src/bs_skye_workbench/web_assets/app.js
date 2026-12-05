@@ -62,7 +62,7 @@ function fileList(c,kind){
   const picker=el("input");picker.type="file";picker.accept=kind;picker.multiple=true;picker.className="file-picker";
   picker.setAttribute("aria-label",kind===".zip"?"Selecionar Definitions ZIP":"Selecionar scripts SQL");
   const zone=el("div",undefined,"dropzone"),label=el("label","Selecionar arquivos "+kind.toUpperCase(),"upload-label");
-  label.append(picker);zone.append(el("strong","Adicione seus arquivos"),el("p","Selecione um ou vários arquivos no computador.","muted"),label);
+  label.append(picker);zone.append(el("strong","Adicione seus arquivos"),el("p","Arraste e solte ou selecione um ou vários arquivos no computador.","muted"),label);
   const list=el("div",undefined,"file-list");c.append(zone,list);const group={files:[],onchange:()=>{}};
   function render(){
     list.replaceChildren();
@@ -71,34 +71,70 @@ function fileList(c,kind){
       const details=el("div");details.append(el("strong",file.name),el("small",size(file.size),"muted"));
       row.append(el("span",kind.slice(1).toUpperCase(),"file-type"),details,btn("Remover",()=>{group.files=group.files.filter(f=>f!==file);render();group.onchange();},"text-button"));list.append(row);
     }
+    if(group.files.length){const total=group.files.reduce((n,f)=>n+f.size,0);list.append(el("p",group.files.length+" arquivo(s) · "+size(total),"muted"));}
     group.onchange();
   }
-  picker.onchange=()=>{
-    const added=Array.from(picker.files);picker.value="";
+  function add(added){
+    if(busy||closed)return;
     if(added.some(f=>!f.name.toLowerCase().endsWith(kind))){fail(Error("Selecione somente arquivos "+kind+"."));return;}
-    for(const file of added)if(!group.files.some(f=>f.name===file.name))group.files.push(file);
-    render();
-  };
+    const merged=[...group.files];
+    for(const file of added)if(!merged.some(f=>f.name===file.name))merged.push(file);
+    if(merged.length>maxFiles){fail(Error("Limite de "+maxFiles+" arquivos por lote."));return;}
+    group.files=merged;render();
+  }
+  picker.onchange=()=>{const added=Array.from(picker.files);picker.value="";add(added);};
+  zone.addEventListener("dragover",e=>{e.preventDefault();e.dataTransfer.dropEffect=busy||closed?"none":"copy";if(!busy&&!closed)zone.classList.add("drag-active");});
+  zone.addEventListener("dragleave",e=>{if(!zone.contains(e.relatedTarget))zone.classList.remove("drag-active");});
+  zone.addEventListener("drop",e=>{e.preventDefault();zone.classList.remove("drag-active");add(Array.from(e.dataTransfer.files));});
   return group;
 }
 async function uploadFiles(files){
   lock(true);
-  const box=el("div",undefined,"info"),label=el("p"),progress=el("progress");progress.max=files.length;progress.value=0;box.append(label,progress);$("status").replaceChildren(box);
+  const box=el("div",undefined,"info"),label=el("p","Validando seleção…"),totalLabel=el("p"),individual=el("progress"),total=el("progress");
+  const cancel=el("button","Cancelar transferência");cancel.type="button";
+  individual.setAttribute("aria-label","Progresso do arquivo atual");total.setAttribute("aria-label","Progresso consolidado");
+  const bytes=files.reduce((n,f)=>n+f.size,0);total.max=Math.max(1,bytes);total.value=0;individual.max=1;individual.value=0;
+  box.append(label,individual,totalLabel,total,cancel);$("status").replaceChildren(box);
+  let active=null,cancelled=false,completed=0;
+  const check=()=>{if(cancelled)throw Error("Transferência cancelada. Nenhuma importação foi iniciada.");};
+  cancel.onclick=()=>{cancelled=true;cancel.disabled=true;label.textContent="Cancelando transferência…";if(active)active.abort();};
+  function update(file,loaded){
+    individual.max=Math.max(1,file.size);individual.value=loaded;total.value=completed+loaded;
+    totalLabel.textContent=size(completed+loaded)+" de "+size(bytes)+" transferidos";
+    label.textContent=loaded===file.size?"Verificando integridade de "+file.name+"…":"Enviando "+file.name+" · "+size(loaded)+" de "+size(file.size);
+  }
+  function transfer(file){
+    return new Promise((resolve,reject)=>{
+      const xhr=new XMLHttpRequest();active=xhr;
+      xhr.open("POST","/upload");xhr.timeout=130000;
+      xhr.setRequestHeader("Content-Type","application/octet-stream");
+      xhr.setRequestHeader("Authorization","Bearer "+token);
+      xhr.setRequestHeader("X-Artifact-Name",file.name);
+      xhr.upload.onprogress=e=>update(file,Math.min(file.size,e.loaded));
+      xhr.onload=()=>{
+        let data;try{data=JSON.parse(xhr.responseText);}catch(e){reject(Error("Resposta de upload inválida. [UPLOAD_RESPONSE]"));return;}
+        if(xhr.status!==200||!data.verified){reject(Error("Arquivo recusado: "+file.name+". "+(data.error||"Transferência não confirmada.")+(data.code?" ["+data.code+"]":"")));return;}
+        resolve();
+      };
+      xhr.onerror=()=>reject(Error("Transferência interrompida: "+file.name+". [UPLOAD_CONNECTION]"));
+      xhr.ontimeout=()=>reject(Error("Tempo de transferência excedido: "+file.name+". [UPLOAD_TIMEOUT]"));
+      xhr.onabort=()=>reject(Error("Transferência cancelada. Nenhuma importação foi iniciada."));
+      xhr.onloadend=()=>{if(active===xhr)active=null;};
+      try{xhr.send(file);}catch(e){active=null;reject(Error("Não foi possível iniciar a transferência. [UPLOAD_CONNECTION]"));}
+    });
+  }
   try{
-    // Validate every filename and size before transferring the first byte.
+    await api({op:"upload_reset"});check();
     for(const file of files){
-      label.textContent="Validando seleção: "+file.name+"…";
-      await api({op:"upload_check",name:file.name,size:file.size});
+      label.textContent="Validando seleção: "+file.name+"…";check();
+      await api({op:"upload_check",name:file.name,size:file.size});check();
     }
-    for(const file of files){
-      label.textContent="Enviando e verificando "+file.name+"…";
-      let response;
-      try{response=await fetch("/upload",{method:"POST",headers:{"Content-Type":"application/octet-stream","Authorization":"Bearer "+token,"X-Artifact-Name":file.name},body:file,cache:"no-store",redirect:"error"});}catch(e){throw Error("Transferência interrompida: "+file.name+". Verifique se a sessão local está aberta e tente novamente. [UPLOAD_CONNECTION]");}
-      const data=await response.json();
-      if(!response.ok||!data.verified)throw Error("Arquivo recusado: "+file.name+". "+(data.error||"Transferência não confirmada.")+(data.code?" ["+data.code+"]":""));
-      progress.value++;
-    }
+    for(const file of files){check();update(file,0);await transfer(file);check();update(file,file.size);completed+=file.size;}
     $("status").replaceChildren();
+  }catch(e){
+    // Server is serial: after abort, reset the session's earlier verified names.
+    try{await api({op:"upload_reset"});}catch(resetError){throw Error(e.message+" A limpeza da autorização não foi confirmada; reinicie a sessão local. [UPLOAD_RESET]");}
+    throw e;
   }finally{lock(false);}
 }
 function prepare(){
@@ -119,7 +155,7 @@ function prepare(){
     $("status").replaceChildren(el("div","Carga concluída: "+result.succeeded+" processado(s), "+result.failed+" falha(s), "+result.cancelled+" cancelado(s).","info"));
   },"primary");
   review.append(msg,run,el("p","Upload local habilitado para teste: somente os arquivos sintéticos originais do gate serão aceitos. Cada nova importação cria uma versão, mesmo com conteúdo idêntico.","muted"));$("screen").append(review);
-  function check(){const nz=zi.files.length,ns=si.files.length;msg.textContent=nz+" ZIP(s)"+(d?" · "+ns+" SQL(s)":"")+" selecionado(s). "+(!o.value||!nz||(d&&(!d.value||!ns))?"Preencha os ambientes e selecione os arquivos obrigatórios.":"Pronto para revisar e processar.");run.disabled=!o.value||!nz||(d&&(!d.value||!ns))||nz+ns>maxFiles;}
+  function check(){const nz=zi.files.length,ns=si.files.length;msg.textContent=nz+" ZIP(s)"+(d?" · "+ns+" SQL(s)":"")+" · "+size([...zi.files,...si.files].reduce((n,f)=>n+f.size,0))+" selecionado(s). "+(!o.value||!nz||(d&&(!d.value||!ns))?"Preencha os ambientes e selecione os arquivos obrigatórios.":"Pronto para revisar e processar.");run.disabled=!o.value||!nz||(d&&(!d.value||!ns))||nz+ns>maxFiles;}
   zi.onchange=check;si.onchange=check;for(const input of [o,...(d?[d]:[])])input.addEventListener("change",check);check();
 }
 function table(headers,rows,action,stateCols=[]){
@@ -128,7 +164,7 @@ function table(headers,rows,action,stateCols=[]){
   if(!rows.length){const tr=el("tr"),td=el("td","Nenhum registro nesta consulta.");td.colSpan=headers.length+(action?1:0);tr.append(td);body.append(tr);}t.append(body);w.append(t);return w;
 }
 function pairs(values){const dl=el("dl",undefined,"pairs");for(const [k,v] of values){dl.append(el("dt",k),el("dd",v==null?"—":String(v)));}return dl;}
-function nav(){const n=el("div",undefined,"subnav");if(area==="catalog"&&catalogFocus){n.append(btn("← Acervo",()=>catalogBrowse(catalogFilters,catalogAfter)),btn("Campos",()=>openView("catalog_fields",catalogFocus[0],0,{},false)),btn("Documentos",()=>openView("snapshots",catalogFocus[8],0,{},false)));return n;}const choices=mode==="CATALOG"?[["Campos","fields"],["Arquivos e documentos","items"],["Execuções","executions"],["Auditoria","audit"]]:[["Resumo","report"],["Campos","fields"],["ZIPs e documentos","items"],["SQL → Definition","sql_coverage"],["Definition → SQL","definition_coverage"],["Revisar lote .sql","batch"]];for(const [name,view] of choices)n.append(btn(name,()=>{stack=[];return openView(view,load,0,{},false);},current?.view===view?"active":""));if(mode==="CORRELATION"){const extra=el("select");extra.setAttribute("aria-label","Consultas complementares");extra.append(new Option("Consultas complementares…",""));for(const v of ["scripts","root_coverage","sql_roots","executions","audit"])extra.append(new Option(labels[v][0],v));extra.onchange=()=>{if(extra.value&&!busy){stack=[];openView(extra.value,load,0,{},false).catch(fail);}};n.append(extra);}return n;}
+function nav(){const n=el("div",undefined,"subnav");if(area==="catalog"&&catalogFocus){n.append(btn("← Acervo",()=>catalogBrowse(catalogFilters,catalogAfter)),btn("Campos",()=>openView("catalog_fields",catalogFocus[0],0,{},false)),btn("Documentos",()=>openView("snapshots",catalogFocus[8],0,{},false)));return n;}if(mode==="CATALOG")n.append(btn("Acervo completo",()=>catalogBrowse(catalogFilters)));const choices=mode==="CATALOG"?[["Campos","fields"],["Arquivos e documentos","items"],["Execuções","executions"],["Auditoria","audit"]]:[["Resumo","report"],["Campos","fields"],["ZIPs e documentos","items"],["SQL → Definition","sql_coverage"],["Definition → SQL","definition_coverage"],["Revisar lote .sql","batch"]];for(const [name,view] of choices)n.append(btn(name,()=>{stack=[];return openView(view,load,0,{},false);},current?.view===view?"active":""));if(mode==="CORRELATION"){const extra=el("select");extra.setAttribute("aria-label","Consultas complementares");extra.append(new Option("Consultas complementares…",""));for(const v of ["scripts","root_coverage","sql_roots","executions","audit"])extra.append(new Option(labels[v][0],v));extra.onchange=()=>{if(extra.value&&!busy){stack=[];openView(extra.value,load,0,{},false).catch(fail);}};n.append(extra);}return n;}
 function paging(rows,view,id,after,extra){const n=el("div",undefined,"actions");if(stack.length)n.append(btn("← Voltar",goBack));if(rows.length>=40&&view!=="attributes")n.append(btn("Próxima página",()=>openView(view,id,rows.at(-1)[0],extra)));n.append(el("span",rows.length+" registro(s) nesta página","muted"));return n;}
 async function goBack(){const last=stack.pop();if(last)await openView(last.view,last.id,last.after,last.extra,false);}
 function link(label,view,id,extra={}){return btn(label,()=>openView(view,id,0,extra));}

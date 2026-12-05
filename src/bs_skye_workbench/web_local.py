@@ -344,6 +344,11 @@ class Handler(BaseHTTPRequestHandler):
                 value=session.status()
             elif op=="fixtures":
                 value={"environments":[e.value for e in Environment],"max_files":IngestLimits().max_files}
+            elif op=="upload_reset":
+                if session.status()["phase"] not in ("ready","done","error"):
+                    raise UploadRejected("UPLOAD_BUSY","Existe uma operação em andamento.")
+                self.server.verified.clear()
+                value={"ok":True}
             elif op=="upload_check":
                 name=req.get("name")
                 if type(name) is not str:

@@ -25,3 +25,6 @@ main{min-width:0;width:100%;max-width:1600px;padding:28px 32px 40px}.context{fon
 @media(max-width:1000px){.layout{grid-template-columns:210px minmax(0,1fr)}main{padding:24px 20px}.grid{grid-template-columns:repeat(auto-fit,minmax(235px,1fr))}}
 @media(max-width:760px){.layout{grid-template-columns:1fr}aside{border-right:0;padding:12px}aside .notice{display:none}main{padding:18px}.top .tag{display:none}header{padding:12px 16px}.grid{grid-template-columns:1fr}h1{font-size:24px}.pairs{grid-template-columns:minmax(100px,1fr) minmax(0,1.5fr)}footer{flex-direction:column}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+
+/* DS2: explicit upload target feedback and consistent filter controls. */
+.dropzone.drag-active{background:var(--brand-soft);border:2px solid var(--brand)}.field input[type=date],.field input[type=number],.field input[type=search]{display:block;width:100%;margin-top:6px;border:1px solid var(--line-strong);border-radius:var(--radius-sm);background:var(--surface);padding:10px 12px;color:var(--ink);min-height:40px}.field input[type=number]{max-width:140px}input[type=checkbox]{width:18px;height:18px;accent-color:var(--brand);cursor:pointer}

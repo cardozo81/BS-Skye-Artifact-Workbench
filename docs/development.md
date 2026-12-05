@@ -52,3 +52,5 @@ O erro Windows 10053 ocorreu no teste negativo de tamanho incorreto, antes de in
 ### Contratos da projeção DS2-C/D
 
 No aceite macro #11, incluir os testes de acervo compartilhado, pesquisa literal e filtros, paginação por ID, escopo de campos por versão e nenhuma nova ocorrência na consulta. Verificar no navegador: entrar no Catálogo, localizar ZIP importado pela Revisão SQL, abrir campos/documentos sem navegação SQL, selecionar versões em filtros/páginas distintas, revisar/remover/limpar. Seleção é apenas da sessão da página nesta etapa; filtros salvos e lotes persistidos são critérios posteriores. Não interpretar testes preparados como PASS.
+
+Na prova browser DS2, testar também arrastar e soltar, tamanho consolidado, cancelar durante transferência, tentar novamente e verificar que o conjunto anterior não autoriza ingestão. O teste HTTP adicional cobre reset autenticado e recusa de ingestão após revogação. A prova de staging operacional continua pendente.
