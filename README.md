@@ -4,7 +4,7 @@ Bancada local de engenharia para catalogar Definitions e correlacioná-las estat
 
 ## Estado
 
-F3-01 validada em Windows. Onda 1: O1-L01 implementa schema SQLite v2, serviços de cargas/execuções/auditoria, timezone offline e abertura Windows candidata para prova sintética. O gate Windows deve ser concluído antes da escrita operacional; não há ingestão de artefatos nem geração SQL. A issue #1 foi validada em Windows (43/43). #2–#4 contêm candidatos para ingestão, Catálogo e interface nativa; aceite macro #5 pendente. Não utilizar dados reais ou geração SQL. Consulte docs/implementation-plan.md.
+Onda 1: Catálogo sintético aprovado pelo proprietário em Windows, SHA `a724e16cbffb7a2275b221487eedaa59afe06858`, 55 testes, gate integrado com XML >200 MiB e interface Tkinter/ttk. Candidato, não distribuição operacional. Onda 2: análise estática limitada; dialeto, codec e evidência positiva real pendentes. Não utilizar dados reais pela aplicação candidata, não executar SQL importado e não gerar scripts operacionais. Consulte docs/implementation-plan.md e docs/decisions.md.
 
 ## Documentação
 

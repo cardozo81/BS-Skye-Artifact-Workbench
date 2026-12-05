@@ -60,3 +60,7 @@ Cada macrobloco da Onda 1 corresponde a uma issue. Pode conter commits sequencia
 ## Testes e intervenções
 
 Aplicar development.md: testes focados na alteração e no risco, negativos críticos e regressão integrada única na validação Windows da onda. Prova Windows intermediária somente se necessária para resolver caminho/reparse point, identidade, timezone, runtime/SQLite ou interface local antes da decisão dependente. Não solicitar execução a cada commit; agrupar verificações. Não exigir Linux, não instalar dependências automaticamente e não usar Codex por padrão.
+
+## Passagem O1 → O2
+
+Aceite do candidato sintético registrado em decisions.md. #6 pode avançar em análise estática sem dependência de evidência positiva real, com estados indeterminados explícitos. Bricks/Text-ID sem mapeamento comprovado não validam candidato; #7 mantém gate de evidência. Configuração operacional final, aderência ao acervo autorizado, restrições de volume e revisão de segurança permanecem obrigatórias em #9/#10; aprovação O1 não libera uso de dados reais, geração ou distribuição. Testes O2 consolidados no candidato macro de #6, antes de fechamento; #7 exige evidência externa, não pode ser substituída por testes sintéticos.
