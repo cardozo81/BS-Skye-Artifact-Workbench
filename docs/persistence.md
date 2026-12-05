@@ -77,3 +77,8 @@ As projeções de histórico de importação consultam catalog_items reais, incl
 ## OP1 — schema v7 candidato
 
 Migração aditiva sem alterar DDL v1–v6: sql_functional_review por bloco novo, linhas físicas de início/fim/valor (LF, CRLF e CR; offsets originais do lexer), estado de default direto e dois prefixos independentes (SQL e default). Não armazenar payload adicional, não interpretar expressões; linhas/prefixos imutáveis. Carga legada sem classificação fica explicitamente não avaliada, sem backfill ou reanálise automática. Contagem de alertas por bloco, sem duplicar quando ambos os valores têm prefixos. Não é prova de elegibilidade nem substitui cobertura. Gate Windows pendente.
+
+
+## Liberação de análise OP1
+
+Schema permanece v7. Workspace operacional identificado por analysis-workspace.v1 e separado do código e fixtures; não é migração nem conversão automática de bases sintéticas. A prova focada cria dados v7 com fontes da baseline homologada, reabre pela nova entrada e compara conteúdo lógico integral no caso sintético. Política de backup offline, capacidade e retenção em security.md e operational-analysis.md. Não expurgar ou sobrescrever dados.

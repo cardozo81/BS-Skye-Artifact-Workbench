@@ -64,3 +64,8 @@ Na central DS2, o histórico de importações de Definitions inclui tentativas e
 ## OP1 — Relatório de análise funcional
 
 Na revisão concluída, apresentar resumo por arquivo e estado, com acesso a relatório final privado de possíveis expressões Skye: nome/ocorrência do script, bloco, linhas de início/fim e do valor, prefixo, origem SQL/default e estado de revisão. Não transformar aviso de expressão em erro; separar ausência legítima de default (ignorado), default vazio (ignorado), estado indeterminado e falha técnica. Aprofundamento paginado com contexto da versão e do lote, sem repetir dados na tela principal. Não mostrar valores privados em logs. Manter design DS2 e central única; identificar modo operacional de análise, ambiente e bloqueio de geração de modo inequívoco. Nenhuma ação de alteração de SQL nesta entrega.
+
+
+## Análise operacional OP1
+
+Cabeçalho Local · análise e aviso de uso autorizado distinguem a sessão de validação sintética. Launcher INICIAR.cmd abre a mesma central DS2, com catálogo, revisão SQL e auditoria. Sem alterações de fluxo ou nova interface. Geração permanece bloqueada; confirmar experiência local no aceite da #12.

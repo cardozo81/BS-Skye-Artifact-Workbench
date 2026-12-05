@@ -56,3 +56,8 @@ open_analysis_workspace valida separação do repositório antes da criação, p
 ### Capacidade e preservação OP1
 
 Decisão inicial conservadora: máximo de 8 GiB para páginas do arquivo SQLite (não inclui journal, temporários ou outros arquivos), mínimo de 1 GiB livre antes de nova ingestão, além da reserva de staging. Não é garantia de expansão ou de sucesso de escrita; SQLite FULL e falhas devem abortar sem geração. Sem expurgo automático, sem exclusão de originais. Backup offline: encerrar sessão, preservar cópia íntegra de todo o workspace dedicado em destino privado local, sem copiar durante transação, manter controles de acesso e validar reabertura/integridade antes de confiar em restauração. Atualizar código em diretório separado, nunca sobre dados. Capacidade, recuperação e distribuição precisam de aceite Windows; não disponibilizar dados reais no candidato.
+
+
+## OP1 — entrada operacional após aceite sintético
+
+O gate sintético e UI foram aprovados no SHA 27c8588ed3b55eab810438eff416271bc7626c5a. A nova CLI workbench-analysis recusa sessão elevada e usa a mesma segurança NTFS/DACL/staging/SQLite validada. Marca raiz operacional vazia com analysis-workspace.v1 (arquivo privado, conteúdo fixo, sem hardlink/reparse, abertura exclusiva na criação); recusa adoção de raiz não vazia sem marcador e preview não aceita marcador. Não é isolamento de processos do mesmo SID. LOCALAPPDATA define localização padrão, caminho explícito opcional sujeito aos mesmos controles. --verify-only abre e recupera normalmente sem ingestão. Não modificar o marcador, não usar diretórios de originais ou código. Distribuição e aceite real condicionados ao procedimento focado em operational-analysis.md; nenhum gate de geração é dispensado.

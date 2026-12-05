@@ -85,3 +85,8 @@ Central HTML local única e extensível, acesso independente aos módulos e audi
 ### OP1 — estratégia de aceite e distribuição
 
 Candidato único de análise em #12, com migração v7 aditiva e transporte operacional interno exercitado pelo gate sintético. Distribuição candidata via runtime embeddable amd64 oficial, pacote reprodutível e validação integrada. O resultado macro não libera automaticamente uso real: após aprovação Windows e visual, habilitar entrada operacional explicitamente e confirmar prova real local autorizada e preservação em atualização de código; somente então fechar #12 no escopo parcial. #7/#8 permanecem abertas.
+
+
+## Fechamento de OP1
+
+Aceite macro sintético aprovado. Implementar entrada operacional, distribuição parcial versionada e verificação focada de preservação de v7; prova real exclusivamente local após PASS. Não fechar #12 sem aceite específico. #7/#8 continuam abertas, #9/#10 mantêm gates integrais.

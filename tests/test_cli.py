@@ -29,3 +29,6 @@ class CliTests(unittest.TestCase):
     def test_probe_platform(self):
         result = self.run_cli("probe-windows")
         self.assertEqual(result.returncode, 0 if os.name == "nt" else 2)
+
+    def test_analysis_refuses_relative_workspace(self):
+        self.assertEqual(self.run_cli("workbench-analysis","--workspace","relative","--verify-only").returncode,2)

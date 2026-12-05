@@ -39,3 +39,8 @@ Para o aceite consolidado DS2, usar `gate-ds2 --workspace <novo-workspace-sintet
 #12 foi antecipada para operacionalizar Catálogo e Revisão SQL somente leitura, relatório de ausência legítima de default e alertas de possíveis expressões Skye, e distribuição parcial Windows. É escopo planejado, não disponível até o gate próprio de segurança e aceite. #7 permanece aberta por evidências externas indisponíveis; #8 continua bloqueada. Nenhum script real será modificado ou gerado em OP1.
 
 Candidato OP1: comando `gate-op1 --workspace <novo-workspace-sintetico> --manual-ui` e build de aceite Windows amd64 com runtime embutido em `scripts/build-op1.py`; procedimento consolidado `scripts/accept-op1.ps1`. Classificação funcional v7 e relatório de expressões Skye por bloco/linhas são candidatos. Somente fixtures sintéticas até aprovação explícita. Não há comando operacional real, geração ou alteração de scripts.
+
+
+## OP1 — entrada operacional candidata após aceite sintético
+
+O gate OP1 e visual foram aprovados em 27c8588ed3b55eab810438eff416271bc7626c5a. A nova entrada workbench-analysis e o pacote --analysis com INICIAR.cmd dependem do procedimento focado scripts/accept-op1-release.ps1 antes de uso real. Dados permanentes separados do código; sem geração, alteração ou execução SQL. Consulte [Manual de análise local](docs/operational-analysis.md), que prevalece sobre instruções históricas de preview. #12 permanece aberta até aceite operacional; #7/#8 continuam bloqueando geração.

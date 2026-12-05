@@ -49,3 +49,8 @@ Regras funcionais confirmadas pelo proprietário: a ausência comprovada de defa
 Detectar potenciais expressões Skye pelo início literal do texto, após reconhecimento seguro do conteúdo: %{{, %{, %(, (. Usar o prefixo mais específico primeiro. Não executar, validar a linguagem, expandir variáveis, aparar espaços ou classificar como falha por esse motivo. Avaliar valor existente no SQL e default direto associado quando determinável, registrando origem; a expressão no default não significa que o SQL já contém aquele valor. Se a decodificação for incerta, registrar a incerteza. Mostrar revisão humana separadamente de erros técnicos, em relatório privado por arquivo/ocorrência, bloco e linhas de origem. Identidade, contexto/revisão e cobertura permanecem distintos de classificação de conteúdo. OP1 não modifica scripts nem gera saída SQL.
 
 A futura remoção de comentário de bloco específico não é habilitada nesta onda; contrato e limites em generation-contract.md. Modo operacional proposto mantém serviços e persistência compartilhados, sem acesso a bancos, e requer gate de segurança próprio conforme security.md.
+
+
+## Entrada de análise OP1
+
+workbench-analysis é entrada explícita Windows para o mesmo núcleo de análise homologado sinteticamente. Não possui operação de geração nem acesso a bancos. A UI distingue preview, aceite OP1 e análise local autorizada pela configuração da sessão no servidor, não por parâmetro enviado pelo navegador. A identidade do workspace distingue dados permanentes de fixtures. Ver operational-analysis.md e security.md; nenhum motor ou regra de correlação foi modificado nesta transição.
