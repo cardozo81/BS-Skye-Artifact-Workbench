@@ -187,7 +187,8 @@ class Session:
 
     def run(self):
         try:
-            with _open_candidate(self.workspace/"catalog-data",repository_root=self.repository_root,app_version=VERSION) as ops:
+            with _open_candidate(self.workspace/"catalog-data",repository_root=self.repository_root,app_version=VERSION,
+                                 analysis_limits=self.operational) as ops:
                 catalog=CatalogService(ops)
                 correlation=CorrelationService(ops)
                 self.change(phase="ready")
@@ -218,6 +219,9 @@ class Session:
                             context=LoadContext(mode,Environment(request.get("origin")),
                                 Environment(request.get("destination")) if mode is LoadMode.CORRELATION else None)
                             staged=request["_staged"]
+                            if self.operational:
+                                from .analysis_capacity import require_space
+                                require_space(self.workspace)
                             allowed=None if self.operational else verify_workspace(self.workspace,repository_root=self.repository_root)
                             revision=request.get("revision")
                             if revision is not None and (mode is not LoadMode.CORRELATION or request.get("zips")!=[]):

@@ -51,3 +51,8 @@ Separar modo preview (manifesto sintético obrigatório) de modo operacional exp
 ### OP1-A/B candidato interno
 
 open_analysis_workspace valida separação do repositório antes da criação, pin de ancestrais, raiz privada NTFS e somente diretórios dedicados conhecidos. O modo operacional interno não é selecionável por solicitação HTTP nem pela CLI pública; preview mantém manifesto. Preflight JSON valida nome Unicode, tipo, tamanho e orçamento, emite ID aleatório de uso único, não nome no cabeçalho. Nomes idênticos são ocorrências distintas. O servidor calcula SHA-256 durante transferência e novamente no arquivo privado, processamento reconfirma bytes/tamanho; não confundir com hash autenticado do original do cliente. Reset revoga reservas e apaga somente staging controlado. Ainda pendentes política de capacidade/backup, gate real HTTP Windows e distribuição; não liberar uso real.
+
+
+### Capacidade e preservação OP1
+
+Decisão inicial conservadora: máximo de 8 GiB para páginas do arquivo SQLite (não inclui journal, temporários ou outros arquivos), mínimo de 1 GiB livre antes de nova ingestão, além da reserva de staging. Não é garantia de expansão ou de sucesso de escrita; SQLite FULL e falhas devem abortar sem geração. Sem expurgo automático, sem exclusão de originais. Backup offline: encerrar sessão, preservar cópia íntegra de todo o workspace dedicado em destino privado local, sem copiar durante transação, manter controles de acesso e validar reabertura/integridade antes de confiar em restauração. Atualizar código em diretório separado, nunca sobre dados. Capacidade, recuperação e distribuição precisam de aceite Windows; não disponibilizar dados reais no candidato.

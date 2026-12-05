@@ -58,7 +58,7 @@ def _technical_event(api, settings, actor, event: str) -> None:
 
 
 @contextmanager
-def _open_candidate(data_dir: Path, *, repository_root: Path, app_version: str):
+def _open_candidate(data_dir: Path, *, repository_root: Path, app_version: str, analysis_limits=False):
     """Interno: abertura e recuperação só para prova sintética até aceite do gate Windows.
 
     Um processo por diretório. DACL privada e pin de ancestrais reduzem risco de substituição
@@ -115,6 +115,9 @@ def _open_candidate(data_dir: Path, *, repository_root: Path, app_version: str):
             if db.execute("PRAGMA journal_mode").fetchone()[0].lower() != "delete":
                 raise SchemaError("Modo de journal não autorizado.")
             db.execute("PRAGMA synchronous = FULL")
+            if analysis_limits:
+                from ..analysis_capacity import limit_database
+                limit_database(db)
             if db.execute("PRAGMA quick_check").fetchall() != [("ok",)] or db.execute("PRAGMA foreign_key_check").fetchone():
                 raise SchemaError("Integridade SQLite não confirmada.")
             migrate(db)
