@@ -59,3 +59,8 @@ DS2-E/F candidato: filtros nomeados podem ser aplicados novamente; a seleção e
 O transporte candidato agora processa os bytes recebidos, mantendo a exigência de manifesto sintético. A consulta de vínculos por bloco mostra versão do lote, raiz fora do lote ou estado indeterminado; nenhum vínculo autoriza geração. O layout utiliza os tokens DS1 com controles de filtro em grade e contador de seleção destacado; revisão visual Windows pendente.
 
 Na central DS2, o histórico de importações de Definitions inclui tentativas em ambos os módulos, sem dados de execução SQL ou registros virtuais de reutilização; falhas, cancelamentos e execuções de ZIP ficam acessíveis. Navegação lateral inclui acesso direto aos lotes, ícones vetoriais locais e diálogos de nome/descrição. Revisão visual Windows obrigatória.
+
+
+## OP1 — Relatório de análise funcional
+
+Na revisão concluída, apresentar resumo por arquivo e estado, com acesso a relatório final privado de possíveis expressões Skye: nome/ocorrência do script, bloco, linhas de início/fim e do valor, prefixo, origem SQL/default e estado de revisão. Não transformar aviso de expressão em erro; separar ausência legítima de default (ignorado), default vazio (ignorado), estado indeterminado e falha técnica. Aprofundamento paginado com contexto da versão e do lote, sem repetir dados na tela principal. Não mostrar valores privados em logs. Manter design DS2 e central única; identificar modo operacional de análise, ambiente e bloqueio de geração de modo inequívoco. Nenhuma ação de alteração de SQL nesta entrega.

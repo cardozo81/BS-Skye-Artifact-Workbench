@@ -67,3 +67,10 @@ Baseline funcional homologada: `71a8a5caf26de02ce5384cbdce4c27488c71ece3`, Windo
 3. **Retorno único**: compartilhar somente o contrato técnico autorizado, estados PASS/FAIL/UNKNOWN e contagens sanitizadas. Preservar evidência original localmente. Não compartilhar identificadores de infraestrutura, exemplos corporativos, DDL integral ou payloads. Se algum metadado não puder sair do ambiente, registrar UNKNOWN e manter gate pendente. E09 só pode ser desenhada após confirmação dos insumos E01–E05.
 
 Não há mudança de código, migração, geração, conexão ao banco ou novo teste nesta retomada documental. A #7 não é uma onda de geração e permanece aberta enquanto o contrato efetivo e a prova real estiverem incompletos. A #8 continua bloqueada. Se a evidência externa for indisponível, registrar a indisponibilidade; qualquer reordenamento das entregas independentes exige decisão explícita, sem dispensar o gate.
+
+
+## Insumos indisponíveis e sequência aprovada
+
+MySQL informado pelo proprietário, versão 8.4 provável e não confirmada. Demais informações técnicas do destino indisponíveis; não há novo par real correspondente. Texto/número em value_field descrevem conteúdo funcional, não comprovam tipo, capacidade, regras de conversão ou charset. Forma lexical de função geradora não prova comportamento efetivo; não fixar uma função hipotética nem substituir a expressão observada. E01–E05, E07–E09 pendentes; E06 integrada no subconjunto sintético. Instruções funcionais confirmadas sobre ausência legítima de default, possível expressão Skye e comentário específico constam em architecture.md e generation-contract.md. Elas não substituem o gate técnico. Não usar nova análise do mesmo acervo para fabricar evidência positiva.
+
+#12 (OP1) antecipada por decisão do proprietário para entregar análise local independente, com gate próprio de segurança e aceite parcial. #7 permanece aberta; #8 permanece bloqueada. Não é necessário obter dados do SGBD para catalogar e relatar estados não conclusivos; não inferir equivalência, elegibilidade ou codec. Retomar o gate externo quando houver evidência nova autorizada.

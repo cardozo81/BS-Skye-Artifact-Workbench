@@ -15,8 +15,9 @@ Alvo exclusivo: Windows 11 / Python 3.13, execução offline e portátil. As dec
 | O1 | [#5](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/5) | Gate O1 — Validação integrada e candidato Catálogo | #4 candidata revisada |
 | O2 | [#6](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/6) | F3-04 — SQL Engine e correlação estática limitada | #5 concluída |
 | O2 | [#11](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/11) | DS2 — Catálogo unificado, filtros e lotes reutilizáveis, upload e UX premium | #6 concluída; independente da evidência externa |
+| O2 | [#12](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/12) | OP1 — Operacionalização local, relatório de análise e distribuição parcial Windows | #6 e #11 concluídas; independente de #7 |
 | O2 | [#7](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/7) | F2-P02.02B/03 — Evidências de dialeto, codec e correlação positiva | #6 concluída; #11 antes do fechamento |
-| O3 | [#8](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/8) | F3-06 — Revisão, aprovação e Generation Engine controlado | #7 concluída |
+| O3 | [#8](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/8) | F3-06 — Revisão, aprovação e Generation Engine controlado | #7 e #12 concluídas |
 | O4 | [#9](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/9) | F3-07 — Distribuição portátil Windows | #8 concluída |
 | O4 | [#10](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/issues/10) | F4-01 — Validação integrada, segurança e aceite final | #9 concluída |
 
@@ -74,3 +75,8 @@ Central HTML local única e extensível, acesso independente aos módulos e audi
 ## Replanejamento DS2
 
 #11 é a próxima unidade executável, antes do encerramento de #7. A correção de upload e o refinamento estrutural do Catálogo/lotes são independentes do gate semântico externo. #7 permanece aberta para evidências e validação E06; não antecipar #8 nem fechar #7 por aceite de UX ou lote sintético. Entregar #11 em macro integrada, com plano físico revisto, testes de risco, migração e aceite Windows/browser; atualizar documentos e eliminar código substituído. Depois concluir o gate #7 quando houver evidência suficiente. #8 depende de #7 concluída e #11 aceita. Não há execução concorrente.
+
+
+## Replanejamento OP1 — decisão aprovada pelo proprietário
+
+#7 bloqueada por evidência externa indisponível; hipótese MySQL 8.4 não confirmada. O próximo lote executável é #12, entrega macro independente e sem geração. A fila acima prevalece sobre os registros históricos de ordem. #12 reúne segurança operacional, importação local, relatório funcional e distribuição parcial; os sublotes A–E e critérios detalhados estão na issue. #9 continua responsável pela distribuição do escopo integral e deve reutilizar a entrega parcial, não duplicar infraestrutura. #10 é homologação final, não substituída por OP1. Após #12, retomar #7 quando houver insumos autorizados, sem repetir provas antigas. Não fechar #7/#8 para contornar dependências. A liberação de dados reais para análise requer gate próprio de segurança e aceite explícito; a geração continua proibida. A decisão de escopo de geração segue generation-contract.md e não é parte de OP1.

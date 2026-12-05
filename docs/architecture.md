@@ -40,3 +40,12 @@ A consulta `catalog_versions` usa ocorrências ZIP bem-sucedidas e o snapshot PR
 DS2-E/F candidato: LotService centraliza filtros, rascunhos, confirmação e reuso; a projeção effective_catalog_items mantém o escopo explícito da revisão nos relatórios e na análise estrutural, sem buscar outras versões. A associação N:N observada deriva dos blocos e raízes no escopo congelado; a cobertura global continua indeterminada. O fluxo combinado legado permanece disponível para importação, sem fabricar lotes retrospectivos. Ver persistence.md.
 
 O fluxo browser candidato usa staging privado e descritores de fonte; a mesma ingestão processa fonte local ou recebida sem duplicar motores. O hash recebido não substitui o hash recalculado na análise. Retenção binária SQL privada separada de ocorrência e elegibilidade; ZIP original não é modificado. Uso real e geração bloqueados.
+
+
+## OP1 — Classificação funcional e análise operacional
+
+Regras funcionais confirmadas pelo proprietário: a ausência comprovada de default no atributo identificado não é erro; ignorar o bloco para eventual geração. Default vazio também não autoriza ativação. Distinguir esses casos de atributo ausente, colisão ou referência de default não resolvida, que permanecem indeterminados. Valor preenchido, incluindo zero, false ou espaços, não é vazio nem deve ser sobrescrito. NULL não é literal vazio. Texto e número são categorias de negócio, não prova do tipo físico de value_field.
+
+Detectar potenciais expressões Skye pelo início literal do texto, após reconhecimento seguro do conteúdo: %{{, %{, %(, (. Usar o prefixo mais específico primeiro. Não executar, validar a linguagem, expandir variáveis, aparar espaços ou classificar como falha por esse motivo. Avaliar valor existente no SQL e default direto associado quando determinável, registrando origem; a expressão no default não significa que o SQL já contém aquele valor. Se a decodificação for incerta, registrar a incerteza. Mostrar revisão humana separadamente de erros técnicos, em relatório privado por arquivo/ocorrência, bloco e linhas de origem. Identidade, contexto/revisão e cobertura permanecem distintos de classificação de conteúdo. OP1 não modifica scripts nem gera saída SQL.
+
+A futura remoção de comentário de bloco específico não é habilitada nesta onda; contrato e limites em generation-contract.md. Modo operacional proposto mantém serviços e persistência compartilhados, sem acesso a bancos, e requer gate de segurança próprio conforme security.md.
