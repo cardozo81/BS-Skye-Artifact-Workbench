@@ -64,9 +64,9 @@ def run(inputs,workspace,repo,count):
     expected_success=count+(2 if count==40 else 0)
     expected_failed=int(count==40)
     total_bytes=sum(p.stat().st_size for p in paths)
-    with open_analysis_workspace(workspace,repo) as private:
+    with open_analysis_workspace(workspace,repo,released=True) as private:
         with open_stage(private) as stage:
-            session=Session(private,repo,stage,operational=True)
+            session=Session(private,repo,stage,operational=True,released=True)
             with LocalServer(session,{},stage) as server:
                 session.worker.start()
                 thread=Thread(target=server.serve_forever,daemon=True)
