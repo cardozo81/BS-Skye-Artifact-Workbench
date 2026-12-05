@@ -75,10 +75,26 @@ def _directory_preflight(stream: BinaryIO, size: int, limits: IngestLimits):
 
 def _member_key(info: zipfile.ZipInfo):
     name = info.orig_filename
-    if (not name or "\x00" in name or "\\" in name or name.startswith("/")
+    # isreserved() removes a drive prefix before testing components.
+    # ZIP member names must not contain any drive/ADS colon or backslash.
+    if (not name or "\x00" in name or "\\" in name or ":" in name or name.startswith("/")
             or any(ord(c) < 32 for c in name)):
         raise IngestError("ZIP_PATH")
-    parts = name.rstrip("/").split("/")
+    # Alternate Unicode path fields can override the effective filename after
+    # ZipInfo preserves orig_filename. Use exactly one authoritative name.
+    if info.filename != name:
+        raise IngestError("ZIP_PATH_ALIAS")
+    extra = info.extra
+    while extra:
+        if len(extra) < 4:
+            raise IngestError("ZIP_EXTRA_FIELD")
+        field, length = struct.unpack_from("<HH", extra)
+        if length > len(extra) - 4:
+            raise IngestError("ZIP_EXTRA_FIELD")
+        if field in (0x0001, 0x7075):
+            raise IngestError("ZIP_PATH_ALIAS" if field == 0x7075 else "ZIP_UNSUPPORTED")
+        extra = extra[4 + length:]
+    parts = name.removesuffix("/").split("/")
     if any(not p or p in (".", "..") or ntpath.isreserved(p) for p in parts):
         raise IngestError("ZIP_PATH")
     mode = (info.external_attr >> 16) & 0xffff

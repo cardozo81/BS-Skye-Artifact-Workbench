@@ -1,4 +1,5 @@
 import io
+import struct
 import unittest
 import zipfile
 from dataclasses import replace
@@ -12,6 +13,20 @@ def fixture(entries, method=zipfile.ZIP_DEFLATED):
         for name, content in entries:
             archive.writestr(name, content)
     return stream
+
+
+def raw_name_fixture(name):
+    """Escreve bytes de nome nos dois cabeçalhos sem normalização do host."""
+    encoded = name.encode("ascii")
+    placeholder = "x" * len(encoded)
+    raw = bytearray(fixture([(placeholder, "<r/>")]).getvalue())
+    central = raw.index(b"PK\x01\x02")
+    local_length = struct.unpack_from("<H", raw, 26)[0]
+    central_length = struct.unpack_from("<H", raw, central + 28)[0]
+    assert local_length == central_length == len(encoded)
+    raw[30:30 + local_length] = encoded
+    raw[central + 46:central + 46 + central_length] = encoded
+    return io.BytesIO(raw)
 
 
 class IngestionTests(unittest.TestCase):
@@ -28,9 +43,11 @@ class IngestionTests(unittest.TestCase):
         self.assertEqual("".join(e.text for e in events if e.kind=="text"), " 0 false & x ")
 
     def test_invalid_names_and_collisions(self):
-        for name in ("../x.xml", "/x.xml", "C:/x.xml", "a\\x.xml", "CON.xml", "x.xml:stream"):
-            with self.subTest(name=name), self.assertRaises(IngestError):
-                self.inspect([(name, "<r/>")])
+        for name in ("../x.xml", "/x.xml", "C:/x.xml", "C:x.xml", "a\\x.xml",
+                     "CON.xml", "x.xml:stream", "a//x.xml", "x.xml\x00", "a//"):
+            with self.subTest(name=name), self.assertRaisesRegex(IngestError, "^ZIP_PATH$"):
+                inspect_archive(raw_name_fixture(name), lambda e: None,
+                                budget=BatchBudget(IngestLimits()))
         with self.assertRaises(IngestError):
             self.inspect([("A.xml", "<r/>"), ("a.xml", "<r/>")])
         with self.assertRaises(IngestError):
@@ -74,3 +91,16 @@ class IngestionTests(unittest.TestCase):
             inspect_archive(io.BytesIO(raw),lambda e:None,budget=BatchBudget(IngestLimits()))
         with self.assertRaises(IngestError):
             self.inspect([("a.xml",'<r attr="'+("x"*8192)+'"/>')],replace(IngestLimits(),max_token_bytes=1024,chunk_bytes=512))
+
+
+    def test_unicode_path_alias_and_valid_nested_name(self):
+        import zlib
+        info = zipfile.ZipInfo("safe.xml")
+        alias = b"other.xml"
+        payload = struct.pack("<BI", 1, zlib.crc32(b"safe.xml")) + alias
+        info.extra = struct.pack("<HH", 0x7075, len(payload)) + payload
+        with self.assertRaisesRegex(IngestError, "^ZIP_PATH_ALIAS$"):
+            self.inspect([(info, "<r/>")])
+        result, events = self.inspect([("folder/", b""), ("folder/safe.xml", "<r/>")])
+        self.assertEqual(result.xml_members, 1)
+        self.assertTrue(all(e.member == "folder/safe.xml" for e in events))
