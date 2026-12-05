@@ -20,12 +20,14 @@ def default_type_label(info):
     return label
 
 
-def fields(db, load, after=0, snapshot=None, *, artifact=None, default_state=None):
+def fields(db, load, after=0, snapshot=None, *, artifact=None, default_state=None, default_type=None):
+    if default_type is not None and (type(default_type) is not str or default_type not in DEFAULT_TYPES):
+        raise ValueError("Filtro de tipo provável inválido.")
     if default_state is not None and default_state not in ('PRESENT','EMPTY','ABSENT','UNRESOLVED','AMBIGUOUS','INDETERMINATE'):
         raise ValueError("Filtro de Default Value inválido.")
     if load is None and artifact is None:
         raise ValueError("Selecione uma versão ou carga.")
-    rows=db.execute("""SELECT e.node_id,c.original_name,coalesce(b.value,'—'),coalesce(a.value,'—'),
+    sql="""SELECT e.node_id,c.original_name,coalesce(b.value,'—'),coalesce(a.value,'—'),
                 e.uuid,e.identity_state,coalesce(d.state,'INDETERMINATE'),
                 CASE WHEN d.value_node_id IS NULL THEN NULL ELSE
                     (SELECT substr(group_concat(piece,''),1,?) FROM
@@ -40,8 +42,22 @@ def fields(db, load, after=0, snapshot=None, *, artifact=None, default_state=Non
         AND c.state='SUCCEEDED' AND e.kind='ProductPolicyAttribute'
         AND e.node_id>? AND (? IS NULL OR s.id=?)
         AND (? IS NULL OR coalesce(d.state,'INDETERMINATE')=?)
-        ORDER BY e.node_id LIMIT ?""",(PREVIEW,PREVIEW,load,load,artifact,artifact,after,snapshot,snapshot,default_state,default_state,PAGE)).fetchall()
-    return [(*row[:8],default_type_label(classify_default(db,row[6],row[8]))) for row in rows]
+        ORDER BY e.node_id LIMIT ?"""
+    # Apply the type filter to the entire selected scope, not just the first
+    # displayed page. Advance by node ID and retain at most PAGE matches.
+    result=[]
+    while True:
+        rows=db.execute(sql,(PREVIEW,PREVIEW,load,load,artifact,artifact,after,
+                            snapshot,snapshot,default_state,default_state,PAGE)).fetchall()
+        for row in rows:
+            info=classify_default(db,row[6],row[8])
+            if default_type is None or info["kind"]==default_type:
+                result.append((*row[:8],default_type_label(info)))
+                if len(result)==PAGE:
+                    return result
+        if len(rows)<PAGE:
+            return result
+        after=rows[-1][0]
 
 
 def field_detail(db, node):
@@ -193,11 +209,11 @@ def catalog_versions(db, *, after=0, search=None, root=None, origin=None, day=No
     return [(*row[:6],format_utc(row[6]),*row[7:]) for row in rows]
 
 
-def catalog_fields(db, artifact, after=0, *, default_state=None):
+def catalog_fields(db, artifact, after=0, *, default_state=None, default_type=None):
     if db.execute("""SELECT 1 FROM load_artifacts a JOIN catalog_items c ON c.artifact_id=a.id
         WHERE a.id=? AND a.kind='DEFINITION_ZIP' AND c.state='SUCCEEDED'""",(artifact,)).fetchone() is None:
         raise ValueError("Versão Definition inexistente.")
-    return fields(db,None,after,artifact=artifact,default_state=default_state)
+    return fields(db,None,after,artifact=artifact,default_state=default_state,default_type=default_type)
 
 
 def catalog_history(db, *, after=0):
