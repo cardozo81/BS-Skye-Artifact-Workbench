@@ -19,7 +19,7 @@ from .windows import WindowsControlError
 from .domain.contracts import LoadMode, LoadContext, Environment
 from .persistence.storage import _open_candidate
 from .reporting import report_rows
-from .review_plan import review_reasons, review_scripts, review_blocks, review_block_detail
+from .review_plan import review_reasons, review_scripts, review_blocks, review_block_detail, attribute_diagnosis, reuse_options, compare_reviews
 from .web_queries import fields, field_detail, properties, text_preview, literal_piece, batch_review, audit_overview, element_attributes, artifact_versions, catalog_versions, catalog_fields, catalog_selection_fields, catalog_history, catalog_attempts, catalog_history_executions, PAGE
 from .timekeeping import format_utc
 from .config import IngestLimits
@@ -117,9 +117,15 @@ def query(ops, catalog, correlation, request):
     if method in ("fields","items","batch","scripts","sql_coverage","definition_coverage","root_coverage","sql_roots","block_links","expression_alerts","executions","audit"):
         if ops._db.execute("SELECT mode FROM loads WHERE id=?",(key,)).fetchone()!=(mode.value,):
             raise ValueError("Carga não pertence ao módulo.")
-    if method in ("review_reasons","review_scripts","review_blocks","review_block_detail"):
+    if method in ("review_reasons","review_scripts","review_blocks","review_block_detail","attribute_diagnosis","reuse_options","compare_reviews"):
         if mode is not LoadMode.CORRELATION or ops._db.execute("SELECT mode FROM loads WHERE id=?",(key,)).fetchone()!=("CORRELATION",):
             raise ValueError("Revisão SQL inexistente.")
+        if method=="attribute_diagnosis":
+            return attribute_diagnosis(ops._db,key)
+        if method=="reuse_options":
+            return reuse_options(ops._db,key,after)
+        if method=="compare_reviews":
+            return compare_reviews(ops._db,identifier(request.get("source")),key)
         if method=="review_reasons":
             return review_reasons(ops._db,key)
         if method=="review_scripts":
@@ -201,7 +207,7 @@ class Session:
 
     def request_cancel(self):
         state=self.status()
-        if state["phase"]=="busy" and state.get("operation")=="ingest":
+        if state["phase"]=="busy" and state.get("operation") in ("ingest","reanalyze"):
             self.cancel.set()
 
     def run(self):
@@ -234,6 +240,17 @@ class Session:
                                 result=lots.revise(request.get("id"))
                             else:
                                 raise ValueError("Operação inválida.")
+                        elif request["op"]=="reanalyze":
+                            if not self.released:
+                                raise SelectionError("Reanálise retida disponível somente na análise operacional.")
+                            from .analysis_capacity import require_space
+                            require_space(self.workspace)
+                            source=identifier(request.get("source"))
+                            result=correlation.reanalyze_retained(source,identifier(request.get("revision")),
+                                progress=lambda done,total:self.change(done=done,total=total),
+                                cancelled=self.cancel.is_set)
+                            result={"load":result.load_id,"succeeded":result.succeeded,"failed":result.failed,
+                                    "cancelled":result.cancelled}
                         elif request["op"]=="ingest":
                             mode=LoadMode(request.get("mode"))
                             context=LoadContext(mode,Environment(request.get("origin")),
@@ -487,7 +504,9 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Finalize ou cancele a operação antes de sair.")
                 self.server.closing=True
                 value={"ok":True}
-            elif op in ("ingest","query","lot"):
+            elif op in ("ingest","query","lot","reanalyze"):
+                if op=="reanalyze" and not getattr(session,"released",False):
+                    raise ValueError("Operação indisponível.")
                 if op=="ingest":
                     zips,scripts=req.get("zips",[]),req.get("scripts",[])
                     if type(zips) is not list or type(scripts) is not list:
