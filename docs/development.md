@@ -111,3 +111,10 @@ Proprietário aprovou versão 4ae7254a44d191b9391169ab680243bb934283b5: Windows 
 ## OP2-A — aceite focal de diagnóstico
 
 Base aceita 8f43e91d86ce5136015f3fe77f8b2dfc51ffe90c: Windows Python 3.13.14/SQLite 3.50.4, 27/27 testes focados, pacote reproduzível, manifesto, isolamento e preservação v7 PASS, consulta multi-Definition aprovada. O procedimento scripts/accept-op2-review.ps1 agrupa test_review_plan.py, test_recovered_shape.py e test_web.py, distribuição versionada e abertura do acervo preservado. Verificar caso positivo sintético (apenas candidato), raiz fora do escopo, atributo ausente, versão alternativa, nome divergente de UUID, Text-ID, revisão humana do default e ausência de escrita. Consultar revisão operacional já registrada, sem reimportação; informar somente contagens por motivo, sem payloads ou identidades. Não repetir benchmark de volume por consulta. Geração e confirmação semântica real permanecem bloqueadas.
+
+
+## Verificação independente de integridade OP2-R2
+
+Testes isolados: `python -m unittest discover -s tests -p test_byte_verification.py` e `python -m unittest discover -s tests -p test_source_preflight.py`, com src no PYTHONPATH conforme ambiente de desenvolvimento. Foram executados 12 casos no ambiente Python 3.13.5/SQLite 3.46.1, PASS, sem dados privados e sem código de geração. O teste de replay usa estruturas sintéticas e SQLite em memória; não substitui integração com o parser do projeto.
+
+No próximo aceite macro Windows de candidato funcional, incluir ambos os arquivos e `test_review_plan.py` (três novos casos de replay: ordem de ocorrências de mesmo conteúdo, fonte ausente/corrompida, UTF-16 BOM/CRLF). Não exigir execução isolada na máquina do proprietário agora. Sem mudança de ingestão ou schema, não repetir volume nesta etapa. Integração Windows e validação real do escopo continuam pendentes.
