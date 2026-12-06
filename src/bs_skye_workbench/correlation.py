@@ -1,17 +1,19 @@
 """Correlação estática provisória; nenhuma decisão de geração é possível."""
 import io
+import hashlib
 from dataclasses import dataclass
 import re
 
 from .catalog import CatalogService, Cancelled
 from .functional_review import default_expression, sql_expression, source_lines
-from .lots import LotService
-from .domain.contracts import LoadContext, LoadMode
+from .lots import LotService, SelectionError
+from .domain.contracts import LoadContext, LoadMode, Environment
 from .operational import ExecutionState
 from .sql_static import SqlUnsupported, SqlLimits, analyze_sql
 from .timekeeping import utc_now
 from .transport import open_local_source
 from .sources import normalize_source
+from .config import IngestLimits
 from .windows import WindowsControlError
 
 
@@ -71,6 +73,40 @@ def _review_observed(db,load,block,details):
 
 
 @dataclass(frozen=True, slots=True)
+class RetainedScript:
+    """Reference to the original import occurrence; never a filesystem path."""
+    artifact: int
+    name: str
+    original_path: str | None
+    digest: str
+    size: int
+
+    def matches(self,digest,size):
+        return self.digest==digest and self.size==size
+
+
+def retained_inventory(db,load):
+    if type(load) is not int or not 0<load<2**63:
+        raise SelectionError("Carga de origem inválida.")
+    context=db.execute("SELECT definition_origin,sql_destination FROM loads WHERE id=? AND mode='CORRELATION'",(load,)).fetchone()
+    if context is None:
+        raise SelectionError("Carga de origem não pertence à revisão SQL.")
+    rows=db.execute("""SELECT i.id,i.original_name,i.state,a.id,a.content_sha256,c.size_bytes,
+           length(r.payload),a.original_name,a.original_path,a.kind,a.load_id
+        FROM sql_items i LEFT JOIN load_artifacts a ON a.id=i.artifact_id
+        LEFT JOIN artifact_contents c ON c.sha256=a.content_sha256
+        LEFT JOIN retained_sql_sources r ON r.content_sha256=a.content_sha256
+        WHERE i.load_id=? ORDER BY i.ordinal LIMIT ?""",(load,IngestLimits().max_files+1)).fetchall()
+    return context,rows
+
+
+def retained_available(row):
+    return (row[2] in ("INDETERMINATE","UNSUPPORTED") and row[3] is not None
+            and row[9]=="SQL_SCRIPT" and row[1]==row[7]
+            and type(row[5]) is int and 0<row[5]<=SqlLimits().max_bytes and row[5]==row[6])
+
+
+@dataclass(frozen=True, slots=True)
 class CorrelationResult:
     load_id: int
     succeeded: int
@@ -104,9 +140,36 @@ class CorrelationService:
         load=LotService(self.ops).create_review(revision,destination)
         return self._analyze(load,scripts,0,0,0,0,progress=progress,cancelled=cancelled)
 
-    def _analyze(self,load,scripts,offset,prior_success,prior_failed,prior_cancelled,*,progress,cancelled):
+    def _retained_bytes(self,source):
+        row=self.db.execute("SELECT payload FROM retained_sql_sources WHERE content_sha256=?",(source.digest,)).fetchone()
+        if row is None or not source.matches(hashlib.sha256(row[0]).hexdigest(),len(row[0])):
+            raise SqlUnsupported("SQL_RETAINED_INTEGRITY")
+        return row[0]
+
+    def reanalyze_retained(self,source_load,revision,*,progress=lambda done,total:None,cancelled=lambda:False):
+        context,rows=retained_inventory(self.db,source_load)
+        if not 1<=len(rows)<=self.catalog.limits.max_files or not all(retained_available(r) for r in rows):
+            raise SelectionError("Nem todos os scripts da carga possuem fonte retida válida. Importe as fontes faltantes em nova revisão.")
+        if len({r[3] for r in rows})!=len(rows):
+            raise SelectionError("Ocorrências repetidas na seleção de fontes.")
+        detail=LotService(self.ops).detail(revision)["revision"]
+        if detail[6]!="CONFIRMED" or detail[4]!=context[0]:
+            raise SelectionError("Escolha lote confirmado do mesmo ambiente de origem.")
+        scripts=tuple(RetainedScript(r[3],r[1],r[8],r[4],r[5]) for r in rows)
+        # Check every source before creating a new load; at most one BLOB in memory.
+        for script in scripts:
+            if cancelled():
+                raise SelectionError("Reanálise cancelada antes de criar carga.")
+            try:
+                self._retained_bytes(script)
+            except SqlUnsupported:
+                raise SelectionError("Integridade da fonte SQL retida não confirmada.") from None
+        load=LotService(self.ops).create_review(revision,Environment(context[1]))
+        return self._analyze(load,scripts,0,0,0,0,progress=progress,cancelled=cancelled,reused=True)
+
+    def _analyze(self,load,scripts,offset,prior_success,prior_failed,prior_cancelled,*,progress,cancelled,reused=False):
         total=offset+len(scripts)
-        run=self.ops.start_execution(load,"CORRELATION_SQL_ANALYSIS")
+        run=self.ops.start_execution(load,"CORRELATION_SQL_REANALYSIS" if reused else "CORRELATION_SQL_ANALYSIS")
         success=failed=stopped=0
         def check():
             if cancelled():
@@ -119,15 +182,18 @@ class CorrelationService:
                 item=self.db.execute("SELECT id FROM sql_items WHERE load_id=? AND ordinal=?",(load,ordinal)).fetchone()[0]
                 try:
                     check()
-                    with self.opener(path.path) as stream:
-                        stream.seek(0,2)
-                        size=stream.tell()
-                        if not 0<size<=SqlLimits().max_bytes:
-                            raise SqlUnsupported("SQL_FILE_SIZE")
-                        stream.seek(0)
-                        raw=stream.read(SqlLimits().max_bytes+1)
-                    if len(raw)!=size:
-                        raise SqlUnsupported("SQL_SOURCE_CHANGED")
+                    if reused:
+                        raw=self._retained_bytes(path)
+                    else:
+                        with self.opener(path.path) as stream:
+                            stream.seek(0,2)
+                            size=stream.tell()
+                            if not 0<size<=SqlLimits().max_bytes:
+                                raise SqlUnsupported("SQL_FILE_SIZE")
+                            stream.seek(0)
+                            raw=stream.read(SqlLimits().max_bytes+1)
+                        if len(raw)!=size:
+                            raise SqlUnsupported("SQL_SOURCE_CHANGED")
                     analysis=analyze_sql(io.BytesIO(raw),check_cancel=check)
                     lines=source_lines(raw,analysis.encoding,analysis.blocks)
                     if not path.matches(analysis.sha256,analysis.size_bytes):
@@ -140,8 +206,12 @@ class CorrelationService:
                         retained=self.db.execute("SELECT payload FROM retained_sql_sources WHERE content_sha256=?",(analysis.sha256,)).fetchone()
                         if retained is None or retained[0]!=raw:
                             raise SqlUnsupported("SQL_RETAINED_CONTENT_CONFLICT")
-                        artifact=self.db.execute("""INSERT INTO load_artifacts(load_id,content_sha256,ordinal,kind,source_kind,original_name,original_path)
-                            VALUES (?,?,?,'SQL_SCRIPT',?,?,?)""",(load,analysis.sha256,ordinal,path.kind,path.name,path.original_path)).lastrowid
+                        if reused:
+                            artifact=path.artifact
+                            self.ops._audit(load,"SQL_SOURCE_REUSED",utc_now(),run)
+                        else:
+                            artifact=self.db.execute("""INSERT INTO load_artifacts(load_id,content_sha256,ordinal,kind,source_kind,original_name,original_path)
+                                VALUES (?,?,?,'SQL_SCRIPT',?,?,?)""",(load,analysis.sha256,ordinal,path.kind,path.name,path.original_path)).lastrowid
                         for block_no,block in enumerate(analysis.blocks,1):
                             val,guard=block.value_field,block.guard
                             block_id=self.db.execute("""INSERT INTO sql_blocks(item_id,ordinal,marker_start,marker_end,statement_start,statement_end,state,code,
