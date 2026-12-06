@@ -105,7 +105,7 @@ def _member_key(info: zipfile.ZipInfo):
     return "/".join(unicodedata.normalize("NFC", p).casefold() for p in parts)
 
 
-def _xml_parser(member: str, emit: Callable[[XmlEvent], None], limits: IngestLimits):
+def _xml_parser(member: str, emit, limits: IngestLimits):
     parser = expat.ParserCreate(namespace_separator="}")
     parser.SetParamEntityParsing(expat.XML_PARAM_ENTITY_PARSING_NEVER)
     depth = nodes = 0
@@ -117,8 +117,8 @@ def _xml_parser(member: str, emit: Callable[[XmlEvent], None], limits: IngestLim
         # that sentinel as a return to byte zero of the entire document.
         nonlocal observed_index
         index=parser.CurrentByteIndex
-        if index >= 0:
-            observed_index=max(observed_index,index)
+        if index > observed_index:
+            observed_index = index
 
     def token_limit():
         return limits.max_history_token_bytes if history_document else limits.max_token_bytes
@@ -151,27 +151,30 @@ def _xml_parser(member: str, emit: Callable[[XmlEvent], None], limits: IngestLim
         nodes += 1
         if depth > limits.max_depth or nodes > limits.max_nodes or len(attrs) > limits.max_attributes:
             raise IngestError("XML_STRUCTURE_LIMIT")
-        if len(name) + sum(len(k) + len(v) for k, v in attrs.items()) > token_limit():
+        size = len(name)
+        if attrs:
+            size += sum(len(k) + len(v) for k, v in attrs.items())
+        if size > token_limit():
             raise IngestError("XML_TOKEN_LIMIT")
-        emit(XmlEvent(member, "start", name, tuple(attrs.items())))
+        emit(member, "start", name, attrs, "", size)
 
     def end(name):
         nonlocal depth
         observe()
-        emit(XmlEvent(member, "end", name))
+        emit(member, "end", name)
         depth -= 1
 
     def chars(value):
         observe()
         if len(value) > token_limit():
             raise IngestError("XML_TOKEN_LIMIT")
-        emit(XmlEvent(member, "text", text=value))
+        emit(member, "text", text=value)
 
     def namespace(prefix, uri):
         observe()
         if len(prefix or "") + len(uri or "") > token_limit():
             raise IngestError("XML_TOKEN_LIMIT")
-        emit(XmlEvent(member, "namespace", prefix or "", text=uri or ""))
+        emit(member, "namespace", prefix or "", text=uri or "")
 
     def ignored(*parts):
         observe()
@@ -253,6 +256,13 @@ def _member_chunks(stream, archive, info, boundary, limits, check_cancel):
 
 def inspect_archive(stream: BinaryIO, emit: Callable[[XmlEvent], None], *, budget: BatchBudget, check_cancel=lambda: None) -> ArchiveResult:
     """A posse do stream permanece no transporte; o consumidor deve tratar eventos como provisórios até o retorno."""
+    def event(member, kind, name="", attrs=None, text="", size=0):
+        emit(XmlEvent(member, kind, name, tuple(attrs.items()) if attrs else (), text))
+    return stream_archive(stream, event, budget=budget, check_cancel=check_cancel)
+
+
+def stream_archive(stream: BinaryIO, emit, *, budget: BatchBudget, check_cancel) -> ArchiveResult:
+    """Emit validated fields synchronously. Attribute mappings are borrowed only during start."""
     limits = budget.limits
     stream.seek(0, 2)
     size = stream.tell()
@@ -320,7 +330,7 @@ def inspect_archive(stream: BinaryIO, emit: Callable[[XmlEvent], None], *, budge
                 if parser:
                     parser.Parse(b"",True)
                     xml_count += 1
-                    emit(XmlEvent(info.filename,"document_end"))
+                    emit(info.filename, "document_end")
     except (zipfile.BadZipFile, EOFError, NotImplementedError, expat.ExpatError, zlib.error, UnicodeError, LookupError) as exc:
         raise IngestError("ZIP_OR_XML_INVALID") from None
     if not xml_count:

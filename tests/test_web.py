@@ -10,7 +10,7 @@ from pathlib import Path
 from threading import Thread
 
 from bs_skye_workbench.upload_stage import StageStore
-from bs_skye_workbench.web_local import LocalServer, authorized, identifier, selected_paths, query, MAX_REQUEST
+from bs_skye_workbench.web_local import LocalServer, Session, authorized, identifier, selected_paths, query, MAX_REQUEST
 from bs_skye_workbench.web_queries import fields, field_detail, batch_review, audit_overview, artifact_versions, catalog_versions, catalog_fields
 from bs_skye_workbench.catalog import CatalogService
 from bs_skye_workbench.correlation import CorrelationService
@@ -23,6 +23,21 @@ from bs_skye_workbench.gate_o1 import ROOT, ATTRIBUTE
 
 
 class RequestContracts(unittest.TestCase):
+    def test_cancel_status_scoped_to_active_job(self):
+        session = Session(None, None, None)
+        session.change(phase="ready")
+        session.submit({"op":"ingest"})
+        session.queue.get_nowait()
+        session.change(stage="xml", nodes=2000)
+        session.request_cancel()
+        self.assertTrue(session.status()["cancelling"])
+        session.change(phase="done")
+        session.submit({"op":"query"})
+        session.request_cancel()
+        self.assertFalse(session.cancel.is_set())
+        for key in ("cancelling", "stage", "nodes"):
+            self.assertNotIn(key, session.status())
+
     def test_host_origin_and_token(self):
         host="127.0.0.1:12345"
         headers={"Host":host,"Origin":"http://"+host,"Authorization":"Bearer test"}

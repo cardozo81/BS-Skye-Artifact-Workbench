@@ -115,3 +115,64 @@ class CatalogTests(unittest.TestCase):
         self.assertGreater(metrics[0]["observed_nodes"],0)
         self.assertEqual(metrics[1]["observed_nodes"],0)
         self.assertEqual(self.db.execute("SELECT count(*) FROM load_artifacts").fetchone(),(1,))
+
+    def test_scalar_cardinality_fragments_and_namespace(self):
+        uid = "ABCDEF01-1234-5678-ABCD-000000000000"
+        split = uid[:8]+"<![CDATA["+uid[8:]+"]]>"
+        cases = [
+            ("", "ABSENT"), ("<UUID/>", "EMPTY"), ("<UUID>bad</UUID>", "INDETERMINATE"),
+            (f"<UUID>{uid} </UUID>", "INDETERMINATE"), ("<UUID><x/></UUID>", "INDETERMINATE"),
+            ("<UUID/><UUID/>", "AMBIGUOUS"), (f"<x:UUID>{uid}</x:UUID>", "ABSENT"),
+            (f"<UUID>{split}</UUID>", "PRESENT"),
+        ]
+        extra = '<Group xmlns:x="urn:other">' + "".join(
+            f"<ProductText>{xml}</ProductText>" for xml, _ in cases) + "</Group>"
+        self.data["a.zip"] = sample(extra=extra)
+        self.assertEqual(self.load("a.zip").succeeded, 1)
+        rows = self.db.execute("""SELECT identity_state,uuid FROM definition_entities
+            WHERE kind='ProductText' ORDER BY node_id""").fetchall()
+        self.assertEqual(rows, [(state, uid.lower() if state=="PRESENT" else None) for _, state in cases])
+
+    def test_direct_defaults_and_reference_cardinality(self):
+        relation = f"<DefinitionValueRelation><DefinitionValueUUID>{VALUE}</DefinitionValueUUID></DefinitionValueRelation>"
+        base = sample("literal")
+        for xml, expected in (
+            (base.replace(relation, ""), "ABSENT"),
+            (base.replace(relation, relation*2), "AMBIGUOUS"),
+            (base.replace("</DefinitionValueUUID>", "</DefinitionValueUUID><DefinitionValueUUID/>"), "AMBIGUOUS"),
+            (base.replace("<Value>literal</Value>", "<x:Value xmlns:x='urn:x'/>"), "ABSENT"),
+            (base.replace("</Value>", "</Value><Value/>"), "AMBIGUOUS"),
+            (sample("<Nested/>"), "INDETERMINATE"),
+            (sample(ref="bad"), "INDETERMINATE"),
+            (sample(ref=""), "EMPTY"),
+            (sample(ref=VALUE[:10]+"<![CDATA["+VALUE[10:]+"]]>"), "PRESENT"),
+            (sample(extra=f"<Unknown><UUID>{VALUE}</UUID></Unknown>"), "AMBIGUOUS"),
+        ):
+            with self.subTest(state=expected):
+                self.data["d.zip"] = xml
+                self.assertEqual(self.load("d.zip").succeeded, 1)
+                row = self.db.execute("SELECT state,value_node_id FROM attribute_defaults ORDER BY node_id DESC LIMIT 1").fetchone()
+                self.assertEqual((row[0], row[1] is not None), (expected, expected=="PRESENT"))
+
+    def test_cancel_after_flush_and_during_resolution(self):
+        self.data["a.zip"] = sample(extra="<Extra/>"*4000)
+        for stage in ("xml", "resolution"):
+            events = []
+            self.catalog.report_stage = lambda name, nodes: events.append((name, nodes))
+            result = self.catalog.ingest(self.ctx, [self.base/"a.zip"],
+                cancelled=lambda: bool(events and events[-1][0]==stage))
+            self.assertEqual(result.cancelled, 1)
+            self.assertGreater(events[-1][1], 0)
+            self.assertLess(len(events), 10)
+            for table in ("snapshots", "xml_nodes", "definition_entities", "load_artifacts"):
+                self.assertEqual(self.db.execute("SELECT count(*) FROM "+table).fetchone(), (0,))
+            self.assertEqual(self.catalog.items(result.load_id)[0][-2:], ("CANCELLED", "CANCELLED"))
+            self.assertFalse(self.db.in_transaction)
+
+    def test_relation_order_across_kinds_and_batches(self):
+        extra = "<ProductTextRelation/>" + "<DefinitionValueRelation/>"*520 + "<ProductTextRelation/>"
+        self.data["a.zip"] = sample(extra=extra)
+        self.assertEqual(self.load("a.zip").succeeded, 1)
+        rows = self.db.execute("SELECT kind,relation_node_id FROM definition_relations ORDER BY id").fetchall()
+        self.assertEqual([kind for kind, _ in rows], ["DefinitionValueRelation"]*521+["ProductTextRelation"]*2)
+        self.assertEqual(rows, sorted(rows))

@@ -1,10 +1,15 @@
 # OP2-FINAL: only the outstanding synthetic performance/capacity/browser gate.
 # No install, regression, build, operational workspace access or real imports.
 [CmdletBinding()]
-param([Parameter(Mandatory=$true)][string]$PythonExe)
+param([Parameter(Mandatory=$true)][string]$PythonExe,
+      [ValidatePattern('^[0-9a-fA-F]{40}$')][string]$Op3Commit)
 $ErrorActionPreference='Stop'
 $Baseline='bd20701f8ce63cce74a227bd925b9b030d9a118e'
 $Candidate='4e0544d6ae4b9e826e5856a641a27e413cc556f9'
+if ($Op3Commit) {
+    $Candidate=$Op3Commit
+    $Baseline='00dbdd64fd7f01413250bdcf4580ee23bca4ddda'
+}
 $PythonExe=(Resolve-Path -LiteralPath $PythonExe).Path
 $principal=[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
 if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Use non-elevated PowerShell.' }
@@ -62,6 +67,7 @@ try {
     Write-Host '=== 1 - GERACAO EXCLUSIVAMENTE SINTETICA ==='
     & $PythonExe $bench --generate --inputs $inputs
     if ($LASTEXITCODE -ne 0) { throw 'Fixture generation failed.' }
+    if (-not $Op3Commit) {
     $baselineZip=Join-Path $base 'baseline-source.zip'
     $baselinePath=Join-Path $base 'baseline-source'
     & git -C $repo archive --format=zip "--output=$baselineZip" $Baseline
@@ -91,6 +97,7 @@ try {
         candidate_reopen_seconds=$new.reopen_seconds
     }
     Write-Host ($comparison | ConvertTo-Json -Compress)
+    }
     $scale=Invoke-Benchmark -Label '4 - CANDIDATE ESCALA 43 OCORRENCIAS' -Source $repo -Workspace (Join-Path $base 'perf-scale') -Count 40
     if ($scale.compressed_bytes -le 300*1MB -or $scale.motw_python_http -ne 'PASS') {
         throw 'Scale volume or HTTP probe not demonstrated.'

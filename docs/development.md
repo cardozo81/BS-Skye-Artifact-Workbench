@@ -156,3 +156,46 @@ A CI 47704114593 de 4e0544d6ae4b9e826e5856a641a27e413cc556f9: 101/101 testes foc
 Executar somente `scripts/accept-op1-perf-remaining.ps1 -PythonExe <Python-3.13.14>` com PowerShell 5.1 não elevado e sessões anteriores fechadas para reduzir interferência nas medições. Script fixa baseline bd20701f8ce63cce74a227bd925b9b030d9a118e e candidato funcional 4e0544d6ae4b9e826e5856a641a27e413cc556f9; usa bench-op1-perf.py já existente e três workspaces sintéticos exclusivos. Exige 8 GiB livres no volume temporário (pré-requisito do gerador, não garantia de espaço suficiente). Gera 40 ZIPs comprimidos >300 MiB, compara quatro ZIPs idênticos por bytes/contagem de nós, verifica 43 ocorrências em escala (42 sucessos, 1 inválida), métricas, reabertura e originais; registra razão de tempos sem impor meta arbitrária. Não usar comparação se qualquer etapa falhar. A seguir abre uma sessão exclusivamente sintética separada, com as duas sondas MOTW de bytes iguais. Confirmar resultado observado no navegador sem remover marca, conferir default e encerrar. Verificação de bytes/ADS e reabertura sintética ao final. A prova HTTP Python não é prova do navegador; política de segurança pode impedir acesso e deve ser registrada sem bypass.
 
 Não reinstala aplicação, não refaz pacote/regressão, não reimporta nem consulta workspace real. Os diagnósticos ficam em diretórios temporários novos, sem expurgo automático. Retornar somente JSONs agregados, códigos PASS/FAIL e resultado manual; não publicar caminhos, nomes ou arquivos reais. PASS dos invariantes técnicos não comprova adequação do tempo percebido; avaliar medições com o proprietário antes de encerrar #12. Nenhuma mudança no runtime; procedimento novo revisado estaticamente, execução Windows ainda pendente.
+
+## OP3-PERFORMANCE
+
+Usar PowerShell 5.1 Windows amd64 sem elevação e Python 3.13.14 com SQLite 3.50.4. Antes de executar, conferir o blob de scripts/accept-op3.ps1 com o publicado pelo orquestrador e fornecer o SHA completo revisado da main. Executar na raiz com os valores locais de $sha, $python e $runtime definidos.
+
+```powershell
+.\scripts\accept-op3.ps1 -ExpectedCommit $sha -PythonExe $python -RuntimeZip $runtime
+```
+
+O procedimento clona a main em diretório temporário novo, exige SHA, ancestralidade, blob e árvore limpa, roda testes focados, compara dois builds, confere manifesto e isolamento, reabre uma base sintética v7 da baseline e compara bases novas. Se omitido o ZIP do runtime, baixa o oficial com SHA-256 fixado. Rede apenas na preparação. Reservar espaço para os dois pares de bases, runtime, originais e temporários. Os diretórios sintéticos ficam preservados. Qualquer falha invalida a comparação. O procedimento não abre o acervo do operador, não instala nem substitui a versão aceita.
+
+Só após revisão, incluir -IncludeScaleAndMotw na mesma chamada para acrescentar ao candidato a escala histórica de 43 ocorrências e a seleção manual das duas sondas no navegador. Registrar eventual recusa sem remover ADS. A opção reaproveita o procedimento anterior e omite sua antiga comparação de quatro ZIPs. Sem a opção, as duas provas permanecem pendentes. Um PASS técnico não concede aceite de tempo percebido, geração ou fechamento da #12.
+
+### Reprodução e interpretação
+
+scripts/bench-op3.py gera deterministamente quatro ZIPs e quatro SQLs com --generate 137934 em diretório inexistente passado como argumento posicional. Para repetir a amostra menor, usar 14000. Para casos negativos, usar 500 e --edges. Reutilizar os mesmos arquivos com --workspace apontando para diretório inexistente diferente em cada processo e PYTHONPATH apontando somente para src da revisão avaliada. A base fixa é 00dbdd64fd7f01413250bdcf4580ee23bca4ddda. A versão injetada nos dois serviços é OP3-benchmark. A medição abrange CorrelationService.ingest a partir de descritores de fonte com hash e tamanho, sem transferência HTTP, abertura, reabertura ou cálculo do comparador. O pico é o working set máximo do processo até o retorno da importação.
+
+O comparador percorre todas as tabelas por rowid e inclui tipos, ordem, identificadores, bytes, proveniência, auditoria e resumo da correlação. Apenas created_utc de loads e resumo, started_utc, finished_utc e duration_ms de executions e occurred_utc de audit_events são voláteis. Preserva nulidade nas tabelas. Exige igualdade SHA-256 da projeção, estabilidade dos originais e do arquivo SQLite após reabertura com quick_check e foreign_key_check.
+
+Usar --diagnostic separadamente em amostra pequena. cProfile, trace SQLite e amostragem do journal interferem nos tempos. A contagem de trace inclui disparos repetidos de triggers, enquanto changes mede linhas modificadas. O tamanho amostrado do journal é limite inferior. Temporários em memória entram no pico do processo. Os tempos por seção incluem entrega de chunks, CRC, Expat, callbacks e flushes intermediários, excluindo document_end. Custos próprios do profiler auxiliam a localizar leitura, hash, descompressão e preparação de linhas. O residual de archive_ms menos sqlite_flush_ms e resolution_ms agrupa esses custos. Não somar componentes novamente ao total.
+
+### Evidência de engenharia OP3-A em 06/12/2026
+
+Windows 11 amd64 sem elevação, Python 3.13.14, SQLite 3.50.4. Quatro ZIPs com 43.990.281 bytes, 119.276.068 expandidos, quatro SQLs com 13.220 bytes, 12 membros XML, 1.660.800 nós (1.103.544 CURRENT, 551.732 HISTORY, 5.524 COMMENTS), 416.568 atributos, 1.245.581 fragmentos e quatro declarações de namespace. Oito sucessos por execução, 20 blocos, 275.880 ocorrências UUID, 275.896 entidades, 137.940 relações, 137.944 defaults e 4.153.726 alterações SQLite. Igualdade nas 28 tabelas e no resumo em cada par.
+
+| Mediana de três execuções | Base | OP3 | Redução |
+|---|---:|---:|---:|
+| Processamento total | 213,206 s | 73,656 s | 65,45% |
+| ZIP inclusivo | 212,829 s | 72,746 s | 65,82% |
+| Flush SQLite | 57,470 s | 28,645 s | 50,16% |
+| Resolução | 109,084 s | 28,812 s | 73,59% |
+| Residual XML/ZIP | 43,544 s | 15,289 s | 64,89% |
+| Demais operações | 0,377 s | 0,910 s | aumento de 141,30% |
+| Pico de memória | 46,45 MiB | 46,64 MiB | aumento de 0,40% |
+| Banco | 433.111.040 bytes | 432.988.160 bytes | 0,03% |
+
+Medianas independentes por linha. Tempos totais por par em segundos (base → OP3) de 49,756 → 24,216, 215,103 → 73,656 e 213,206 → 86,073. Houve grande variação no host. A primeira dupla antecede a importação do módulo de apoio ao profiling. A execução OP3 de 85,189 s da segunda dupla foi repetida para igualar essa importação entre os processos. A comparação da amostra de 168.662 nós em três pares deu medianas de 5,213 → 2,504 s. Nenhuma dessas medições permite prever a duração dos arquivos do proprietário.
+
+Diagnóstico separado com 6.424 nós e os seis estados (8 ABSENT, 8 EMPTY, 508 PRESENT, 4 INDETERMINATE, 8 AMBIGUOUS, 4 UNRESOLVED) equivalente. Trace de SELECT 13.438 → 286 e de INSERT 16.143 → 4.267, com quatro instruções WITH na candidata. Journal amostrado de 246.752 → 226.232 bytes. A consulta antiga ordenava filhos e materializava DISTINCT. O novo percurso de UUID usa o índice por snapshot/nome, a chave do pai e buscas cobertas por pai/nome e nó/seq. As consultas adicionais de texto ordenado ficam restritas aos UUIDs fragmentados.
+
+Experimentos exploratórios com 8.192 registros e cache de 16 MiB não demonstraram vantagem estável que justificasse aumentar os limites. Grupos SQL de 16, 64 e 128 linhas reduziram o trabalho por chamada. A escolha de 64 limita parâmetros e conserva o orçamento de memória. A avaliação sequencial deixou cerca de quatro quintos do tempo nos componentes de escrita e resolução. Mantido um escritor sem processos auxiliares, pois serializar eventos em filas limitadas no Windows acrescentaria cópias, espera e coordenação de cancelamento, ordem e rollback sem ganho demonstrado.
+
+Regressão local de 167 testes aprovada, sintaxe JS válida e prova HTTP sintética combinada com oito sucessos, progresso, limpeza e reabertura. O procedimento recusou SHA incorreto no PowerShell 5.1. Aceite macro do SHA publicado, experiência visual, MOTW e escala de 43 ocorrências permanecem pendentes na #12.

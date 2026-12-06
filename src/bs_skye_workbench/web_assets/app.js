@@ -57,7 +57,7 @@ function lock(value){
     lockedControls.clear();
   }
 }
-async function job(req){
+async function job(req,files=[]){
   if(busy)throw Error("Já existe uma operação em andamento.");
   lock(true);ingesting=req.op==="ingest"||req.op==="reanalyze";
   const verifying=req.op==="verify_sources";
@@ -68,8 +68,15 @@ async function job(req){
   try{const start=await api(req);for(;;){const s=await api({op:"status"});if(s.job!==start.job)throw Error("Contexto da operação alterado.");
     if(s.phase==="done"){$("status").replaceChildren();return ingesting?{...s.result,processing_ms:Math.round(performance.now()-started),file_metrics:s.file_metrics||[]}:s.result;}
     if(s.phase==="error"||s.phase==="fatal")throw Error(s.message);
-    if(s.total){progress.max=s.total;progress.value=s.done;label.textContent="Arquivos concluídos: "+s.done+" de "+s.total+(s.done<s.total?" · Processando arquivo "+(s.done+1):"")+" · "+Math.floor((performance.now()-started)/1000)+" s";}
-    else if(ingesting){label.textContent="Preparando e processando arquivos… · "+Math.floor((performance.now()-started)/1000)+" s";}
+    const elapsed=Math.floor((performance.now()-started)/1000)+" s";
+    if(s.total){
+      progress.max=s.total;progress.value=s.done;
+      const stages={zip:"Verificando ZIP",xml:"Lendo e gravando XML",resolution:"Resolvendo referências",finalize:"Concluindo ZIP",sql:"Analisando SQL"};
+      const current=s.done<s.total?" · "+(stages[s.stage]||(verifying?"Verificando":"Processando"))+" · Arquivo "+(s.done+1)+(files[s.done]?" · "+files[s.done].name:""):"";
+      const nodes=s.nodes?" · "+s.nodes.toLocaleString("pt-BR")+" nós observados":"";
+      label.textContent="Arquivos concluídos: "+s.done+" de "+s.total+current+nodes+" · "+elapsed;
+    }else if(ingesting||verifying){label.textContent="Preparando… · "+elapsed;}
+    if(s.cancelling)label.textContent="Cancelamento solicitado · "+label.textContent;
     await pause();
   }}finally{ingesting=false;lock(false);}
 }
@@ -185,10 +192,11 @@ function prepare(){
     const origin=o.value,destination=d?.value||null;
     if(!confirm("Processar "+nz+" ZIP(s), origem "+origin+(d?" e "+ns+" SQL(s), destino "+destination:"")+"? Os originais não serão modificados."))return;
     const transferStart=performance.now();
-    const ids=await uploadFiles([...zi.files,...si.files]);
+    const files=[...zi.files,...si.files];
+    const ids=await uploadFiles(files);
     const transferMs=Math.round(performance.now()-transferStart);
     const zips=ids.slice(0,nz),scripts=ids.slice(nz);
-    const result=await job({op:"ingest",mode,origin,destination,zips,scripts});
+    const result=await job({op:"ingest",mode,origin,destination,zips,scripts},files);
     load=result.load;loadLabel="Carga "+load+" | "+origin+(d?" → "+destination:"");stack=[];await openView(mode==="CORRELATION"?"report":"items",load,0,{},false);
     showImportTiming(result,transferMs);
   },"primary");
@@ -203,7 +211,7 @@ function showImportTiming(result,transferMs){
     el("p","Preparação/transferência: "+secs(transferMs)+" · Processamento: "+secs(result.processing_ms)));
   const details=el("details");details.append(el("summary","Detalhes de desempenho desta sessão"));
   details.append(el("p","Arquivo por ordem de importação ZIP. O tempo do arquivo inclui leitura, hash, parser, SQLite e resolução; flush e resolução são componentes, não tempos adicionais. Os detalhes não são armazenados no histórico.","muted"));
-  if(result.file_metrics.length)details.append(table(["Ordem ZIP","Estado","Total","Leitura/análise XML","Flush SQLite","Resolução","Nós observados"],
+  if(result.file_metrics.length)details.append(table(["Ordem ZIP","Estado","Total","ZIP completo (inclui flush e resolução)","Flush SQLite","Resolução","Nós observados"],
     result.file_metrics.map(m=>[m.ordinal,m.state,secs(m.total_ms),secs(m.archive_ms),secs(m.sqlite_flush_ms),secs(m.resolution_ms),m.observed_nodes]),null,[1]));
   root.append(details);$("status").replaceChildren(root);
 }
@@ -702,7 +710,7 @@ async function prepareLotReview(id){
   area="module";mode="CORRELATION";load=null;current=null;stack=[];
   title("Nova revisão SQL","Lote "+r[2]+" · revisão "+r[5]+" · origem "+r[4]+". "+detail.members.length+" versões reutilizadas.");
   const c=card("Scripts de destino"),[dl,d]=envSelect("Ambiente de destino");c.append(dl);const si=fileList(c,".sql");$("screen").append(c);
-  const run=btn("Analisar scripts",async()=>{if(!confirm("Analisar "+si.files.length+" script(s) usando a composição congelada?"))return;const transferStart=performance.now();const scripts=await uploadFiles(si.files);const transferMs=Math.round(performance.now()-transferStart);const result=await job({op:"ingest",mode:"CORRELATION",origin:r[4],destination:d.value,revision:id,zips:[],scripts});load=result.load;loadLabel="Carga "+load+" | "+r[4]+" → "+d.value;await openView("report",load,0,{},false);showImportTiming(result,transferMs);},"primary");
+  const run=btn("Analisar scripts",async()=>{if(!confirm("Analisar "+si.files.length+" script(s) usando a composição congelada?"))return;const transferStart=performance.now();const files=[...si.files],scripts=await uploadFiles(files);const transferMs=Math.round(performance.now()-transferStart);const result=await job({op:"ingest",mode:"CORRELATION",origin:r[4],destination:d.value,revision:id,zips:[],scripts},files);load=result.load;loadLabel="Carga "+load+" | "+r[4]+" → "+d.value;await openView("report",load,0,{},false);showImportTiming(result,transferMs);},"primary");
   function check(){run.disabled=!d.value||!si.files.length||si.files.length>maxFiles;}si.onchange=check;d.onchange=check;check();$("screen").append(run,btn("← Escolher outro lote",()=>lotList(0,true)));
 }
 async function workspaceAudit(after=0){

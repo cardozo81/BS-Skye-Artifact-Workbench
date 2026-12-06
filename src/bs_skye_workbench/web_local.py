@@ -218,6 +218,7 @@ class Session:
         with self.lock:
             if self.state["phase"]=="busy" and self.state.get("operation") in ("ingest","reanalyze","verify_sources"):
                 self.cancel.set()
+                self.state["cancelling"] = True
 
     def run(self):
         try:
@@ -308,8 +309,15 @@ class Session:
                                 self.change(file_metrics=list(file_metrics))
                             catalog.report_metric=report_metric
                             correlation.catalog.report_metric=report_metric
-                            options={"progress":lambda done,total:self.change(done=done,total=total),
-                                     "cancelled":self.cancel.is_set}
+                            def report_stage(stage_name, nodes):
+                                self.change(stage=stage_name, nodes=nodes)
+                            def progress(done, total):
+                                stage_name = "zip" if done < len(zips) else "sql" if done < total else "finish"
+                                self.change(done=done, total=total, stage=stage_name, nodes=0)
+                            catalog.report_stage = correlation.catalog.report_stage = report_stage
+                            if revision is not None:
+                                progress(0, len(scripts))
+                            options={"progress":progress, "cancelled":self.cancel.is_set}
                             if revision is not None:
                                 if LotService(ops).detail(identifier(revision))["revision"][4]!=context.definition_origin.value:
                                     raise SelectionError("Origem informada não corresponde ao lote confirmado.")

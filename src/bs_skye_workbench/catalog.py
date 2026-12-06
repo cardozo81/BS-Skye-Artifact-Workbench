@@ -1,13 +1,12 @@
 """Catálogo local: persistência incremental e resolução semântica por snapshot."""
 from dataclasses import dataclass
 import re
-import sqlite3
+from itertools import batched, chain
 from time import perf_counter
-from uuid import UUID
 
 from .config import IngestLimits
 from .domain.contracts import LoadContext, LoadMode
-from .ingestion import BatchBudget, IngestError, XmlEvent, inspect_archive
+from .ingestion import BatchBudget, IngestError, stream_archive
 from .operational import ExecutionState, OperationalService
 from .timekeeping import utc_now
 from .transport import open_local_source
@@ -47,14 +46,16 @@ class SnapshotWriter:
     MAX_ROWS = 2048
     MAX_CHARS = 2 * 1024**2
 
-    def __init__(self, db, item_id):
+    def __init__(self, db, item_id, check, report):
+        self.check, self.report = check, report
+        self.next_report = 0
         self.db, self.item_id = db, item_id
         self.snapshot = None
         self.stack = []
         self.seq = 0
         self.next_id = db.execute("SELECT coalesce(max(id),0)+1 FROM xml_nodes").fetchone()[0]
         self.nodes = []
-        self.pending = {}
+        self.rows = 0
         self.attributes = []
         self.text = []
         self.namespaces = []
@@ -65,16 +66,31 @@ class SnapshotWriter:
         self.node_count = 0
 
     def flush(self):
+        self.check()
         started = perf_counter()
-        self.db.executemany(
-            "INSERT INTO xml_nodes(id,snapshot_id,parent_id,seq,end_seq,namespace,name,section) VALUES (?,?,?,?,?,?,?,?)",
-            self.nodes)
-        self.db.executemany("INSERT INTO xml_attributes VALUES (?,?,?)", self.attributes)
-        self.db.executemany("INSERT INTO xml_text VALUES (?,?,?)", self.text)
-        self.db.executemany("INSERT INTO xml_namespaces VALUES (?,?,?,?)", self.namespaces)
-        self.db.executemany("UPDATE xml_nodes SET end_seq=? WHERE id=?", self.ends)
+        if started >= self.next_report:
+            self.report("xml", self.node_count)
+            self.next_report = started + 0.25
+        for statement, rows, width in (
+            ("INSERT INTO xml_nodes(id,snapshot_id,parent_id,seq,end_seq,namespace,name,section) VALUES ", self.nodes, 8),
+            ("INSERT INTO xml_attributes VALUES ", self.attributes, 3),
+            ("INSERT INTO xml_text VALUES ", self.text, 3),
+            ("INSERT INTO xml_namespaces VALUES ", self.namespaces, 4),
+        ):
+            if not rows:
+                continue
+            one = "(" + ",".join("?" * width) + ")"
+            # Reuse just two statement shapes per table, at most 512 parameters.
+            full = len(rows) // 64 * 64
+            if full:
+                self.db.executemany(statement + ",".join([one] * 64),
+                    (tuple(chain.from_iterable(rows[i:i+64])) for i in range(0, full, 64)))
+            if full < len(rows):
+                self.db.executemany(statement + one, rows[full:])
+        if self.ends:
+            self.db.executemany("UPDATE xml_nodes SET end_seq=? WHERE id=?", self.ends)
         self.nodes.clear()
-        self.pending.clear()
+        self.rows = 0
         self.attributes.clear()
         self.text.clear()
         self.namespaces.clear()
@@ -82,17 +98,17 @@ class SnapshotWriter:
         self.chars = 0
         self.flush_seconds += perf_counter() - started
 
-    def emit(self, event: XmlEvent):
+    def emit(self, member, kind, name="", attrs=None, text="", size=0):
         if self.snapshot is None:
             self.snapshot = self.db.execute("INSERT INTO snapshots(item_id,member_name) VALUES (?,?)",
-                                            (self.item_id,event.member)).lastrowid
+                                            (self.item_id,member)).lastrowid
             self.seq = 0
         self.seq += 1
-        if event.kind == "namespace":
-            self.namespaces.append((self.snapshot,self.seq,event.name,event.text))
-            self.chars += len(event.name) + len(event.text)
-        elif event.kind == "start":
-            ns, name = _qualified(event.name)
+        if kind == "namespace":
+            self.namespaces.append((self.snapshot,self.seq,name,text))
+            self.chars += len(name) + len(text)
+        elif kind == "start":
+            ns, name = _qualified(name) if "}" in name else ("", name)
             parent = self.stack[-1] if self.stack else None
             section = parent[1] if parent else "CURRENT"
             if section == "CURRENT" and name in ("History","Comments"):
@@ -102,118 +118,180 @@ class SnapshotWriter:
             self.node_count += 1
             row = [node,self.snapshot,parent[0] if parent else None,self.seq,None,ns,name,section]
             self.nodes.append(row)
-            self.pending[node] = row
-            self.attributes.extend((node,k,v) for k,v in event.attributes)
-            self.chars += len(ns) + len(name) + sum(len(k)+len(v) for k,v in event.attributes)
+            if attrs:
+                for key, value in attrs.items():
+                    self.attributes.append((node, key, value))
+                self.rows += len(attrs)
+            self.chars += size - bool(ns)
             self.stack.append((node,section))
-        elif event.kind == "text":
+        elif kind == "text":
             if self.stack:
-                self.text.append((self.stack[-1][0],self.seq,event.text))
-                self.chars += len(event.text)
-        elif event.kind == "end":
+                self.text.append((self.stack[-1][0],self.seq,text))
+                self.chars += len(text)
+        elif kind == "end":
             node,_ = self.stack.pop()
-            if node in self.pending:
-                self.pending[node][4] = self.seq
-            else:
-                self.ends.append((self.seq,node))
-        elif event.kind == "document_end":
+            # Current batch is a contiguous suffix of allocated node IDs.
+            offset = node - self.next_id
+            if -offset <= len(self.nodes):
+                self.nodes[offset][4] = self.seq
+                return
+            self.ends.append((self.seq,node))
+        elif kind == "document_end":
             if self.stack:
                 raise IngestError("XML_INCOMPLETE")
             self.flush()
+            self.report('resolution', self.node_count)
             started = perf_counter()
             try:
-                resolve_snapshot(self.db,self.snapshot)
+                resolve_snapshot(self.db, self.snapshot, self.check)
             finally:
                 self.resolution_seconds += perf_counter() - started
             self.snapshot = None
-        if (len(self.nodes)+len(self.attributes)+len(self.text)+len(self.namespaces)+len(self.ends)
-                >= self.MAX_ROWS or self.chars >= self.MAX_CHARS):
+            self.next_report = 0
+            return
+        self.rows += 1
+        if self.rows >= self.MAX_ROWS or self.chars >= self.MAX_CHARS:
             self.flush()
 
 
-def _children(db, node, ns, name):
-    return [r[0] for r in db.execute("SELECT id FROM xml_nodes WHERE parent_id=? AND namespace=? AND name=? ORDER BY seq LIMIT 2",
-                                    (node,ns,name))]
+# Numeric sentinels cannot collide with TEXT in the STRICT xml_text table.
+# Only a single direct child is eligible. The parent/name index supplies
+# cardinality without sorting siblings or multiplying rows by text fragments.
+_UUID_FIELDS = """
+    CASE WHEN c.id IS NULL THEN 0
+         WHEN EXISTS (SELECT 1 FROM xml_nodes WHERE parent_id=p.id AND namespace=''
+                      AND name=c.name LIMIT 1 OFFSET 1) THEN 1
+         WHEN EXISTS (SELECT 1 FROM xml_nodes WHERE parent_id=c.id) THEN 2
+         WHEN EXISTS (SELECT 1 FROM xml_text WHERE node_id=c.id LIMIT 1 OFFSET 1) THEN 3
+         ELSE (SELECT substr(value,1,37) FROM xml_text WHERE node_id=c.id LIMIT 1)
+    END"""
 
 
-def _scalar_state(db, nodes, *, uuid=False):
-    if not nodes:
-        return "ABSENT",None
-    if len(nodes)>1:
-        return "AMBIGUOUS",None
-    node=nodes[0]
-    if db.execute("SELECT 1 FROM xml_nodes WHERE parent_id=? LIMIT 1",(node,)).fetchone():
-        return "INDETERMINATE",None
-    length=db.execute("SELECT coalesce(sum(length(value)),0) FROM xml_text WHERE node_id=?",(node,)).fetchone()[0]
-    if not length:
-        return "EMPTY",None
-    if uuid:
-        if length!=36:
-            return "INDETERMINATE",None
-        value="".join(r[0] for r in db.execute("SELECT value FROM xml_text WHERE node_id=? ORDER BY seq",(node,)))
-        return ("PRESENT",str(UUID(value))) if _UUID.fullmatch(value) else ("INDETERMINATE",None)
-    return "PRESENT",None
+def _identity(db, child, value):
+    if value == 0:
+        return "ABSENT", None
+    if value == 1:
+        return "AMBIGUOUS", None
+    if value == 2:
+        return "INDETERMINATE", None
+    if value == 3:
+        value = ""
+        for part, in db.execute("SELECT substr(value,1,37) FROM xml_text WHERE node_id=? ORDER BY seq", (child,)):
+            value += part
+            if len(value) > 36:
+                return "INDETERMINATE", None
+    if not value:
+        return "EMPTY", None
+    # The strict ASCII shape already fixes all hyphens and hex digits.
+    return ("PRESENT", value.lower()) if _UUID.fullmatch(value) else ("INDETERMINATE", None)
 
 
-def resolve_snapshot(db, snapshot):
-    roots=db.execute("SELECT id,namespace,name FROM xml_nodes WHERE snapshot_id=? AND parent_id IS NULL LIMIT 2",(snapshot,)).fetchall()
-    if len(roots)!=1:
-        raise IngestError("XML_ROOT_INVALID")
-    root,ns,root_name=roots[0]
-    if root_name in ("History","Comments"):
-        if ns:
-            raise IngestError("XML_ROOT_NAMESPACE_UNCONFIRMED")
-        return
-    # Definition is the legacy synthetic root; Product is the recovered shape.
-    if ns or root_name not in ("Product","Definition"):
-        raise IngestError("DEFINITION_ROOT_UNCONFIRMED")
-    state,uuid=_scalar_state(db,_children(db,root,ns,"UUID"),uuid=True)
-    db.execute("UPDATE snapshots SET root_uuid=?,identity_state=? WHERE id=?",(uuid,state,snapshot))
-    # Index every current direct UUID, including unknown element types.
-    # A cross-kind collision is ambiguous; no fallback by name.
-    for (node,) in db.execute("""SELECT DISTINCT p.id FROM xml_nodes p JOIN xml_nodes child
-                ON child.parent_id=p.id AND child.namespace=? AND child.name='UUID'
-                WHERE p.snapshot_id=? AND p.section='CURRENT' AND p.namespace=?""",(ns,snapshot,ns)):
-        ist,uid=_scalar_state(db,_children(db,node,ns,"UUID"),uuid=True)
-        if ist=="PRESENT":
-            db.execute("INSERT INTO definition_uuid_occurrences VALUES (?,?,?)",(node,snapshot,uid))
-    if uuid is not None and db.execute("SELECT count(*) FROM definition_uuid_occurrences WHERE snapshot_id=? AND uuid=?",(snapshot,uuid)).fetchone()[0]!=1:
-        db.execute("UPDATE snapshots SET identity_state='AMBIGUOUS' WHERE id=?",(snapshot,))
-    placeholders=",".join("?" for _ in ENTITY_KINDS)
-    for node,kind in db.execute(f"SELECT id,name FROM xml_nodes WHERE snapshot_id=? AND section='CURRENT' AND namespace=? AND name IN ({placeholders}) ORDER BY id",(snapshot,ns,*ENTITY_KINDS)):
-        est,euuid=_scalar_state(db,_children(db,node,ns,"UUID"),uuid=True)
-        db.execute("INSERT INTO definition_entities VALUES (?,?,?,?,?)",(node,snapshot,kind,euuid,est))
+def _index_identities(db, snapshot, root, check):
+    state, uid = "ABSENT", None
+    kinds = ",".join("?" for _ in ENTITY_KINDS)
+    rows = db.execute(f"""SELECT p.id,CASE WHEN p.name IN ({kinds}) THEN p.name END,c.id,{_UUID_FIELDS}
+        FROM xml_nodes c CROSS JOIN xml_nodes p ON p.id=c.parent_id
+        WHERE c.snapshot_id=? AND c.section='CURRENT' AND c.namespace='' AND c.name='UUID'
+          AND p.section='CURRENT' AND p.namespace=''
+          AND c.id=(SELECT id FROM xml_nodes WHERE parent_id=p.id AND namespace='' AND name='UUID' LIMIT 1)
+        ORDER BY c.id""", (*ENTITY_KINDS, snapshot))
+    for group in batched(rows, 512):
+        check()
+        occurrences, entities = [], []
+        for node, kind, child, raw in group:
+            status, value = _identity(db, child, raw)
+            if node == root:
+                state, uid = status, value
+            if value is not None:
+                occurrences.append((node, snapshot, value))
+            if kind is not None:
+                entities.append((node, snapshot, kind, value, status))
+        if occurrences:
+            db.executemany("INSERT INTO definition_uuid_occurrences VALUES (?,?,?)", occurrences)
+        if entities:
+            db.executemany("INSERT INTO definition_entities VALUES (?,?,?,?,?)", entities)
+    if uid and db.execute("""SELECT 1 FROM definition_uuid_occurrences
+            WHERE snapshot_id=? AND uuid=? AND node_id!=? LIMIT 1""", (snapshot, uid, root)).fetchone():
+        state = "AMBIGUOUS"
+    db.execute("UPDATE snapshots SET root_uuid=?,identity_state=? WHERE id=?", (uid, state, snapshot))
+    for kind in ENTITY_KINDS:
+        check()
+        db.execute("""INSERT INTO definition_entities
+            SELECT n.id,n.snapshot_id,n.name,NULL,'ABSENT' FROM xml_nodes n
+            WHERE n.snapshot_id=? AND n.section='CURRENT' AND n.namespace='' AND n.name=?
+              AND NOT EXISTS (SELECT 1 FROM definition_entities WHERE node_id=n.id)""", (snapshot, kind))
     db.execute("""UPDATE definition_entities AS e SET identity_state='AMBIGUOUS'
                   WHERE snapshot_id=? AND uuid IS NOT NULL AND EXISTS (
                   SELECT 1 FROM definition_uuid_occurrences d WHERE d.snapshot_id=e.snapshot_id
-                  AND d.uuid=e.uuid AND d.node_id!=e.node_id)""",(snapshot,))
-    for kind,(reference,target_kind) in RELATION_TYPES.items():
-        for node,parent in db.execute("SELECT id,parent_id FROM xml_nodes WHERE snapshot_id=? AND section='CURRENT' AND namespace=? AND name=? AND parent_id IS NOT NULL ORDER BY id",(snapshot,ns,kind)):
-            rs,ref=_scalar_state(db,_children(db,node,ns,reference),uuid=True)
-            target=None
-            if rs=="PRESENT":
-                hits=db.execute("SELECT node_id,identity_state FROM definition_entities WHERE snapshot_id=? AND kind=? AND uuid=? LIMIT 2",(snapshot,target_kind,ref)).fetchall()
-                if len(hits)==1 and hits[0][1]=="PRESENT":
-                    target=hits[0][0]
-                else:
-                    rs="AMBIGUOUS" if hits else "UNRESOLVED"
-            db.execute("INSERT INTO definition_relations(snapshot_id,source_node_id,relation_node_id,kind,reference_uuid,target_node_id,state) VALUES (?,?,?,?,?,?,?)",
-                       (snapshot,parent,node,kind,ref,target,rs))
-    for (node,) in db.execute("SELECT node_id FROM definition_entities WHERE snapshot_id=? AND kind='ProductPolicyAttribute'",(snapshot,)):
-        rows=db.execute("SELECT state,target_node_id FROM definition_relations WHERE source_node_id=? AND kind='DefinitionValueRelation' LIMIT 2",(node,)).fetchall()
-        value_node=None
-        if len(rows)>1:
-            ds="AMBIGUOUS"
-        elif not rows:
-            ds="ABSENT"
-        else:
-            ds,target=rows[0]
-            if ds=="PRESENT":
-                children=_children(db,target,ns,"Value")
-                ds,_=_scalar_state(db,children)
-                if ds in ("PRESENT","EMPTY"):
-                    value_node=children[0]
-        db.execute("INSERT INTO attribute_defaults VALUES (?,?,?)",(node,ds,value_node))
+                  AND d.uuid=e.uuid AND d.node_id!=e.node_id)""", (snapshot,))
+
+
+def _relations(db, snapshot, check):
+    # Preserve relation IDs by kind then node ID. All duplicate targets are
+    # already AMBIGUOUS across kinds, so no duplicate can be chosen as PRESENT.
+    for kind, (reference, target_kind) in RELATION_TYPES.items():
+        check()
+        rows = db.execute(f"""SELECT p.id,p.parent_id,c.id,{_UUID_FIELDS}
+            FROM xml_nodes p LEFT JOIN xml_nodes c ON c.id=(
+                SELECT id FROM xml_nodes WHERE parent_id=p.id AND namespace='' AND name=? LIMIT 1)
+            WHERE p.snapshot_id=? AND p.section='CURRENT' AND p.namespace='' AND p.name=?
+              AND p.parent_id IS NOT NULL ORDER BY p.id""", (reference, snapshot, kind))
+        for group in batched(rows, 512):
+            check()
+            params = []
+            for node, parent, child, raw in group:
+                state, ref = _identity(db, child, raw)
+                params.append((snapshot, parent, node, kind, ref, state, target_kind))
+            db.executemany("""INSERT INTO definition_relations
+                (snapshot_id,source_node_id,relation_node_id,kind,reference_uuid,target_node_id,state)
+                SELECT ?1,?2,?3,?4,?5,CASE WHEN e.identity_state='PRESENT' THEN e.node_id END,
+                    CASE WHEN ?6!='PRESENT' THEN ?6 WHEN e.node_id IS NULL THEN 'UNRESOLVED'
+                         ELSE e.identity_state END
+                FROM (SELECT 1) LEFT JOIN definition_entities e
+                  ON e.snapshot_id=?1 AND e.kind=?7 AND e.uuid=?5 LIMIT 1""", params)
+
+
+def _defaults(db, snapshot):
+    db.execute("""WITH resolved AS (
+        SELECT e.node_id, v.id AS value_id,
+            CASE WHEN r.id IS NULL THEN 'ABSENT'
+                 WHEN EXISTS (SELECT 1 FROM definition_relations WHERE source_node_id=e.node_id
+                              AND kind='DefinitionValueRelation' LIMIT 1 OFFSET 1) THEN 'AMBIGUOUS'
+                 WHEN r.state!='PRESENT' THEN r.state
+                 WHEN v.id IS NULL THEN 'ABSENT'
+                 WHEN EXISTS (SELECT 1 FROM xml_nodes WHERE parent_id=r.target_node_id
+                              AND namespace='' AND name='Value' LIMIT 1 OFFSET 1) THEN 'AMBIGUOUS'
+                 WHEN EXISTS (SELECT 1 FROM xml_nodes WHERE parent_id=v.id) THEN 'INDETERMINATE'
+                 WHEN EXISTS (SELECT 1 FROM xml_text WHERE node_id=v.id AND value!='') THEN 'PRESENT'
+                 ELSE 'EMPTY' END AS state
+        FROM definition_entities e
+        LEFT JOIN definition_relations r ON r.id=(SELECT id FROM definition_relations
+            WHERE source_node_id=e.node_id AND kind='DefinitionValueRelation' LIMIT 1)
+        LEFT JOIN xml_nodes v ON v.id=(SELECT id FROM xml_nodes
+            WHERE parent_id=r.target_node_id AND namespace='' AND name='Value' LIMIT 1)
+        WHERE e.snapshot_id=? AND e.kind='ProductPolicyAttribute')
+        INSERT INTO attribute_defaults
+        SELECT node_id,state,CASE WHEN state IN ('PRESENT','EMPTY') THEN value_id END FROM resolved""",
+        (snapshot,))
+
+
+def resolve_snapshot(db, snapshot, check=lambda: None):
+    roots = db.execute("""SELECT id,namespace,name FROM xml_nodes
+        WHERE snapshot_id=? AND parent_id IS NULL LIMIT 2""", (snapshot,)).fetchall()
+    if len(roots) != 1:
+        raise IngestError("XML_ROOT_INVALID")
+    root, ns, root_name = roots[0]
+    if root_name in ("History", "Comments"):
+        if ns:
+            raise IngestError("XML_ROOT_NAMESPACE_UNCONFIRMED")
+        return
+    if ns or root_name not in ("Product", "Definition"):
+        raise IngestError("DEFINITION_ROOT_UNCONFIRMED")
+    _index_identities(db, snapshot, root, check)
+    _relations(db, snapshot, check)
+    check()
+    _defaults(db, snapshot)
+    check()
 
 
 @dataclass(frozen=True,slots=True)
@@ -232,6 +310,7 @@ class CatalogService:
         self.limits=limits
         self.opener=opener
         self.report_metric=report_metric
+        self.report_stage = lambda stage, nodes: None
 
     def ingest(self, context: LoadContext, sources, *, progress=lambda done,total:None, cancelled=lambda:False):
         if context.mode is not LoadMode.CATALOG:
@@ -264,12 +343,14 @@ class CatalogService:
                 try:
                     check()
                     with self.opener(path.path) as source, self.ops._transaction():
-                        writer=SnapshotWriter(self.db,item)
+                        writer=SnapshotWriter(self.db, item, check, self.report_stage)
                         archive_started=perf_counter()
                         try:
-                            result=inspect_archive(source,writer.emit,budget=budget,check_cancel=check)
+                            result=stream_archive(source,writer.emit,budget=budget,check_cancel=check)
                         finally:
                             archive_seconds=perf_counter()-archive_started
+                        check()
+                        self.report_stage('finalize', writer.node_count)
                         expanded=result.expanded_bytes
                         root_counts=dict(self.db.execute("""SELECT n.name,count(*) FROM xml_nodes n JOIN snapshots s ON s.id=n.snapshot_id
                             WHERE s.item_id=? AND n.parent_id IS NULL GROUP BY n.name""",(item,)))
