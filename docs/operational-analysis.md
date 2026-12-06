@@ -24,3 +24,14 @@ Versão funcional aceita por declaração do proprietário: `OP2-analysis-6-cand
 ## Estado OP3 — baseline de análise aceita (06/12/2026)
 
 Substitui as instruções históricas de aceite OP2. Commit de código e pacote aceito: `d3465328b9af9ea409a22d1c60220401692b645c`; nome interno `OP3-PERFORMANCE-candidate`, SHA-256 do ZIP `a1f9cffbff89adad242f250f65bf3b85a1163140a27194a438c2f64df5e33685`. Manter o pacote original e o código anterior em diretórios distintos. Não reconstruir o pacote a partir de HEAD documental posterior. Antes de atualizar, encerrar a sessão, fazer backup privado íntegro do workspace, conferir o hash e extrair o pacote em nova pasta de código; nunca sobrescrever o acervo. Usar o mesmo workspace explicitamente autorizado ou o padrão existente, conforme as regras acima. A validação de upgrade foi sintética, não uma prova de migração de cada acervo privado; não há mudança de schema. Não é necessário repetir importação, benchmark ou regressão para usar este pacote aceito. #12 concluída no escopo parcial de análise; #7 pendente, #8 bloqueada. Distribuição/homologação integral (#9/#10) não realizada.
+
+## Recuperação e conferência independente do pacote OP3 (#13)
+
+O registro `releases/op3-analysis.json` fixa a distribuição de análise já aceita em #12. O utilitário `scripts/release-tools.py` está fora do runtime e não instala, extrai, executa ou modifica o ZIP. Use código do repositório conferido, Python 3.13 e o ZIP de aplicação já construído (não um ZIP de Definition). Exemplo no PowerShell, a partir da raiz do repositório:
+
+```powershell
+py -3.13 -I scripts/release-tools.py verify-package "C:\pasta-privada\OP3-PERFORMANCE-candidate.zip"
+if ($LASTEXITCODE -ne 0) { throw 'Pacote recusado; nao extrair nem executar.' }
+```
+
+O exemplo usa um caminho ilustrativo. Um PASS refere-se somente aos bytes verificados: hash externo fixado, identidade do manifesto, inventário e hashes internos. Não é autenticação por assinatura digital, teste de execução ou validação do workspace. Não usar registro local modificado como fonte de confiança. Se o ZIP aceito tiver sido perdido, recuperar uma cópia íntegra ou reconstruir **no SHA de código aceito**, com o runtime oficial fixado, e exigir o mesmo hash externo; não empacotar HEAD documental posterior como se fosse a versão homologada. Conferir novamente antes de extrair em pasta de código nova, não compartilhada e sem sobrescrever dados. O pacote e os backups continuam privados/localmente controlados. A prova do novo utilitário com o ZIP físico aceito em Windows permanece pendente; não repetir testes macro da aplicação para validar este componente auxiliar.

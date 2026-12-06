@@ -166,3 +166,7 @@ Aceite declarado do visualizador no candidato 4e0544d6ae4b9e826e5856a641a27e413c
 ### OP3-FINAL — aceite e fila remanescente
 
 #12 aceita em 06/12/2026 após desempenho e MOTW, conforme decisions.md e development.md. Baseline operacional de código `d3465328b9af9ea409a22d1c60220401692b645c`. Próxima dependência funcional obrigatória: #7, com insumos externos ainda indisponíveis; não iniciar #8, #9 ou #10 enquanto suas dependências não forem satisfeitas. Manutenção independente da distribuição parcial pode ser explicitamente delimitada sem reabrir o escopo homologado ou considerar a distribuição integral concluída.
+
+### OP4-PARTIAL — manutenção independente da distribuição de análise (#13)
+
+Após #12 concluída, lote de baixo risco explicitamente delimitado: recuperar e verificar os bytes homologados do pacote de análise e os procedimentos Git fixados, sem alterar o runtime, schema ou a versão de aplicação aceita. Registro, utilitário independente, testes focados e manual de recuperação. #13 requer revisão dos blobs, teste sintético e validação focal Windows/ZIP real aceito; não é #9 antecipada nem liberação da #8. Sem nova onda periférica após este lote sem benefício e decisão explícitos. #7 continua dependente de evidência externa e não pode ser fechada por trabalho sintético.

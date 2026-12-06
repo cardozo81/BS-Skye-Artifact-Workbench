@@ -1,0 +1,14 @@
+{
+  "commit": "d3465328b9af9ea409a22d1c60220401692b645c",
+  "package_sha256": "a1f9cffbff89adad242f250f65bf3b85a1163140a27194a438c2f64df5e33685",
+  "kind": "BS_SKYE_OP1_LOCAL_ANALYSIS",
+  "runtime": {
+    "architecture": "amd64",
+    "sha256": "90b4e5b9898b72d744650524bff92377c367f44bd5fbd09e3148656c080ad907",
+    "source": "https://www.python.org/downloads/release/python-31314/",
+    "version": "3.13.14"
+  },
+  "schema": 7,
+  "version": "OP3-PERFORMANCE-candidate",
+  "generation": "BLOCKED"
+}
