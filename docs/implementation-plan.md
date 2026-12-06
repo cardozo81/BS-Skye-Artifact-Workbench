@@ -157,3 +157,8 @@ Incremento final independente de #12 nesta frente: reforçar metadados de proven
 ### OP2-R3-V — visualização SQL por ocorrência
 
 Solicitação explícita após gate técnico Windows 92/92 PASS: visualizador de SQL original com highlight, contagens de blocos comentados e ativos, alertas de revisão dos ativos e linhas. Entregar em #12 sobre fonte retida e lexer compartilhado, sem persistência adicional ou mudança da correlação. A futura apresentação original/saída e contagens de blocos efetivamente descomentados e revisões humanas vinculadas à operação integram #8, dependente dos gates já registrados. Aceite visual focal, sem duplicar diagnósticos de identidade ou volume.
+
+
+### OP2-FINAL — encerramento da entrega parcial
+
+Aceite declarado do visualizador no candidato 4e0544d6ae4b9e826e5856a641a27e413cc556f9. Não abrir novas ondas periféricas. A pendência efetiva de #12 é o gate OP1-PERF: comparação com baseline histórica, escala 43 ocorrências e prova MOTW de navegador, conforme procedimento restante em development.md. Sem nova ingestão real, regressão já aprovada, atualização de runtime ou pacote. Avaliar medições e resultado manual, fechar #12 somente se aceitos. #7 pode receber insumos externos em paralelo à prova sintética, mas continua gate independente. Não iniciar #8 até ambas concluídas. Planejar a entrega de #8 como macro única de codec comprovado, plano congelado, revisão/autorização, transformação restrita, verificação byte a byte, publicação atômica, manifesto/auditoria e visualização original/resultado; implementação permanece bloqueada.

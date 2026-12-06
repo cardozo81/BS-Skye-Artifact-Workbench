@@ -2,9 +2,19 @@
 
 Bancada local de engenharia para catalogar Definitions e correlacioná-las estaticamente com SQL. Windows, offline, Python 3.13 e SQLite. Central HTML local única, com módulos independentes e auditoria transversal sobre um núcleo compartilhado.
 
-## Estado
+## Estado atual
 
-Onda 1: Catálogo sintético aprovado em Windows. Onda 2: análise estática limitada e interface de correlação candidatas aprovadas (#6); regressão de 66 testes e gate de volume no SHA 18a8c4a4bda3fcd8492d3143caf87a4aeeb25478, ajuste visual aprovado no SHA aa893e3c4d7c24b436e0b892aa8ff07490351511. DS2 (#11) aprovado em Windows: 99 testes, gate macro DS2 e aceite funcional/visual no SHA 71a8a5caf26de02ce5384cbdce4c27488c71ece3. #7 é gate externo de evidência semântica e codec; não há candidatos reais confirmados. Não utilizar dados reais pela aplicação candidata, não executar SQL importado e não gerar scripts operacionais. Consulte docs/decisions.md e docs/sql-evidence-gate.md.
+**Análise local Windows:** candidato funcional `OP2-analysis-6-candidate` (`4e0544d6ae4b9e826e5856a641a27e413cc556f9`) com aceite declarado pelo proprietário. Catálogo de Definitions, importação autorizada, lotes, revisão SQL estática, diagnóstico, verificação de fontes retidas, comparação de revisões e visualizador de código com alertas estão disponíveis no modo explícito `workbench-analysis`. O preview sintético continua restrito a fixtures. Distribuição parcial, sem geração e sem acesso a bancos de origem/destino.
+
+| Unidade | Estado |
+|---|---|
+| #6 e #11 | Concluídas, escopo sintético aprovado |
+| #12 | Aceite funcional declarado; gate de capacidade/desempenho OP1-PERF e prova MOTW de navegador ainda pendentes |
+| #7 | Gate externo: contrato efetivo, par real coerente, cobertura e codec pendentes |
+| #8 | Bloqueada: depende de #7 e #12 |
+| #9 e #10 | Dependem da entrega integral |
+
+Use o [manual operacional](docs/operational-analysis.md) para análise local, e [desenvolvimento e testes](docs/development.md) para os gates. Nenhum SQL é executado, alterado ou gerado; não há confirmação de candidatos reais. Dados privados permanecem exclusivamente locais.
 
 ## Documentação
 
@@ -27,20 +37,24 @@ Use `python -m bs_skye_workbench workbench-preview --workspace <workspace-sintet
 
 ### Acervo e importação
 
-Cada importação bem-sucedida de um artefato gera uma versão por ocorrência, independentemente do ambiente e do conteúdo repetido. Consulte Versões importadas na central. O upload candidato processa bytes transferidos em staging privado, exclusivamente de fixtures autorizadas pelo manifesto; a importação arbitrária de dados reais continua bloqueada.
+Cada importação bem-sucedida de um artefato gera uma versão por ocorrência, independentemente do ambiente e do conteúdo repetido. Consulte Versões importadas na central. No preview sintético, o upload exige fixtures autorizadas pelo manifesto. No modo explícito de análise local, o operador pode selecionar arquivos autorizados sob os controles de staging, integridade e capacidade.
 
-O Catálogo passa a abrir no acervo compartilhado de ZIPs bem-sucedidos, com consulta por versão e seleção de sessão. Filtros salvos, lotes versionados e revisão a partir de lote confirmado integram DS2 (#11), homologada no escopo sintético. Upload operacional de arquivos arbitrários permanece bloqueado.
+O Catálogo passa a abrir no acervo compartilhado de ZIPs bem-sucedidos, com consulta por versão e seleção de sessão. Filtros salvos, lotes versionados e revisão a partir de lote confirmado integram DS2 (#11), homologada no escopo sintético. Estas regras de preview não restringem a seleção autorizada no modo de análise local.
 
 Para o aceite consolidado DS2, usar `gate-ds2 --workspace <novo-workspace-sintetico>` após regressão acumulada; depois abrir a central uma única vez no mesmo workspace. Ver docs/development.md e scripts/accept-ds2.ps1. Nenhuma geração operacional está disponível.
 
 
-## Próxima entrega OP1
+## Histórico — entrega OP1
 
 #12 foi antecipada para operacionalizar Catálogo e Revisão SQL somente leitura, relatório de ausência legítima de default e alertas de possíveis expressões Skye, e distribuição parcial Windows. É escopo planejado, não disponível até o gate próprio de segurança e aceite. #7 permanece aberta por evidências externas indisponíveis; #8 continua bloqueada. Nenhum script real será modificado ou gerado em OP1.
 
 Candidato OP1: comando `gate-op1 --workspace <novo-workspace-sintetico> --manual-ui` e build de aceite Windows amd64 com runtime embutido em `scripts/build-op1.py`; procedimento consolidado `scripts/accept-op1.ps1`. Classificação funcional v7 e relatório de expressões Skye por bloco/linhas são candidatos. Somente fixtures sintéticas até aprovação explícita. Não há comando operacional real, geração ou alteração de scripts.
 
 
-## OP1 — entrada operacional candidata após aceite sintético
+## Histórico — entrada operacional OP1
 
 O gate OP1 e visual foram aprovados em 27c8588ed3b55eab810438eff416271bc7626c5a. A nova entrada workbench-analysis e o pacote --analysis com INICIAR.cmd dependem do procedimento focado scripts/accept-op1-release.ps1 antes de uso real. Dados permanentes separados do código; sem geração, alteração ou execução SQL. Consulte [Manual de análise local](docs/operational-analysis.md), que prevalece sobre instruções históricas de preview. #12 permanece aberta até aceite operacional; #7/#8 continuam bloqueando geração.
+
+## Fechamento OP2-FINAL
+
+O procedimento `scripts/accept-op1-perf-remaining.ps1` executa exclusivamente a pendência sintética de desempenho/capacidade e a prova de seleção MOTW no navegador. Compara a baseline histórica à versão funcional aceita e usa workspaces temporários dedicados. Não reinstala, não reabre dados reais e não repete a regressão já aceita. Não confundir PASS automático do benchmark com aceite manual de desempenho ou liberação de geração. Ver docs/development.md e docs/decisions.md.
