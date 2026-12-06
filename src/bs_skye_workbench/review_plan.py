@@ -1,5 +1,8 @@
 """Read-only diagnosis of recorded SQL reviews; no matching by name or generation."""
 from .functional_review import classify_default
+from .correlation import retained_inventory, retained_available
+from .config import IngestLimits
+from .lots import SelectionError
 from .web_queries import PAGE, default_type_label, text_preview
 
 REASONS = {
@@ -159,4 +162,70 @@ def review_block_detail(db,load,block):
             "default_type":default_type_label(info) if info else None,
             "root_suggestions":exact[:10],"root_more":len(exact)>10,
             "name_suggestions":nominal[:10],"name_more":len(nominal)>10,
+            "generation":"BLOCKED"}
+
+
+def attribute_diagnosis(db,load):
+    """Aggregate the specific identity failure without disclosing payloads."""
+    counts={}
+    for root,attribute in db.execute("""SELECT b.root_observed,b.attribute_observed
+        FROM sql_blocks b JOIN sql_items i ON i.id=b.item_id
+        JOIN sql_observed_evidence e ON e.block_id=b.id
+        WHERE i.load_id=? AND e.review_state='ATTRIBUTE_MISSING_OR_AMBIGUOUS'""",(load,)):
+        roots=db.execute("""SELECT s.id,n.id FROM snapshots s
+            JOIN effective_catalog_items c ON c.id=s.item_id
+            JOIN xml_nodes n ON n.snapshot_id=s.id AND n.parent_id IS NULL
+            WHERE c.load_id=? AND c.state='SUCCEEDED' AND s.identity_state='PRESENT'
+            AND s.root_uuid=? AND n.name='Product' AND n.namespace='' LIMIT 2""",(load,root)).fetchall()
+        state="ROOT_NOT_CONFIRMED"
+        if len(roots)==1:
+            sid,rid=roots[0]
+            root_hits=db.execute("SELECT node_id FROM definition_uuid_occurrences WHERE snapshot_id=? AND uuid=? LIMIT 2",(sid,root)).fetchall()
+            if root_hits==[(rid,)]:
+                hits=db.execute("""SELECT e.kind,e.identity_state FROM definition_uuid_occurrences u
+                    LEFT JOIN definition_entities e ON e.node_id=u.node_id
+                    WHERE u.snapshot_id=? AND u.uuid=? LIMIT 2""",(sid,attribute)).fetchall()
+                if not hits:
+                    state="NOT_OBSERVED"
+                elif len(hits)>1:
+                    state="AMBIGUOUS"
+                elif hits[0]!=("ProductPolicyAttribute","PRESENT"):
+                    state="KIND_OR_IDENTITY_MISMATCH"
+                else:
+                    state="HISTORICAL_RESULT_DIFFERS"
+        counts[state]=counts.get(state,0)+1
+    labels={"ROOT_NOT_CONFIRMED":"Raiz não confirmada na consulta atual",
+            "NOT_OBSERVED":"UUID do atributo não encontrado",
+            "AMBIGUOUS":"UUID com mais de uma ocorrência",
+            "KIND_OR_IDENTITY_MISMATCH":"UUID de outro tipo ou identidade divergente",
+            "HISTORICAL_RESULT_DIFFERS":"Resultado histórico diverge da consulta atual"}
+    return [(k,labels[k],v) for k,v in sorted(counts.items())]
+
+
+def reuse_options(db,load,after=0):
+    context,rows=retained_inventory(db,load)
+    eligible=bool(rows) and len(rows)<=IngestLimits().max_files and all(retained_available(r) for r in rows)
+    eligible=eligible and len({r[3] for r in rows})==len(rows)
+    lots=db.execute("""SELECT r.id,l.name,r.revision,
+          (SELECT count(*) FROM definition_lot_members m WHERE m.revision_id=r.id)
+        FROM definition_lot_revisions r JOIN definition_lots l ON l.id=r.lot_id
+        WHERE r.state='CONFIRMED' AND l.origin=? AND r.id>? ORDER BY r.id LIMIT ?""",
+        (context[0],after,PAGE)).fetchall()
+    return {"origin":context[0],"destination":context[1],"eligible":eligible,
+            "scripts":[(r[0],r[1],r[2],r[3],r[10],"AVAILABLE" if retained_available(r) else "UNAVAILABLE") for r in rows],
+            "lots":lots}
+
+
+def compare_reviews(db,source,new):
+    original,old=retained_inventory(db,source)
+    current,now=retained_inventory(db,new)
+    if original!=current or source==new:
+        raise SelectionError("Selecione revisões distintas no mesmo contexto.")
+    # A failed/cancelled new item cannot claim an identical source set.
+    same=([r[3] for r in old]==[r[3] for r in now] and bool(old)
+          and all(retained_available(r) for r in old+now))
+    before={r[0]:r[2] for r in review_reasons(db,source)}
+    after={r[0]:r[2] for r in review_reasons(db,new)}
+    return {"source":source,"new":new,"same_sources":same,
+            "reasons":[(k,reason(k)[0],before.get(k,0),after.get(k,0)) for k in sorted(before.keys()|after.keys())],
             "generation":"BLOCKED"}
