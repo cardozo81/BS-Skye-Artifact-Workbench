@@ -14,7 +14,7 @@ const MODULES = [
 const stateLabels={DEFAULT_ABSENT_IGNORED:"Sem default — ignorar",DEFAULT_EMPTY_IGNORED:"Default vazio — ignorar",HUMAN_REVIEW:"Revisão humana",ROOT_OBSERVED_UNCONFIRMED:"Raiz vinculada — não confirmada",ROOT_NOT_IN_LOT:"Raiz fora do lote",DRAFT:"Rascunho",CONFIRMED:"Confirmado",SUCCEEDED:"Processado",FAILED:"Falhou",CANCELLED:"Cancelado",PENDING:"Pendente",INDETERMINATE:"Indeterminado",UNSUPPORTED:"Não suportado",PRESENT:"Presente",ABSENT:"Ausente",EMPTY:"Vazio",AMBIGUOUS:"Ambíguo",UNRESOLVED:"Não resolvido",EMPTY_LITERAL:"Literal vazio",NONEMPTY_LITERAL:"Literal preenchido",EXPRESSION:"Expressão",UNKNOWN:"Desconhecido",BLOCKED:"Bloqueado",STRUCTURAL_CANDIDATE_REVIEW_REQUIRED:"Candidato estrutural — revisar",PAIR_OBSERVED_UNCONFIRMED:"Par observado — não confirmado",ATTRIBUTE_NOT_OBSERVED:"Atributo não observado",ROOT_NOT_OBSERVED:"Raiz não observada",NO_PAIR_OBSERVED_INCOMPLETE_SCOPE:"Sem par observado — escopo incompleto",AMBIGUOUS_ROOT_OBSERVED:"Raiz ambígua",AMBIGUOUS_ATTRIBUTE_OBSERVED:"Atributo ambíguo",AMBIGUOUS_SQL_PAIR_OBSERVED:"Par SQL ambíguo",BRICK_CONTEXT_MISMATCH:"Brick divergente",TEXT_ID_MISMATCH:"Text-ID divergente",ATTRIBUTE_MISSING_OR_AMBIGUOUS:"Atributo ausente ou ambíguo",BRICK_MISSING_OR_AMBIGUOUS:"Brick ausente ou ambíguo",DEFINITION_NOT_OBSERVED:"Definition não observada",DEFINITION_AMBIGUOUS:"Definition ambígua",DEFINITION_IDENTITY_UNCONFIRMED:"Identidade não confirmada",DEFAULT_NOT_RESOLVED_NONEMPTY:"Default direto não resolvido ou vazio",SQL_VALUE_NOT_EMPTY_LITERAL:"Valor SQL não é literal vazio",GENERATOR_UNCONFIRMED:"Gerador não confirmado",LEGACY_OR_UNSUPPORTED:"Formato anterior ou não suportado"};
 const labels={field_detail:["Propriedades do campo","Identidade e propriedades"],items:["Arquivos Definition (ZIP)","Resultado da extração por arquivo. Abra um ZIP processado para consultar os documentos anexos."],snapshots:["Documentos do ZIP","Product/Definition contém a estrutura atual. History e Comments são documentos separados."],fields:["Campos e propriedades","Selecione um campo para ver identidade, brick, valor default, propriedades e referências."],nodes:["Estrutura do documento","Consulte elementos XML e aprofunde propriedades de qualquer nó."],properties:["Propriedades do elemento","Elementos filhos diretos. Abra os elementos complexos para aprofundar."],attributes:["Atributos XML","Propriedades XML e comprimento original dos valores."],text_fragments:["Texto / valor literal","Prévia paginada dos fragmentos. Espaços, quebras de linha, zero e false são preservados."],relations:["Relações e referências","Estado das referências locais; não há inferência por nome."],scripts:["Scripts SQL","Resultado de análise por arquivo. Abra um script para ver os blocos identificados."],blocks:["Blocos SQL","Selecione um bloco para investigar suas identidades e evidências."],block_detail:["Evidência estrutural do bloco","Dados técnicos, incluindo papéis observados e offsets em bytes."],projections:["Projeções e colunas","Posição original de cada projeção; o SQL original não foi alterado."],sql_coverage:["Comparação: SQL → Definition","Verifique o atributo referenciado por cada bloco SQL e a revisão estrutural."],definition_coverage:["Comparação: Definition → SQL","Verifique quais campos têm pares observados nos scripts. Ausência não prova divergência com escopo indeterminado."],root_coverage:["Raízes das Definitions","Identidades das Definitions e quantidade de blocos observados."],sql_roots:["Raízes nos scripts","Identidades raiz observadas em cada bloco."],batch:["Revisão do lote SQL","Inventário completo de scripts desta carga. Nenhum arquivo de saída foi criado."],executions:["Execuções","Tempos e estados de processamento desta carga."],audit:["Auditoria","Eventos operacionais registrados localmente."]};
 labels.expression_alerts=["Possíveis expressões Skye","Alertas funcionais por bloco, não erros. Prefixos identificados no SQL e/ou default associado; ausência de alerta não comprova ausência de expressão em scripts não suportados ou cargas antigas."];
-labels.literal_piece=["Default Value · texto integral","Navegue pelos trechos exatos do XML persistido, sem normalizar espaços ou quebras de linha."];labels.review_reasons=["Diagnóstico da correlação","Motivos registrados na revisão, sem reimportar nem alterar os scripts."];
+labels.literal_piece=["Default Value · texto integral","Navegue pelos trechos exatos do XML persistido, sem normalizar espaços ou quebras de linha."];labels.attribute_diagnosis=["Diagnóstico de identidade dos atributos","Contagem consolidada das causas da falha de identidade, sem divulgar valores ou UUIDs."];labels.reuse_options=["Reanalisar SQLs armazenados","Escolha um lote confirmado do mesmo ambiente. Nenhum novo upload ou extração XML."];labels.compare_reviews=["Comparar revisões","Resultados anteriores e atuais; não autoriza geração."];labels.review_reasons=["Diagnóstico da correlação","Motivos registrados na revisão, sem reimportar nem alterar os scripts."];
 labels.review_scripts=["Diagnóstico por script","Inclui todos os scripts, mesmo sem blocos reconhecidos."];
 labels.review_blocks=["Plano de revisão por bloco","Primeiro motivo estrutural registrado e ação sugerida. Nenhuma alteração autorizada."];
 labels.review_block_detail=["Diagnóstico do bloco","Evidências no escopo congelado e sugestões de catálogo somente para investigação."];
@@ -57,7 +57,7 @@ function lock(value){
 }
 async function job(req){
   if(busy)throw Error("Já existe uma operação em andamento.");
-  lock(true);ingesting=req.op==="ingest";
+  lock(true);ingesting=req.op==="ingest"||req.op==="reanalyze";
   const started=performance.now();const progress=el("progress");const box=el("div",undefined,"info");const label=el("div",ingesting?"Preparando e processando arquivos…":"Consultando resultados…");
   box.append(label,progress);
   if(ingesting){const cancel=el("button","Cancelar processamento");cancel.onclick=async()=>{cancel.disabled=true;try{await api({op:"cancel"});label.textContent="Cancelamento solicitado.";}catch(e){fail(e);}};box.append(cancel);}
@@ -221,6 +221,8 @@ async function openView(view,id,after=0,extra={},push=true){
   if(view==="report"){renderReport(data);return;}
   if(view==="field_detail"){renderField(data);return;}
   if(view==="review_block_detail"){renderReviewDetail(data,id,extra.block);return;}
+  if(view==="reuse_options"){renderReuse(data,id,after);return;}
+  if(view==="compare_reviews"){renderComparison(data);return;}
   if(view==="literal_piece"){
     title(...labels[view]);$("screen").append(nav());
     const c=card("Trecho literal");c.append(el("div",data.text,"value"),
@@ -256,7 +258,19 @@ async function openView(view,id,after=0,extra={},push=true){
   if(view==="review_reasons"){
     const c=card("Motivos da revisão");c.append(el("p","Cada bloco é contado uma vez, pelo primeiro motivo registrado. Ausência de default não é erro. A associação por nome não autoriza alterações.","muted"),
       table(["Código","Motivo","Blocos","Ação sugerida"],data,r=>btn("Ver blocos",()=>openView("review_blocks",id,0,{review_state:r[0]}))));
-    $("screen").append(c,btn("Todos os blocos",()=>openView("review_blocks",id), "primary"),btn("Por script",()=>openView("review_scripts",id)));return;
+    $("screen").append(c,btn("Todos os blocos",()=>openView("review_blocks",id), "primary"),btn("Por script",()=>openView("review_scripts",id)),
+      btn("Diagnóstico de atributos",()=>openView("attribute_diagnosis",id)));
+    if(released)$("screen").append(btn("Reanalisar SQLs armazenados",()=>openView("reuse_options",id)));
+    return;
+  }
+  if(view==="attribute_diagnosis"){
+    const c=card("Causas específicas dos atributos ausentes ou ambíguos");
+    c.append(table(["Código","Causa","Blocos"],data,null));
+    const output=el("textarea");output.readOnly=true;output.rows=6;output.style.width="100%";
+    output.setAttribute("aria-label","Contagens sanitizadas para compartilhar");
+    output.value=data.map(r=>r[0]+": "+r[2]).join("\n")||"Nenhum bloco com falha de identidade do atributo.";
+    c.append(el("p","Copie apenas as contagens abaixo para compartilhar o diagnóstico, sem nomes, valores ou UUIDs.","muted"),output);
+    $("screen").append(c,btn("Ver blocos afetados",()=>openView("review_blocks",id,0,{review_state:"ATTRIBUTE_MISSING_OR_AMBIGUOUS"}),"primary"),btn("← Diagnóstico",()=>openView("review_reasons",id,0,{},false)));return;
   }
   if(view==="review_blocks"){
     const c=card("Escopo da consulta");
@@ -266,7 +280,7 @@ async function openView(view,id,after=0,extra={},push=true){
   }
   const specs={
     review_scripts:[["ID","Script","Análise","Blocos","Candidatos estruturais","Ignorar: sem default/vazio","Demais motivos"],r=>btn("Ver blocos",()=>openView("review_blocks",id,0,{script:r[0]})),[2]],
-    review_blocks:[["ID","Script","Bloco","Linha inicial","Linha final","Valor SQL","Código","Default registrado","Motivo","Ação sugerida"],r=>link("Diagnosticar","review_block_detail",id,{block:r[0]}),[5,7]],
+    review_blocks:[["ID","Script","Bloco","Linha inicial","Linha final","Valor SQL","Código","Default registrado","Motivo","Ação sugerida"],r=>link("Detalhar","review_block_detail",id,{block:r[0]}),[5,7]],
     items:[["ID","Ordem","Arquivo","Estado","Código"],r=>r[3]==="SUCCEEDED"?link("Ver documentos","snapshots",r[0]):null,[3]],
     snapshots:[["ID","Membro","UUID raiz","Identidade","Documento"],r=>link("Ver estrutura","nodes",r[0],{section:({History:"HISTORY",Comments:"COMMENTS"})[r[4]]||"CURRENT"}),[3]],
     fields:[["ID","Definition","Brick","Campo / nome observado","UUID","Identidade","Situação do default","Default Value (prévia)","Tipo provável"],r=>link("Ver propriedades","field_detail",r[0]),[5,6]],
@@ -325,10 +339,45 @@ function renderReviewDetail(data,id,block){
   $("screen").append(suggestions("Versões com UUID raiz observado",data.root_suggestions,data.root_more),
     suggestions("Indícios pelo nome do arquivo",data.name_suggestions,data.name_more),btn("← Voltar",goBack));
 }
+function renderReuse(data,id,after){
+  title(...labels.reuse_options);$("screen").append(nav());
+  const c=card("Fontes da revisão "+id);
+  c.append(pairs([["Ambiente de origem",data.origin],["Ambiente de destino (preservado)",data.destination],["Scripts",data.scripts.length]]),
+    table(["Item SQL","Script","Análise","Versão original ID","Carga de importação","Fonte retida"],data.scripts.map(r=>[...r.slice(0,5),r[5]==="AVAILABLE"?"Disponível para verificação":"Indisponível"]),null,[2]));
+  if(!data.eligible)c.append(el("p","Reuso integral indisponível: há fontes faltantes, inválidas ou seleção incompleta. Não omita scripts silenciosamente; prepare nova revisão com todas as fontes autorizadas.","warning"));
+  $("screen").append(c);
+  const l=card("Escolha o lote confirmado");
+  l.append(el("p","A reanálise cria nova carga, conserva o ambiente de destino, verifica os bytes retidos e mantém as versões e resultados anteriores. Não gera SQL.","muted"),
+    table(["Revisão ID","Lote","Revisão","Definitions"],data.lots,r=>{
+      const b=btn("Reanalisar",async()=>{
+        if(!confirm("Reanalisar todos os "+data.scripts.length+" scripts da carga "+id+" usando o lote "+r[0]+"? Nenhum arquivo será alterado."))return;
+        const result=await job({op:"reanalyze",source:id,revision:r[0]});
+        load=result.load;loadLabel="Carga "+load+" | "+data.origin+" → "+data.destination;stack=[];current=null;
+        await openView("compare_reviews",load,0,{source:id},false);
+        const status=el("div","Reanálise concluída: "+result.succeeded+" analisado(s), "+result.failed+" falha(s), "+result.cancelled+" cancelado(s) · "+(result.processing_ms/1000).toFixed(2)+" s.",(result.failed||result.cancelled)?"warning":"info");
+        $("status").replaceChildren(status);
+      },"primary");b.disabled=!data.eligible;return b;
+    }));
+  if(after)l.append(btn("Primeira página",()=>openView("reuse_options",id,0,{},false)));
+  if(data.lots.length>=40)l.append(btn("Próxima página",()=>openView("reuse_options",id,data.lots.at(-1)[0],{},false)));
+  l.append(btn("Abrir lotes no Catálogo",()=>lotList()));$("screen").append(l);
+}
+function renderComparison(data){
+  title(...labels.compare_reviews);$("screen").append(nav());
+  const c=card("Resultado comparativo");
+  c.append(pairs([["Carga anterior",data.source],["Nova carga",data.new],["Mesmo conjunto ordenado de fontes",data.same_sources?"Confirmado pelas ocorrências reutilizadas":"Não confirmado: verifique falhas, cancelamentos ou fontes"]]),
+    table(["Código","Motivo","Antes","Agora"],data.reasons,null));
+  $("screen").append(c,btn("Abrir resultado da nova carga",()=>openView("report",data.new,0,{},false),"primary"),
+    btn("Diagnóstico de atributos",()=>openView("attribute_diagnosis",data.new)),btn("Abrir carga anterior",()=>{load=data.source;loadLabel="Carga "+load;stack=[];return openView("report",load,0,{},false);}));
+}
 function renderReport(rows){
   title("Resultado da análise","Confira a cobertura, os candidatos estruturais e o estado do lote antes de aprofundar.");
   $("screen").append(nav());const m=el("div",undefined,"metrics"),map=new Map(rows);
   for(const name of ["Definitions processadas","Scripts analisados / indeterminados","Blocos identificados","Candidatos estruturais para revisão","Candidatos confirmados"]){const c=el("div",undefined,"metric");c.append(el("small",name),el("strong",String(map.get(name)??0)));m.append(c);}$("screen").append(m,el("div","Cobertura indeterminada. A geração permanece bloqueada até a validação das evidências e do codec.","warning"));
+  const actions=el("div",undefined,"actions");
+  actions.append(btn("Diagnóstico de atributos",()=>openView("attribute_diagnosis",load),"primary"));
+  if(released)actions.append(btn("Reanalisar SQLs armazenados",()=>openView("reuse_options",load)));
+  $("screen").append(actions);
   const c=card("Resumo da carga");c.append(pairs(rows.filter(([k])=>!["Definitions processadas","Scripts analisados / indeterminados","Blocos identificados","Candidatos estruturais para revisão","Candidatos confirmados"].includes(k))));$("screen").append(c,btn("Diagnosticar correspondências",()=>openView("review_reasons",load),"primary"),btn("Revisar lote completo de scripts SQL",()=>openView("batch",load)),btn("Vínculos por bloco",()=>openView("block_links",load)),btn("Relatório de expressões Skye",()=>openView("expression_alerts",load)));
 }
 function renderField(data){
