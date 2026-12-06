@@ -37,3 +37,9 @@ aside button.nav,aside button.module{display:flex;align-items:center;justify-con
 
 /* OP2-R1: keep action labels readable; use the existing horizontal scroll container. */
 .tablewrap th:last-child,.tablewrap td:last-child:has(button){min-width:96px}.tablewrap td button{white-space:nowrap;overflow-wrap:normal}.tablewrap th:first-child,.tablewrap td:first-child{min-width:44px;white-space:nowrap}
+
+
+/* OP2-R3-V — read-only source viewer, no external editor or assets. */
+.sql-code{max-height:62vh;overflow:auto;border:1px solid var(--line-strong);border-radius:var(--radius-sm);background:#F8FAFC;color:#25334B;padding:8px 0;font-family:Consolas,"Cascadia Mono",monospace;font-size:13px;line-height:1.65;tab-size:4}.sql-line{display:flex;min-height:1.65em;width:max-content;min-width:100%;white-space:pre}.sql-line:nth-child(even){background:#EFF3F8}.sql-line-number{position:sticky;left:0;flex:0 0 76px;text-align:right;padding:0 14px;background:#E3EAF4;color:#536783;border-right:1px solid #CDD7E5;user-select:none}.sql-line code{font:inherit;white-space:pre;padding:0 14px;min-height:1.65em}.sql-comment{color:#346654}.sql-string{color:#9B3D40}.sql-number{color:#77419D}.sql-keyword{color:#1C4C9A;font-weight:600}.sql-function{color:#714300;font-weight:600}.sql-identifier{color:#075C70}.sql-code:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+
+.sql-review-line,.sql-review-line:nth-child(even){background:#FFF4DC}.sql-review-line .sql-line-number{background:#F7DFA4;color:#704500;box-shadow:inset 4px 0 #B77A19}.sql-target-line,.sql-target-line:nth-child(even){outline:2px solid #315D9E;outline-offset:-2px}

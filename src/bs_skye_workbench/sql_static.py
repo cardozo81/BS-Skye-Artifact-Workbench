@@ -95,9 +95,10 @@ def _decode(raw):
 _WORD=re.compile(r"[A-Za-z_][A-Za-z0-9_$]*")
 _NUMBER=re.compile(r"[0-9]+(?:\.[0-9]+)?")
 _SPACE=re.compile(r"[ \t\r\n\f]+")
+_LINE_BREAK=re.compile(r"[\r\n]")
 
 
-def _lex(text,encoding,offset,limits,check_cancel,*,body=False):
+def _lex(text,encoding,offset,limits,check_cancel,*,body=False,include_trivia=False):
     i=0
     tokens=0
     while i<len(text):
@@ -106,6 +107,8 @@ def _lex(text,encoding,offset,limits,check_cancel,*,body=False):
         kind=None
         if match:=_SPACE.match(text,i):
             i=match.end()
+            if include_trivia:
+                kind="SPACE"
         elif text.startswith("/*",i):
             end=text.find("*/",i+2)
             if end<0 or text.find("/*",i+2,end)>=0:
@@ -121,13 +124,17 @@ def _lex(text,encoding,offset,limits,check_cancel,*,body=False):
                 kind="MARKER"
             elif re.match(r"/\*\s*--\s*add\s+attribute\b",fragment,re.I):
                 raise SqlUnsupported("SQL_MARKER_VARIANT_UNSUPPORTED")
+            elif include_trivia:
+                kind="COMMENT"
         elif text.startswith("--",i):
             if body:
                 raise SqlUnsupported("SQL_BODY_COMMENT_UNSUPPORTED")
             if i+2<len(text) and text[i+2] not in " \t\r\n\f":
                 raise SqlUnsupported("SQL_COMMENT_MODE_UNCONFIRMED")
-            end=re.search(r"[\r\n]",text[i+2:])
-            i=len(text) if end is None else i+2+end.start()
+            end=_LINE_BREAK.search(text,i+2)
+            i=len(text) if end is None else end.start()
+            if include_trivia:
+                kind="LINE_COMMENT"
         elif text[i] in ("'",chr(96)):
             quote=text[i]
             i+=1
@@ -320,6 +327,18 @@ def _parse_observed(token,encoding,limits,check_cancel):
     body=token.text[line.end():-2]
     body_offset=token.span.start+len(token.text[:line.end()].encode(encoding))
     ts=list(_lex(body,encoding,body_offset,limits,check_cancel,body=True))
+    columns,parts,mapping,locations,captures,guard=_observed_shape(ts,limits)
+    value_form="NULL" if captures["value"] is None else "EMPTY_LITERAL" if captures["value"]=="" else "NONEMPTY_LITERAL"
+    value_state="EXPRESSION" if value_form=="NULL" else value_form
+    return SqlBlock(Span(token.span.start,body_offset),_span(ts),"INDETERMINATE","SQL_OBSERVED_SHAPE_REVIEW_REQUIRED",
+                    columns,tuple(_span(p) for p in parts),locations["value"].span,guard,
+                    captures["root"],captures["attr"],value_state,
+                    ObservedRoles(captures["brick"],header_text,header_brick,captures["text"],captures["generator"]=="uuid",
+                                  _span(mapping["uuid"]),token.span,value_form))
+
+
+def _observed_shape(ts,limits):
+    """Shared restricted statement shape; does not require or create an envelope."""
     captures={}
     locations={}
     # Map explicit column and SELECT lists structurally before checking the
@@ -403,13 +422,7 @@ def _parse_observed(token,encoding,limits,check_cancel):
             raise SqlUnsupported("SQL_OBSERVED_ALIAS")
         guard_index=next(i for i in range(boundary,len(ts)-2)
                          if _word(ts[i],"NOT") and _word(ts[i+1],"EXISTS") and _symbol(ts[i+2],"("))
-        value_form="NULL" if captures["value"] is None else "EMPTY_LITERAL" if captures["value"]=="" else "NONEMPTY_LITERAL"
-        value_state="EXPRESSION" if value_form=="NULL" else value_form
-        return SqlBlock(Span(token.span.start,body_offset),_span(ts),"INDETERMINATE","SQL_OBSERVED_SHAPE_REVIEW_REQUIRED",
-                        columns,tuple(_span(p) for p in parts),locations["value"].span,_span(ts[guard_index:-1]),
-                        captures["root"],captures["attr"],value_state,
-                        ObservedRoles(captures["brick"],header_text,header_brick,captures["text"],captures["generator"]=="uuid",
-                                      _span(mapping["uuid"]),token.span,value_form))
+        return columns,parts,mapping,locations,captures,_span(ts[guard_index:-1])
     except (IndexError,StopIteration,ValueError) as exc:
         if isinstance(exc,SqlUnsupported):
             raise

@@ -71,3 +71,8 @@ O primeiro uso real revelou falso positivo do limite de token pendente no Histor
 ## OP1-PERF — acesso a arquivos e capacidade
 
 MOTW (Zone.Identifier) não é indicador suficiente de impedimento de leitura. O navegador não expõe o ADS nem o caminho confiável; preflight lê apenas as primeiras e últimas fatias (até 64 KiB cada), não remove a marca nem modifica originais. Se legível, transferir normalmente; erro de acesso tem orientação contextual, sem inferir causa. Preservar verificação integral de conteúdo, reservas, autorização, CRC, limites e staging. A capacidade nominal passa a 64 ocorrências de importação por carga, mantendo limites de bytes/expansão, espaço e 8 GiB de páginas SQLite; não confundir com o limite independente de 32 membros em lote reutilizável. Capacidade efetiva em escala ainda depende do gate.
+
+
+## OP2-R3-V — visualizador privado
+
+Consulta autenticada e serial existente, com carga CORRELATION e item pertencente a ela, proveniência e ausência de ocorrência duplicada; usa somente bytes retidos já sujeitos a limite de 8 MiB e SHA-256/tamanho conferidos. Não abrir originais, aceitar caminho de arquivo, chamar banco de destino, gerar SQL ou expor payload em log. Resposta limitada por página (12.000 caracteres, até 100 quebras físicas, 40 blocos) e limites do lexer; CRLF tratado como unidade, fragmentos de linha extensa explicitamente sinalizados. Conteúdo inserido exclusivamente como texto no DOM; sem CDN, editor externo, HTML interpretado ou download automático. Recusar encoding não confirmado; não usar substituição de caracteres. Destaque léxico não é validação SQL, e nenhum comando é executado. Dados privados não integram CI ou documentação.

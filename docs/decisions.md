@@ -60,3 +60,6 @@
 
 
 - OP2-R2-III: aprofundar proveniência e comparação de revisões existentes em #12, mediante autorização de continuidade. Comparação por ocorrência, não por hash ou nome; escopo de Definitions explícito, sem criar lotes históricos. Nenhuma mudança de identidade, schema ou autorização. CI anterior 71/71 focados e distribuição PASS; CLI de host elevado continua recusada. Concluir validação sintética deste incremento e evitar ondas periféricas sem novo valor funcional. #7/#8 seguem bloqueadas.
+
+
+- OP2-R3-V: proprietário reportou gate técnico Windows 92/92 PASS, distribuição/isolamento e reabertura v7 com banco byte a byte preservado no SHA 26e7de25839212b2e0dc2ddf4ee4ac64a86185e6; sessão abriu, geração bloqueada. Não fechar #12 sem aceite funcional/visual e demais pendências. Nova solicitação: visualizador de código SQL e contadores de blocos originais comentados/ativos e ativos sujeitos a revisão. Adotar visualização privada com fonte retida verificada, classificação lexical conservadora, sem mudança semântica/schema/geração. Comparação original/saída e contagens de descomentários efetivos ficam em #8, não são simuladas. 

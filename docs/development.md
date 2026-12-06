@@ -142,3 +142,8 @@ Run anterior 47670895491 confirmou 58/58 focados, sintaxe JavaScript, runtime, b
 ## OP2-R2-III — validação de proveniência
 
 CI anterior 47679906285 (121c19749950c1634b490e797b6fd2e4a01828b2): 71/71 funcionais focados PASS, CLI 5/6 (recusa propriedade/DACL em host elevado), sintaxe JS, runtime, pacote reproduzível, manifesto e isolamento PASS. Novo incremento testa correlação e lotes além dos grupos anteriores; quatro casos de comparação, contexto cruzado, duplicidade/reordenação e carga combinada com falha, mais extensão do caso de reanálise existente. Não alterar controles Windows nem interpretar host elevado como aceite. Procedimento consolidado inclui comparação sem reanálise e preservação do acervo.
+
+
+## OP2-R3-V — aceite técnico anterior e teste focal
+
+Em 06/12/2026, proprietário reportou 92/92 testes Windows PASS (incluindo CLI 6/6), Python 3.13.14/SQLite 3.50.4, runtime, pacote reproduzível, manifesto, isolamento e reabertura do banco v7 com bytes preservados no SHA 26e7de25839212b2e0dc2ddf4ee4ac64a86185e6; sessão operacional iniciada, geração BLOCKED. A recusa do runner elevado não se reproduziu no Windows de referência. Não foi reportado aceite detalhado das telas nem prova de volume pendente. Novo requisito de visualizador: incluir test_sql_viewer.py e test_sql_static.py na CI focada, validar contagens de marcadores mistos, texto/linhas/BOM, escapes incertos, paginação, escopo/proveniência, integridade, ausência de fonte e nomes repetidos. Reusar procedimento de instalação preservada, sem reimportação. Revisão visual local focal após CI; não exigir nova prova de volume por esta mudança.

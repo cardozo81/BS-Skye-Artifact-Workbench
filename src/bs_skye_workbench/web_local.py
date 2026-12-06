@@ -19,6 +19,7 @@ from .windows import WindowsControlError
 from .domain.contracts import LoadMode, LoadContext, Environment
 from .persistence.storage import _open_candidate
 from .reporting import report_rows
+from .sql_viewer import source_view
 from .review_plan import review_reasons, review_scripts, review_blocks, review_block_detail, attribute_diagnosis, reuse_options, compare_reviews, review_inventory, comparison_options
 from .web_queries import fields, field_detail, properties, text_preview, literal_piece, batch_review, audit_overview, element_attributes, artifact_versions, catalog_versions, catalog_fields, catalog_selection_fields, catalog_history, catalog_attempts, catalog_history_executions, PAGE
 from .timekeeping import format_utc
@@ -117,9 +118,13 @@ def query(ops, catalog, correlation, request):
     if method in ("fields","items","batch","scripts","sql_coverage","definition_coverage","root_coverage","sql_roots","block_links","expression_alerts","executions","audit"):
         if ops._db.execute("SELECT mode FROM loads WHERE id=?",(key,)).fetchone()!=(mode.value,):
             raise ValueError("Carga não pertence ao módulo.")
-    if method in ("review_reasons","review_scripts","review_blocks","review_block_detail","attribute_diagnosis","reuse_options","compare_reviews","review_inventory","comparison_options"):
+    if method in ("review_reasons","review_scripts","review_blocks","review_block_detail","attribute_diagnosis","reuse_options","compare_reviews","review_inventory","comparison_options","sql_source"):
         if mode is not LoadMode.CORRELATION or ops._db.execute("SELECT mode FROM loads WHERE id=?",(key,)).fetchone()!=("CORRELATION",):
             raise ValueError("Revisão SQL inexistente.")
+        if method=="sql_source":
+            return source_view(correlation,key,identifier(request.get("script")),page=request.get("page",0),
+                               line=request.get("line"),block_page=request.get("block_page",0),
+                               review_only=request.get("review_only",False))
         if method=="review_inventory":
             return review_inventory(ops._db,key)
         if method=="comparison_options":

@@ -15,6 +15,7 @@ const stateLabels={DEFAULT_ABSENT_IGNORED:"Sem default — ignorar",DEFAULT_EMPT
 const labels={field_detail:["Propriedades do campo","Identidade e propriedades"],items:["Arquivos Definition (ZIP)","Resultado da extração por arquivo. Abra um ZIP processado para consultar os documentos anexos."],snapshots:["Documentos do ZIP","Product/Definition contém a estrutura atual. History e Comments são documentos separados."],fields:["Campos e propriedades","Selecione um campo para ver identidade, brick, valor default, propriedades e referências."],nodes:["Estrutura do documento","Consulte elementos XML e aprofunde propriedades de qualquer nó."],properties:["Propriedades do elemento","Elementos filhos diretos. Abra os elementos complexos para aprofundar."],attributes:["Atributos XML","Propriedades XML e comprimento original dos valores."],text_fragments:["Texto / valor literal","Prévia paginada dos fragmentos. Espaços, quebras de linha, zero e false são preservados."],relations:["Relações e referências","Estado das referências locais; não há inferência por nome."],scripts:["Scripts SQL","Resultado de análise por arquivo. Abra um script para ver os blocos identificados."],blocks:["Blocos SQL","Selecione um bloco para investigar suas identidades e evidências."],block_detail:["Evidência estrutural do bloco","Dados técnicos, incluindo papéis observados e offsets em bytes."],projections:["Projeções e colunas","Posição original de cada projeção; o SQL original não foi alterado."],sql_coverage:["Comparação: SQL → Definition","Verifique o atributo referenciado por cada bloco SQL e a revisão estrutural."],definition_coverage:["Comparação: Definition → SQL","Verifique quais campos têm pares observados nos scripts. Ausência não prova divergência com escopo indeterminado."],root_coverage:["Raízes das Definitions","Identidades das Definitions e quantidade de blocos observados."],sql_roots:["Raízes nos scripts","Identidades raiz observadas em cada bloco."],batch:["Revisão do lote SQL","Inventário completo de scripts desta carga. Nenhum arquivo de saída foi criado."],executions:["Execuções","Tempos e estados de processamento desta carga."],audit:["Auditoria","Eventos operacionais registrados localmente."]};
 labels.expression_alerts=["Possíveis expressões Skye","Alertas funcionais por bloco, não erros. Prefixos identificados no SQL e/ou default associado; ausência de alerta não comprova ausência de expressão em scripts não suportados ou cargas antigas."];
 labels.literal_piece=["Default Value · texto integral","Navegue pelos trechos exatos do XML persistido, sem normalizar espaços ou quebras de linha."];labels.attribute_diagnosis=["Diagnóstico de identidade dos atributos","Contagem consolidada das causas da falha de identidade, sem divulgar valores ou UUIDs."];labels.reuse_options=["Reanalisar SQLs armazenados","Escolha um lote confirmado do mesmo ambiente. Nenhum novo upload ou extração XML."];labels.compare_reviews=["Comparar revisões","Resultados anteriores e atuais; não autoriza geração."];labels.review_reasons=["Diagnóstico da correlação","Motivos registrados na revisão, sem reimportar nem alterar os scripts."];
+labels.sql_source=["Código SQL original","Visualização privada somente leitura, com numeração e destaque sintático conservador."];
 labels.comparison_options=["Selecionar revisão para comparar","Apenas cargas existentes do mesmo contexto de origem e destino. Nenhuma reanálise."];
 labels.review_scripts=["Diagnóstico por script","Inclui todos os scripts, mesmo sem blocos reconhecidos."];
 labels.review_blocks=["Plano de revisão por bloco","Primeiro motivo estrutural registrado e ação sugerida. Nenhuma alteração autorizada."];
@@ -221,6 +222,7 @@ async function openView(view,id,after=0,extra={},push=true){
   if(push&&current)stack.push(current);
   current={view,id,after,extra};
   if(view==="report"){renderReport(data);return;}
+  if(view==="sql_source"){renderSqlSource(data,id);return;}
   if(view==="batch"){renderReviewInventory(data,id);return;}
   if(view==="field_detail"){renderField(data);return;}
   if(view==="review_block_detail"){renderReviewDetail(data,id,extra.block);return;}
@@ -295,7 +297,7 @@ async function openView(view,id,after=0,extra={},push=true){
     attributes:[["Nome","Valor (prévia)","Comprimento"],null,[]],
     text_fragments:[["Sequência","Prévia textual (até 1.000 caracteres)","Comprimento original"],null,[]],
     relations:[["ID","Relação","UUID de referência","Destino","Estado"],r=>r[3]?link("Ver destino","properties",r[3]):null,[4]],
-    scripts:[["ID","Arquivo","Estado","Código","Encoding"],r=>link("Ver blocos","blocks",r[0]),[2]],
+    scripts:[["ID","Arquivo","Estado","Código","Encoding"],r=>btn("Ver código SQL",()=>openView("sql_source",id,0,{script:r[0]})),[2]],
     blocks:[["ID","Bloco","Estado","Código","Valor SQL"],r=>link("Ver evidência","block_detail",r[0]),[2,4]],
     projections:[["Ordem","Coluna","Byte inicial","Byte final"],null,[]],
     sql_coverage:[["ID","Arquivo","Bloco","Valor SQL","Correspondência observada","Revisão estrutural"],r=>link("Ver evidência","block_detail",r[0]),[3,4,5]],
@@ -423,7 +425,7 @@ function renderReviewInventory(data,id){
       el("p","As três categorias de revisão somam todos os blocos. Alertas Skye e ausência de classificação são contagens independentes. Fonte retida não significa integridade verificada.","muted"),
       table(["Ordem","Script","Análise","Ocorrência original ID","Fonte","Blocos","Candidatos","Ignorar","Demais","Alertas","Sem classificação"],
         data.scripts.map(r=>[r[1],r[2],r[3],r[4],availability[r[5]]||r[5],...r.slice(6)]),
-        r=>btn("Revisar blocos",()=>openView("review_blocks",id,0,{script:data.scripts.find(s=>s[1]===r[0])[0]})),[2]));
+        r=>{const item=data.scripts.find(s=>s[1]===r[0])[0];const a=el("div",undefined,"actions");a.append(btn("Ver código SQL",()=>openView("sql_source",id,0,{script:item})),btn("Revisar blocos",()=>openView("review_blocks",id,0,{script:item})));return a;},[2]));
   }
   $("screen").append(c,definitionScopeCard(data.scope),btn("Comparar com revisão existente",()=>openView("comparison_options",id)),sourceIntegrityCard(id));
   const h=card("Últimas verificações");
@@ -434,6 +436,72 @@ function renderReviewInventory(data,id){
     btn("Todas as execuções",()=>openView("executions",id)),
     btn("Auditoria da revisão",()=>openView("audit",id)));
   $("screen").append(h);
+}
+const sqlReviewReasons={
+  ACTIVE_SHAPE_UNCONFIRMED:"Forma ativa não reconhecida — revisão humana",
+  TEXT_ID_MISMATCH:"Text-ID do cabeçalho e SQL divergentes",
+  GENERATOR_UNCONFIRMED:"Gerador não confirmado",
+  VALUE_NULL_OR_EMPTY:"Valor NULL ou literal vazio",
+  POSSIBLE_SKYE_EXPRESSION:"Possível expressão Skye",
+  VALUE_LEXICAL_REVIEW:"Valor requer revisão lexical",
+  COMMENTED_SHAPE_UNCONFIRMED:"Forma comentada não reconhecida",
+  ACTIVE_MARKER_UNRESOLVED:"Marcador ativo sem bloco delimitado",
+  COMMENT_MARKER_UNRESOLVED:"Marcador comentado sem envelope comprovado"
+};
+function renderSqlSource(data,id){
+  title(...labels.sql_source);$("screen").append(nav());
+  const selector=el("select");selector.setAttribute("aria-label","Script da revisão");
+  for(const [item,name] of data.siblings)selector.append(new Option(name+" · item "+item,String(item),false,item===data.item));
+  selector.onchange=()=>{if(!busy)openView("sql_source",id,0,{script:Number(selector.value)},false).catch(fail);};
+  const toolbar=card("Arquivo e ocorrência");
+  const index=data.siblings.findIndex(r=>r[0]===data.item),jumpScript=(i)=>openView("sql_source",id,0,{script:data.siblings[i][0]},false);
+  const a=el("div",undefined,"actions");a.append(selector);
+  const before=btn("← Script anterior",()=>jumpScript(index-1)),after=btn("Próximo script →",()=>jumpScript(index+1));
+  before.disabled=index<=0;after.disabled=index>=data.siblings.length-1;
+  a.append(before,after,btn("Ver diagnóstico dos blocos registrados",()=>openView("review_blocks",id,0,{script:data.item})));
+  if(stack.length)a.append(btn("← Voltar",goBack));toolbar.append(a);$("screen").append(toolbar);
+  if(data.source!=="VERIFIED"){
+    const messages={UNAVAILABLE:"Fonte retida indisponível ou ocorrência/proveniência inválida.",INTEGRITY_FAILED:"A fonte não passou na verificação de integridade.",ENCODING_UNCONFIRMED:"Encoding não confirmado ou inválido; não será exibido texto presumido."};
+    $("screen").append(el("div",messages[data.source]||"Fonte indisponível.","warning"));return;
+  }
+  const metrics=el("div",undefined,"metrics"),values=data.totals;
+  for(const [name,value] of [["Comentados na origem",values?.commented],["Ativos na origem",values?.active],["Ativos com alerta de revisão",values?.active_review],["Marcadores indeterminados",values?.unknown]]){
+    const m=el("div",undefined,"metric");m.append(el("small",name),el("strong",value==null?"—":String(value)));metrics.append(m);
+  }
+  $("screen").append(metrics,el("p","Contagem de seções com marcador Add attribute reconhecido, não de todos os comandos SQL. Ativo na origem não significa descomentado pelo Workbench. Alertas são lexicais e não aprovam a execução. Geração bloqueada.","muted"));
+  if(data.lexical!=="OBSERVED")$("screen").append(el("div","Classificação e destaque indisponíveis no subconjunto lexical: "+data.lexical+". Texto original decodificado exibido sem inferência.","warning"));
+  const c=card("Código original · "+data.encoding+(data.bom?" · BOM":""));
+  const controls=el("div",undefined,"actions");
+  const input=el("input");input.type="number";input.min="1";input.max=String(data.line_count);input.value=String(data.lines[0][0]);input.setAttribute("aria-label","Número da linha");
+  const go=(extra)=>openView("sql_source",id,0,{script:data.item,page:data.page,block_page:data.block_page,review_only:data.review_only,...extra},false);
+  const prev=btn("← Página anterior",()=>go({page:data.page-1})),next=btn("Próxima página →",()=>go({page:data.page+1}));
+  prev.disabled=data.page===0;next.disabled=!data.has_next;
+  controls.append(prev,next,input,btn("Ir à linha",()=>go({line:Number(input.value)})),
+    el("span","Página "+(data.page+1)+" · "+data.line_count+" linhas"+(data.continued?" · início de trecho continuado":"")+(data.continues?" · linha continua":"") ,"muted"));
+  c.append(controls);
+  const code=el("div",undefined,"sql-code");code.tabIndex=0;code.setAttribute("aria-label","Código SQL somente leitura");
+  for(const [number,parts] of data.lines){
+    const row=el("div",undefined,"sql-line"),n=el("span",String(number),"sql-line-number"),content=el("code");
+    n.setAttribute("aria-hidden","true");
+    const alerted=data.alerts[String(number)];
+    if(alerted){row.classList.add("sql-review-line");n.title="Revisão humana · bloco(s) "+alerted.join(", ");}
+    if(data.target_line===number)row.classList.add("sql-target-line");
+    for(const [tone,fragment] of parts)content.append(el("span",fragment,"sql-"+(["comment","string","identifier","number","keyword","function"].includes(tone)?tone:"plain")));
+    row.append(n,content);code.append(row);
+  }
+  c.append(code);$("screen").append(c);
+  const target=code.querySelector(".sql-target-line");
+  if(target)code.scrollTop+=target.getBoundingClientRect().top-code.getBoundingClientRect().top-8;
+  if(data.lexical==="OBSERVED"){
+    const b=card("Blocos identificados e pontos de revisão");
+    b.append(el("p","A numeração pertence à visualização do arquivo original. Selecione a linha para localizar o bloco. Nenhuma ação altera o código.","muted"));
+    const filter=el("div",undefined,"actions");filter.append(btn(data.review_only?"Mostrar todos os blocos":"Somente ativos com alerta",()=>go({review_only:!data.review_only,block_page:0})));
+    const bp=btn("← Blocos anteriores",()=>go({block_page:data.block_page-1})),bn=btn("Próximos blocos →",()=>go({block_page:data.block_page+1}));
+    bp.disabled=data.block_page===0;bn.disabled=(data.block_page+1)*40>=data.block_count;filter.append(bp,bn,el("span",data.block_count+" bloco(s) no filtro","muted"));
+    const kinds={COMMENTED:"Comentado original",ACTIVE:"Ativo original",UNKNOWN:"Indeterminado"};
+    b.append(filter,table(["Bloco","Estado original","Linha inicial","Linha final","Linha do valor","Revisão humana sinalizada","Motivos"],data.blocks.map(x=>[x.ordinal,kinds[x.kind],x.start_line,x.end_line,x.value_line,x.kind==="ACTIVE"?(x.review?"Sim":"Sem alerta lexical"):"—",x.reasons.map(r=>sqlReviewReasons[r]||r).join("; ")||"—"]),r=>btn("Ir à linha",()=>go({line:r[2]}))));
+    $("screen").append(b);
+  }
 }
 function sourceIntegrityCard(id){
   const c=card("Integridade das fontes SQL");

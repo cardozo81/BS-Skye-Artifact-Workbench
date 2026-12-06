@@ -152,3 +152,8 @@ Lote macro independente de #12: consolidar inventário integral por ocorrência,
 ### OP2-R2-III — proveniência e comparação reutilizável
 
 Incremento final independente de #12 nesta frente: reforçar metadados de proveniência de SQL retido, explicitar escopo real das Definitions, comparar revisões existentes por ocorrência sem reanálise, distinguir contagens gerais de comparação controlada. Sem avançar para aprovação/geração, sem schema novo ou buscas de UUID adicionais. Incluir correlação/lotes nos testes focados. Gate externo #7 e aceite local #12 continuam indispensáveis; não expandir escopo periférico indefinidamente.
+
+
+### OP2-R3-V — visualização SQL por ocorrência
+
+Solicitação explícita após gate técnico Windows 92/92 PASS: visualizador de SQL original com highlight, contagens de blocos comentados e ativos, alertas de revisão dos ativos e linhas. Entregar em #12 sobre fonte retida e lexer compartilhado, sem persistência adicional ou mudança da correlação. A futura apresentação original/saída e contagens de blocos efetivamente descomentados e revisões humanas vinculadas à operação integram #8, dependente dos gates já registrados. Aceite visual focal, sem duplicar diagnósticos de identidade ou volume.
