@@ -8,7 +8,10 @@ from bs_skye_workbench.correlation import CorrelationService
 from bs_skye_workbench.domain.contracts import Environment, LoadContext, LoadMode
 from bs_skye_workbench.gate_o1 import ROOT, ATTRIBUTE, PRODUCT
 from bs_skye_workbench.gate_o2 import observed_statement
-from bs_skye_workbench.lots import LotService
+from bs_skye_workbench.lots import LotService, SelectionError
+from bs_skye_workbench.web_queries import artifact_versions
+from unittest.mock import patch
+from bs_skye_workbench.sql_static import SqlUnsupported
 from bs_skye_workbench.operational import OperationalService
 from bs_skye_workbench.persistence.schema import migrate
 from bs_skye_workbench.web_local import query
@@ -117,3 +120,70 @@ class ReviewPlanTests(unittest.TestCase):
         self.assertEqual(detail["field"][3],"PRESENT")
         self.assertNotIn("preenchimento",detail["action"])
         self.assertEqual(detail["generation"],"BLOCKED")
+
+
+    def test_reanalysis_reuses_original_occurrence_and_resolves_changed_scope(self):
+        missing="44444444-4444-4444-4444-444444444444"
+        old_version=self.version("product.zip",PRODUCT.replace(ATTRIBUTE.encode(),missing.encode()))
+        new_version=self.version("product.zip")
+        old=self.review([old_version],observed_statement(ROOT,ATTRIBUTE))
+        self.assertEqual(self.q(old,"attribute_diagnosis"),[("NOT_OBSERVED","UUID do atributo não encontrado",1)])
+        old_result=self.q(old,"review_blocks")
+        old_sources=self.db.execute("SELECT artifact_id FROM sql_items WHERE load_id=?",(old,)).fetchall()
+        rev=self.lots.create("replacement","",Environment.DEV,[new_version])
+        self.lots.confirm(rev)
+        options=self.q(old,"reuse_options")
+        self.assertTrue(options["eligible"])
+        self.assertIn(rev,[r[0] for r in options["lots"]])
+        before={t:self.db.execute("SELECT count(*) FROM "+t).fetchone()[0] for t in
+                ("load_artifacts","retained_sql_sources","catalog_items","snapshots","xml_nodes")}
+        with patch.object(self.svc,"opener",side_effect=AssertionError("No original filesystem read")), \
+             patch.object(self.svc.catalog,"_ingest_definitions",side_effect=AssertionError("No XML import")):
+            result=self.svc.reanalyze_retained(old,rev)
+        new=result.load_id
+        self.assertNotEqual(old,new)
+        self.assertEqual((result.succeeded,result.failed,result.cancelled),(1,0,0))
+        self.assertEqual(self.db.execute("SELECT artifact_id FROM sql_items WHERE load_id=?",(new,)).fetchall(),old_sources)
+        self.assertEqual(self.q(old,"review_blocks"),old_result)
+        self.assertEqual(self.q(new,"review_blocks")[0][6],"STRUCTURAL_CANDIDATE_REVIEW_REQUIRED")
+        self.assertEqual(self.q(new,"attribute_diagnosis"),[])
+        self.assertEqual(self.svc.summary(new)["confirmed_candidates"],0)
+        comparison=self.q(new,"compare_reviews",source=old)
+        self.assertTrue(comparison["same_sources"])
+        self.assertEqual({r[0]:r[2:] for r in comparison["reasons"]},
+            {"ATTRIBUTE_MISSING_OR_AMBIGUOUS":(1,0),"STRUCTURAL_CANDIDATE_REVIEW_REQUIRED":(0,1)})
+        self.assertEqual({t:self.db.execute("SELECT count(*) FROM "+t).fetchone()[0] for t in before},before)
+        self.assertEqual(len(artifact_versions(self.db,"SQL_SCRIPT")),1)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM audit_events WHERE load_id=? AND event_code='SQL_SOURCE_REUSED'",(new,)).fetchone(),(1,))
+        self.assertEqual(self.db.execute("PRAGMA foreign_key_check").fetchall(),[])
+
+    def test_reuse_rejects_wrong_context_and_corrupt_source_before_creating_load(self):
+        aid=self.version("product.zip")
+        load=self.review([aid],observed_statement(ROOT,ATTRIBUTE))
+        draft=self.lots.create("draft","",Environment.DEV,[aid])
+        prd=self.version("prd.zip",origin=Environment.PRD)
+        foreign=self.lots.create("foreign","",Environment.PRD,[prd])
+        self.lots.confirm(foreign)
+        before=self.db.execute("SELECT count(*) FROM loads").fetchone()
+        for revision in (draft,foreign,999999):
+            with self.assertRaises(SelectionError):
+                self.svc.reanalyze_retained(load,revision)
+        self.lots.confirm(draft)
+        with patch.object(self.svc,"_retained_bytes",side_effect=SqlUnsupported("SQL_RETAINED_INTEGRITY")):
+            with self.assertRaises(SelectionError):
+                self.svc.reanalyze_retained(load,draft)
+        with self.assertRaises(SelectionError):
+            self.svc.reanalyze_retained(load,draft,cancelled=lambda:True)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM loads").fetchone(),before)
+
+    def test_attribute_diagnosis_distinguishes_collision_and_other_kind(self):
+        other="44444444-4444-4444-4444-444444444444"
+        collision=PRODUCT.replace(b"</Product>",f"<Unknown><UUID>{ATTRIBUTE}</UUID></Unknown></Product>".encode())
+        aid=self.version("collision.zip",collision)
+        load=self.review([aid],observed_statement(ROOT,ATTRIBUTE))
+        self.assertEqual(self.q(load,"attribute_diagnosis")[0][0::2],("AMBIGUOUS",1))
+        unknown=PRODUCT.replace(ATTRIBUTE.encode(),other.encode()).replace(b"</Product>",
+              f"<Unknown><UUID>{ATTRIBUTE}</UUID></Unknown></Product>".encode())
+        aid=self.version("unknown.zip",unknown)
+        load=self.review([aid],observed_statement(ROOT,ATTRIBUTE))
+        self.assertEqual(self.q(load,"attribute_diagnosis")[0][0::2],("KIND_OR_IDENTITY_MISMATCH",1))
