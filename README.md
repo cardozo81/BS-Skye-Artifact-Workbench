@@ -4,16 +4,16 @@ Bancada local de engenharia para catalogar Definitions e correlacioná-las estat
 
 ## Estado atual
 
-**OP3-PERFORMANCE-candidate** está em avaliação na #12. Mantém o schema v7 e a geração bloqueada. O [aceite sintético Windows](docs/development.md#op3-performance) usa bases novas. A instalação funcional aceita continua separada até a revisão do candidato.
+**OP3-PERFORMANCE-candidate** (`d3465328b9af9ea409a22d1c60220401692b645c`) é a baseline aceita de análise local Windows: schema v7, desempenho e MOTW aprovados em 06/12/2026. O nome interno do pacote é preservado para não modificar os bytes homologados. Consulte o [manual operacional](docs/operational-analysis.md) para atualização não destrutiva. Geração bloqueada.
 
-**Análise local Windows:** candidato funcional `OP2-analysis-6-candidate` (`4e0544d6ae4b9e826e5856a641a27e413cc556f9`) com aceite declarado pelo proprietário. Catálogo de Definitions, importação autorizada, lotes, revisão SQL estática, diagnóstico, verificação de fontes retidas, comparação de revisões e visualizador de código com alertas estão disponíveis no modo explícito `workbench-analysis`. O preview sintético continua restrito a fixtures. Distribuição parcial, sem geração e sem acesso a bancos de origem/destino.
+**Baseline funcional anterior:** candidato funcional `OP2-analysis-6-candidate` (`4e0544d6ae4b9e826e5856a641a27e413cc556f9`) com aceite declarado pelo proprietário. Catálogo de Definitions, importação autorizada, lotes, revisão SQL estática, diagnóstico, verificação de fontes retidas, comparação de revisões e visualizador de código com alertas estão disponíveis no modo explícito `workbench-analysis`. O preview sintético continua restrito a fixtures. Distribuição parcial, sem geração e sem acesso a bancos de origem/destino.
 
 | Unidade | Estado |
 |---|---|
 | #6 e #11 | Concluídas, escopo sintético aprovado |
-| #12 | Aceite funcional declarado; gate de capacidade/desempenho OP1-PERF e prova MOTW de navegador ainda pendentes |
+| #12 | Aceite parcial concluído: funcional, capacidade, desempenho e MOTW |
 | #7 | Gate externo: contrato efetivo, par real coerente, cobertura e codec pendentes |
-| #8 | Bloqueada: depende de #7 e #12 |
+| #8 | Bloqueada: #7 pendente, #12 aceita |
 | #9 e #10 | Dependem da entrega integral |
 
 Use o [manual operacional](docs/operational-analysis.md) para análise local, e [desenvolvimento e testes](docs/development.md) para os gates. Nenhum SQL é executado, alterado ou gerado; não há confirmação de candidatos reais. Dados privados permanecem exclusivamente locais.

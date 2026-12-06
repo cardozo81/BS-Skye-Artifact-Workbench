@@ -162,3 +162,7 @@ Solicitação explícita após gate técnico Windows 92/92 PASS: visualizador de
 ### OP2-FINAL — encerramento da entrega parcial
 
 Aceite declarado do visualizador no candidato 4e0544d6ae4b9e826e5856a641a27e413cc556f9. Não abrir novas ondas periféricas. A pendência efetiva de #12 é o gate OP1-PERF: comparação com baseline histórica, escala 43 ocorrências e prova MOTW de navegador, conforme procedimento restante em development.md. Sem nova ingestão real, regressão já aprovada, atualização de runtime ou pacote. Avaliar medições e resultado manual, fechar #12 somente se aceitos. #7 pode receber insumos externos em paralelo à prova sintética, mas continua gate independente. Não iniciar #8 até ambas concluídas. Planejar a entrega de #8 como macro única de codec comprovado, plano congelado, revisão/autorização, transformação restrita, verificação byte a byte, publicação atômica, manifesto/auditoria e visualização original/resultado; implementação permanece bloqueada.
+
+### OP3-FINAL — aceite e fila remanescente
+
+#12 aceita em 06/12/2026 após desempenho e MOTW, conforme decisions.md e development.md. Baseline operacional de código `d3465328b9af9ea409a22d1c60220401692b645c`. Próxima dependência funcional obrigatória: #7, com insumos externos ainda indisponíveis; não iniciar #8, #9 ou #10 enquanto suas dependências não forem satisfeitas. Manutenção independente da distribuição parcial pode ser explicitamente delimitada sem reabrir o escopo homologado ou considerar a distribuição integral concluída.
