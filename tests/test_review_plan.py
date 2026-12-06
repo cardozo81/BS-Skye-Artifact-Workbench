@@ -217,3 +217,51 @@ class ReviewPlanTests(unittest.TestCase):
         with self.assertRaises(SelectionError):
             self.svc.reanalyze_retained(old,rev)
         self.assertEqual(self.db.execute("SELECT count(*) FROM loads").fetchone(),before)
+
+    def test_retained_source_preflight_replays_complete_order_without_writes(self):
+        from bs_skye_workbench.source_preflight import verify_review_sources
+        aid=self.version("product.zip")
+        rev=self.lots.create("synthetic","",Environment.DEV,[aid])
+        self.lots.confirm(rev)
+        self.data["b.sql"]=observed_statement(ROOT,ATTRIBUTE).encode()
+        self.data["a.sql"]=self.data["b.sql"]
+        load=self.svc.ingest_lot(rev,Environment.UAT,[self.base/"b.sql",self.base/"a.sql"]).load_id
+        expected=self.db.execute("SELECT id FROM sql_items WHERE load_id=? ORDER BY ordinal",(load,)).fetchall()
+        before=self.db.total_changes
+        with patch.object(self.svc,"opener",side_effect=AssertionError("No original file access")):
+            report=verify_review_sources(self.svc,load)
+        self.assertEqual(report["scripts"],[(row[0],"REPLAY_MATCH_OBSERVED") for row in expected])
+        self.assertEqual(report["counts"],{"REPLAY_MATCH_OBSERVED":2})
+        self.assertTrue(report["all_records_match"])
+        self.assertEqual(report["coverage"],"INDETERMINATE")
+        self.assertEqual(report["generation"],"BLOCKED")
+        self.assertEqual(self.db.total_changes,before)
+
+    def test_retained_source_preflight_rejects_missing_and_corrupt_sources(self):
+        from bs_skye_workbench.source_preflight import verify_review_sources
+        aid=self.version("product.zip")
+        rev=self.lots.create("synthetic","",Environment.DEV,[aid])
+        self.lots.confirm(rev)
+        self.data["ok.sql"]=observed_statement(ROOT,ATTRIBUTE).encode()
+        self.data["empty.sql"]=b""
+        load=self.svc.ingest_lot(rev,Environment.UAT,[self.base/"ok.sql",self.base/"empty.sql"]).load_id
+        report=verify_review_sources(self.svc,load)
+        self.assertFalse(report["all_records_match"])
+        self.assertEqual(report["counts"],{"REPLAY_MATCH_OBSERVED":1,"SOURCE_UNAVAILABLE":1})
+        with patch.object(self.svc,"_retained_bytes",side_effect=SqlUnsupported("SQL_RETAINED_INTEGRITY")):
+            report=verify_review_sources(self.svc,load)
+        self.assertEqual(report["counts"],{"SOURCE_INTEGRITY_OR_PARSE_FAILED":1,"SOURCE_UNAVAILABLE":1})
+        self.assertEqual(report["generation"],"BLOCKED")
+
+    def test_retained_source_preflight_preserves_bom_and_crlf_offsets(self):
+        from bs_skye_workbench.source_preflight import verify_review_sources
+        aid=self.version("product.zip")
+        rev=self.lots.create("synthetic","",Environment.DEV,[aid])
+        self.lots.confirm(rev)
+        sql=observed_statement(ROOT,ATTRIBUTE).replace("\r\n","\n").replace("\n","\r\n")
+        self.data["bom.sql"]=b"\xff\xfe"+sql.encode("utf-16-le")
+        load=self.svc.ingest_lot(rev,Environment.UAT,[self.base/"bom.sql"]).load_id
+        report=verify_review_sources(self.svc,load)
+        self.assertEqual(report["counts"],{"REPLAY_MATCH_OBSERVED":1})
+        self.assertTrue(report["all_records_match"])
+        self.assertEqual(report["generation"],"BLOCKED")
