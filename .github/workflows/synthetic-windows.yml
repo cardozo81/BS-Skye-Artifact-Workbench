@@ -27,7 +27,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           python -c "import sys, sqlite3; assert sys.version_info[:3]==(3,13,14); print(sys.version.split()[0],sqlite3.sqlite_version)"
           if ($LASTEXITCODE -ne 0) { throw 'Runtime mismatch' }
-          foreach ($test in @('test_byte_verification.py','test_source_preflight.py','test_review_plan.py','test_recovered_shape.py','test_web.py')) {
+          foreach ($test in @('test_operational.py','test_byte_verification.py','test_source_preflight.py','test_review_plan.py','test_recovered_shape.py','test_web.py')) {
             python -m unittest discover -s tests -p $test
             if ($LASTEXITCODE -ne 0) { throw ('Focused test failed: '+$test) }
           }

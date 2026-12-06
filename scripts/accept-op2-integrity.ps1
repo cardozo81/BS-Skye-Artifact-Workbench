@@ -50,7 +50,7 @@ try {
     $env:PYTHONPATH=Join-Path $repo 'src'
     $env:PYTHONDONTWRITEBYTECODE='1'
     Write-Host '=== 1 - TESTES FOCADOS DE INTEGRIDADE, REUSO, HTTP E CLI ==='
-    foreach ($test in @('test_byte_verification.py','test_source_preflight.py','test_review_plan.py','test_recovered_shape.py','test_web.py','test_cli.py')) {
+    foreach ($test in @('test_operational.py','test_byte_verification.py','test_source_preflight.py','test_review_plan.py','test_recovered_shape.py','test_web.py','test_cli.py')) {
         & $PythonExe -m unittest discover -s tests -p $test
         if ($LASTEXITCODE -ne 0) { throw 'Focused tests failed.' }
     }
@@ -105,7 +105,7 @@ try {
     Write-Host '=== 4 - CONSULTA DO ACERVO OPERACIONAL PRESERVADO ==='
     Write-Host ('Launcher permanente: '+(Join-Path $installed 'INICIAR.cmd'))
     Write-Host ('Dados permanentes: '+(Join-Path $env:LOCALAPPDATA 'BS-Skye-Workbench-Data'))
-    Write-Host 'Abra a revisao SQL existente. No Resumo, localize Integridade das fontes SQL e execute Verificar fontes armazenadas. Confira os resultados por ocorrencia e a mensagem de bloqueio de geracao. Nao reimporte nem reanalise o mesmo lote. Retorne somente contagens e estados sanitizados.'
+    Write-Host 'Abra a revisao SQL existente. No Resumo, use Revisar lote e verificar fontes. Confira inventario, ordem, contagens, fontes retidas e geracao bloqueada. Execute Verificar fontes armazenadas, atualize inventario e historico, confira execucao/auditoria e reabra a revisao. Nao reimporte nem reanalise o mesmo lote. Retorne somente contagens e estados sanitizados.'
     & $embedded -B -m bs_skye_workbench workbench-analysis --workspace $workspace
     if ($LASTEXITCODE -ne 0) { throw 'Analysis launch failed.' }
     Write-Host 'Session closed. Report only sanitized acceptance and, if a new authorized import was needed, aggregate transfer/processing/flush/resolution times. Do not share real values, names or identifiers.'

@@ -216,10 +216,11 @@ function paging(rows,view,id,after,extra){const n=el("div",undefined,"actions");
 async function goBack(){const last=stack.pop();if(last)await openView(last.view,last.id,last.after,last.extra,false);}
 function link(label,view,id,extra={}){return btn(label,()=>openView(view,id,0,extra));}
 async function openView(view,id,after=0,extra={},push=true){
-  const data=await q(view,id,after,extra);
+  const data=await q(view==="batch"?"review_inventory":view,id,after,extra);
   if(push&&current)stack.push(current);
   current={view,id,after,extra};
   if(view==="report"){renderReport(data);return;}
+  if(view==="batch"){renderReviewInventory(data,id);return;}
   if(view==="field_detail"){renderField(data);return;}
   if(view==="review_block_detail"){renderReviewDetail(data,id,extra.block);return;}
   if(view==="reuse_options"){renderReuse(data,id,after);return;}
@@ -299,13 +300,11 @@ async function openView(view,id,after=0,extra={},push=true){
     definition_coverage:[["Nó","Definition","Identidade","Default","Observação"],r=>link("Ver propriedades","field_detail",r[0]),[2,3,4]],
     root_coverage:[["Snapshot","Definition","UUID raiz","Identidade","Blocos observados"],r=>link("Ver estrutura","nodes",r[0],{section:"CURRENT"}),[3]],
     sql_roots:[["ID","Script","Bloco","Raiz observada","Snapshots observados"],r=>link("Ver evidência","block_detail",r[0]),[]],
-    batch:[["ID","Script","Análise","Código","Blocos","Candidatos estruturais","Valores preenchidos","Saída"],r=>link("Ver blocos","blocks",r[0]),[2,7]],
     expression_alerts:[["ID","Script","Ocorrência SQL","Bloco","Linha inicial","Linha final","Linha do valor","Prefixo SQL","Prefixo default","Default","Situação"],r=>link("Ver evidência","block_detail",r[0]),[9,10]],
     block_links:[["ID","Script","Bloco","UUID raiz","Versão ID","Definition","Vínculo","Revisão estrutural"],r=>link("Ver evidência","block_detail",r[0]),[6,7]],
     executions:[["ID","Operação","Início","Término","Duração (ms)","Estado","Código"],null,[5]],
     audit:[["ID","Data","Operador","Evento","Execução"],null,[]]
   };
-  if(view==="batch"){const notice=el("div",undefined,"warning");notice.append(el("strong","Geração do lote .sql bloqueada"),el("p","O lote final deverá conter todos os scripts, inclusive os inalterados. Nenhum script será alterado nesta entrega. A ativação futura de blocos específicos depende das evidências, regras e aprovação."));const disabled=btn("Gerar e salvar lote .sql",()=>{},"primary");disabled.disabled=true;notice.append(disabled);$("screen").append(notice);}
   if(view==="block_detail"){
     const c=card("Evidência técnica — somente leitura");const r=data[0];if(r){c.append(pairs(["ID","UUID raiz","UUID atributo","Marcador início","Marcador fim","SQL início","SQL fim","Valor início","Valor fim","Guard início","Guard fim","UUID brick","Text-ID cabeçalho","Brick cabeçalho","Text-ID SQL","Forma do valor","Revisão","Gerador início","Gerador fim","Comentário início","Comentário fim"].map((name,i)=>[name,r[i]])),link("Ver projeções","projections",r[0]));}else c.append(el("p","Nenhuma evidência disponível."));$("screen").append(c,paging([],view,id,after,extra));return;
   }
@@ -371,6 +370,42 @@ function renderComparison(data){
   $("screen").append(c,btn("Abrir resultado da nova carga",()=>openView("report",data.new,0,{},false),"primary"),
     btn("Diagnóstico de atributos",()=>openView("attribute_diagnosis",data.new)),btn("Abrir carga anterior",()=>{load=data.source;loadLabel="Carga "+load;stack=[];return openView("report",load,0,{},false);}));
 }
+const verificationOutcomes={
+  SOURCE_VERIFY_OBSERVED:"Registros da forma observada reproduzidos",
+  SOURCE_VERIFY_LIMITED:"Registros reproduzidos — forma limitada ou não suportada",
+  SOURCE_VERIFY_DIVERGENT:"Fontes indisponíveis ou registros divergentes",
+  SOURCE_VERIFY_INVENTORY_INVALID:"Inventário inválido",
+  SOURCE_VERIFY_CANCELLED:"Cancelada",
+  SOURCE_VERIFY_FAILED:"Falha técnica",
+  SESSION_INTERRUPTED:"Interrompida pela sessão"
+};
+function renderReviewInventory(data,id){
+  title("Revisão do lote SQL","Inventário completo por ocorrência e verificação de fontes, sem geração.");
+  $("screen").append(nav(),el("div","Geração bloqueada. A integridade das fontes não comprova identidade, codec ou autorização de alteração.","warning"));
+  const c=card("Inventário do lote");
+  c.append(pairs([["Origem",data.origin],["Destino",data.destination]]));
+  if(data.inventory!=="OBSERVED"){
+    c.append(el("p","Inventário vazio ou fora do limite. Não será apresentado um conjunto parcial.","warning"));
+  }else{
+    const t=data.totals, availability={AVAILABLE_UNVERIFIED:"Retida — não verificada",UNAVAILABLE:"Indisponível",DUPLICATE_OCCURRENCE:"Ocorrência duplicada"};
+    c.append(pairs([["Scripts",t.scripts],["Fontes retidas (metadados)",t.retained_available],["Scripts sem blocos",t.without_blocks],
+      ["Blocos",t.blocks],["Candidatos estruturais",t.candidates],["Ignorar — sem default/vazio",t.ignored],
+      ["Demais motivos",t.other],["Blocos com alertas Skye",t.alerts],["Sem classificação funcional",t.unclassified]]),
+      el("p","As três categorias de revisão somam todos os blocos. Alertas Skye e ausência de classificação são contagens independentes. Fonte retida não significa integridade verificada.","muted"),
+      table(["Ordem","Script","Análise","Ocorrência original ID","Fonte","Blocos","Candidatos","Ignorar","Demais","Alertas","Sem classificação"],
+        data.scripts.map(r=>[r[1],r[2],r[3],r[4],availability[r[5]]||r[5],...r.slice(6)]),
+        r=>btn("Revisar blocos",()=>openView("review_blocks",id,0,{script:data.scripts.find(s=>s[1]===r[0])[0]})),[2]));
+  }
+  $("screen").append(c,sourceIntegrityCard(id));
+  const h=card("Últimas verificações");
+  h.append(el("p","Até dez execuções mais recentes, com resultado e operador registrados. O detalhe por script é transitório e não autoriza geração.","muted"),
+    table(["Execução","Início (São Paulo)","Término","Duração (ms)","Operador","Versão","Estado","Resultado"],
+      data.history.map(r=>[...r.slice(0,7),verificationOutcomes[r[8]||r[7]]||r[8]||r[7]||"Sem resultado"]),null,[6]),
+    btn("Atualizar inventário e histórico",()=>openView("batch",id,0,{},false)),
+    btn("Todas as execuções",()=>openView("executions",id)),
+    btn("Auditoria da revisão",()=>openView("audit",id)));
+  $("screen").append(h);
+}
 function sourceIntegrityCard(id){
   const c=card("Integridade das fontes SQL");
   const result=el("div");
@@ -396,10 +431,11 @@ function sourceIntegrityCard(id){
       :data.all_records_match?"Registros reproduzidos, mas há formas limitadas ou não suportadas."
       :"Há fontes indisponíveis ou divergências nos registros.";
     result.append(el("p",status,data.all_observed_records_match?"info":"warning"),
+      el("p","Execução "+data.execution_id+" · "+(verificationOutcomes[data.outcome]||data.outcome),"muted"),
       table(["Ordem na revisão","Item SQL ID","Verificação"],data.scripts.map((r,i)=>[i+1,r[0],states[r[1]]||r[1]]),null),
       el("p","Cobertura semântica indeterminada · Geração bloqueada. Esta verificação não confirma correspondência de atributos, codec nem aprovação.","warning"));
   });
-  c.append(el("p","Confere bytes retidos, registros e offsets com o parser atual, sem abrir arquivos originais, importar novamente ou alterar a revisão.","muted"),run,result);
+  c.append(el("p","Confere bytes retidos, registros e offsets com o parser atual. Registra a execução e seu resultado categórico, sem abrir originais, importar novamente ou alterar a revisão.","muted"),run,result);
   return c;
 }
 function renderReport(rows){
@@ -410,7 +446,7 @@ function renderReport(rows){
   actions.append(btn("Diagnóstico de atributos",()=>openView("attribute_diagnosis",load),"primary"));
   if(released)actions.append(btn("Reanalisar SQLs armazenados",()=>openView("reuse_options",load)));
   $("screen").append(actions);
-  const c=card("Resumo da carga");c.append(pairs(rows.filter(([k])=>!["Definitions processadas","Scripts analisados / indeterminados","Blocos identificados","Candidatos estruturais para revisão","Candidatos confirmados"].includes(k))));$("screen").append(c,btn("Diagnosticar correspondências",()=>openView("review_reasons",load),"primary"),btn("Revisar lote completo de scripts SQL",()=>openView("batch",load)),btn("Vínculos por bloco",()=>openView("block_links",load)),btn("Relatório de expressões Skye",()=>openView("expression_alerts",load)),sourceIntegrityCard(load));
+  const c=card("Resumo da carga");c.append(pairs(rows.filter(([k])=>!["Definitions processadas","Scripts analisados / indeterminados","Blocos identificados","Candidatos estruturais para revisão","Candidatos confirmados"].includes(k))));$("screen").append(c,btn("Diagnosticar correspondências",()=>openView("review_reasons",load),"primary"),btn("Revisar lote e verificar fontes",()=>openView("batch",load)),btn("Vínculos por bloco",()=>openView("block_links",load)),btn("Relatório de expressões Skye",()=>openView("expression_alerts",load)));
 }
 function renderField(data){
   const r=data.identity;title("Propriedades do campo: "+r[4],"Identidade, contexto e valor direto resolvido. Propriedades desconhecidas são mantidas sem inferência.");

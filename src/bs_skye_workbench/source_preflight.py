@@ -137,3 +137,63 @@ def verify_review_sources(service, load, *, check_cancel=lambda: None, progress=
     finally:
         if owns_transaction:
             db.rollback()
+
+
+# Stable operational codes. A completed check can report discrepancies;
+# successful execution is not a successful integrity finding.
+OPERATION = "VERIFY_RETAINED_SQL"
+OUTCOME_OBSERVED = "SOURCE_VERIFY_OBSERVED"
+OUTCOME_LIMITED = "SOURCE_VERIFY_LIMITED"
+OUTCOME_DIVERGENT = "SOURCE_VERIFY_DIVERGENT"
+OUTCOME_INVALID = "SOURCE_VERIFY_INVENTORY_INVALID"
+OUTCOMES = (OUTCOME_OBSERVED, OUTCOME_LIMITED, OUTCOME_DIVERGENT, OUTCOME_INVALID)
+
+
+class VerificationCancelled(InterruptedError):
+    """Cooperative cancellation, no partial report."""
+
+
+def run_audited_verification(service, load, *, cancelled=lambda: False, progress=lambda done,total: None):
+    """Run verification under the existing exclusive session, persist only audit facts."""
+    from .lots import SelectionError
+    from .operational import ExecutionState
+    if (type(load) is not int or not 0 < load < 2**63
+            or service.db.execute("SELECT mode FROM loads WHERE id=?", (load,)).fetchone() != ("CORRELATION",)):
+        raise SelectionError("Revisão SQL inexistente.")
+    ops = service.ops
+    execution = ops.start_execution(load, OPERATION)
+    def check_cancel():
+        if cancelled():
+            raise VerificationCancelled("Verificação de fontes cancelada.")
+    try:
+        result = verify_review_sources(service, load, check_cancel=check_cancel, progress=progress)
+        check_cancel()
+        if result["inventory"] != "OBSERVED":
+            outcome = OUTCOME_INVALID
+        elif result["all_observed_records_match"]:
+            outcome = OUTCOME_OBSERVED
+        elif result["all_records_match"]:
+            outcome = OUTCOME_LIMITED
+        else:
+            outcome = OUTCOME_DIVERGENT
+    except VerificationCancelled:
+        ops.finish_execution(execution, state=ExecutionState.FAILED, error_code="SOURCE_VERIFY_CANCELLED")
+        raise
+    except BaseException:
+        ops.finish_execution(execution, state=ExecutionState.FAILED, error_code="SOURCE_VERIFY_FAILED")
+        raise
+    # Atomic with terminal execution record. No report if audit commit fails.
+    ops.finish_execution(execution, state=ExecutionState.SUCCEEDED, outcome_event=outcome)
+    return {**result, "execution_id": execution, "outcome": outcome}
+
+
+def verification_history(db, load):
+    """Last ten executions, local/private; no replay payload is retained."""
+    from .timekeeping import format_utc
+    rows = db.execute("""SELECT e.id,e.started_utc,e.finished_utc,e.duration_ms,e.actor,e.app_version,
+        e.state,e.error_code,
+        (SELECT a.event_code FROM audit_events a WHERE a.execution_id=e.id AND a.load_id=e.load_id
+         AND a.event_code IN (?,?,?,?) ORDER BY a.id DESC LIMIT 1)
+        FROM executions e WHERE e.load_id=? AND e.operation=? ORDER BY e.id DESC LIMIT 10""",
+        (*OUTCOMES,load,OPERATION)).fetchall()
+    return [(r[0],format_utc(r[1]),format_utc(r[2]) if r[2] is not None else None,*r[3:]) for r in rows]

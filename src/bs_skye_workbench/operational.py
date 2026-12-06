@@ -89,13 +89,18 @@ class OperationalService:
         self._started[execution_id] = started
         return execution_id
 
-    def finish_execution(self, execution_id: int, *, state: ExecutionState, error_code: str | None = None) -> None:
+    def finish_execution(self, execution_id: int, *, state: ExecutionState, error_code: str | None = None,
+                         outcome_event: str | None = None) -> None:
         if not isinstance(state, ExecutionState) or state not in (ExecutionState.SUCCEEDED, ExecutionState.FAILED):
             raise ValueError("Informe um estado terminal válido.")
         if state is ExecutionState.FAILED:
             error_code = _code(error_code)
         elif error_code is not None:
             raise ValueError("Sucesso não admite código de falha.")
+        if outcome_event is not None:
+            if state is not ExecutionState.SUCCEEDED:
+                raise ValueError("Evento de resultado exige execução concluída.")
+            outcome_event = _code(outcome_event)
         if execution_id not in self._started:
             raise OperationError("Execução não pertence à sessão ativa.")
         duration = (monotonic_ns() - self._started[execution_id]) // 1_000_000
@@ -109,6 +114,8 @@ class OperationalService:
                 (state.value, now, duration, error_code, execution_id),
             )
             self._audit(row[0], "EXECUTION_" + state.value, now, execution_id)
+            if outcome_event is not None:
+                self._audit(row[0], outcome_event, now, execution_id)
         del self._started[execution_id]
 
     def _recover_abandoned(self) -> int:

@@ -87,3 +87,22 @@ class OperationalTests(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT id, state, duration_ms, error_code, actor FROM executions").fetchone(),
                          (run, "INTERRUPTED", None, "SESSION_INTERRUPTED", "synthetic"))
         self.assertEqual(self.db.execute("SELECT actor FROM audit_events WHERE event_code='EXECUTION_INTERRUPTED'").fetchone(), ("recovery",))
+
+
+    def test_success_outcome_is_atomic_with_terminal_execution(self):
+        run=self.service.start_execution(self.service.create_load(self.context),"TEST")
+        original=self.service._audit
+        def fail_outcome(load,event,when,execution_id=None):
+            if event=="TEST_OUTCOME":
+                raise sqlite3.OperationalError("synthetic")
+            return original(load,event,when,execution_id)
+        with patch.object(self.service,"_audit",side_effect=fail_outcome):
+            with self.assertRaises(sqlite3.OperationalError):
+                self.service.finish_execution(run,state=ExecutionState.SUCCEEDED,outcome_event="TEST_OUTCOME")
+        self.assertEqual(self.db.execute("SELECT state FROM executions WHERE id=?",(run,)).fetchone(),("RUNNING",))
+        self.assertEqual(self.db.execute("SELECT event_code FROM audit_events WHERE execution_id=?",(run,)).fetchall(),[("EXECUTION_STARTED",)])
+        with self.assertRaises(ValueError):
+            self.service.finish_execution(run,state=ExecutionState.FAILED,error_code="TEST_ERROR",outcome_event="TEST_OUTCOME")
+        self.service.finish_execution(run,state=ExecutionState.SUCCEEDED,outcome_event="TEST_OUTCOME")
+        self.assertEqual(self.db.execute("SELECT event_code FROM audit_events WHERE execution_id=? ORDER BY id",(run,)).fetchall(),
+                         [("EXECUTION_STARTED",),("EXECUTION_SUCCEEDED",),("TEST_OUTCOME",)])

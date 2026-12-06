@@ -229,3 +229,47 @@ def compare_reviews(db,source,new):
     return {"source":source,"new":new,"same_sources":same,
             "reasons":[(k,reason(k)[0],before.get(k,0),after.get(k,0)) for k in sorted(before.keys()|after.keys())],
             "generation":"BLOCKED"}
+
+
+def review_inventory(db,load):
+    """Whole review, one row per selected SQL occurrence, without authorizing edits.
+
+    Counts use the recorded first reason; alert counts overlap reason categories.
+    Retention availability is metadata only, never evidence of byte integrity.
+    """
+    from .source_preflight import verification_history
+    context, inventory = retained_inventory(db,load)
+    if not 1 <= len(inventory) <= IngestLimits().max_files:
+        return {"inventory":"INVALID","origin":context[0],"destination":context[1],
+                "scripts":[],"totals":None,"history":verification_history(db,load),
+                "coverage":"INDETERMINATE","generation":"BLOCKED"}
+    facts = db.execute("""SELECT i.id,i.ordinal,count(b.id),
+        count(CASE WHEN e.review_state='STRUCTURAL_CANDIDATE_REVIEW_REQUIRED' THEN 1 END),
+        count(CASE WHEN e.review_state IN ('DEFAULT_ABSENT_IGNORED','DEFAULT_EMPTY_IGNORED') THEN 1 END),
+        count(CASE WHEN f.sql_prefix IS NOT NULL OR f.default_prefix IS NOT NULL THEN 1 END),
+        count(CASE WHEN b.id IS NOT NULL AND f.block_id IS NULL THEN 1 END)
+        FROM sql_items i LEFT JOIN sql_blocks b ON b.item_id=i.id
+        LEFT JOIN sql_observed_evidence e ON e.block_id=b.id
+        LEFT JOIN sql_functional_review f ON f.block_id=b.id
+        WHERE i.load_id=? GROUP BY i.id ORDER BY i.ordinal LIMIT ?""",
+        (load,IngestLimits().max_files+1)).fetchall()
+    if [r[0] for r in facts] != [r[0] for r in inventory]:
+        raise SelectionError("Inventário da revisão divergente.")
+    occurrences = {}
+    for r in inventory:
+        occurrences[r[3]] = occurrences.get(r[3],0)+1
+    rows = []
+    for source, (item,ordinal,blocks,candidates,ignored,alerts,missing) in zip(inventory,facts):
+        retained = ("UNAVAILABLE" if not retained_available(source)
+                    else "DUPLICATE_OCCURRENCE" if occurrences[source[3]] != 1
+                    else "AVAILABLE_UNVERIFIED")
+        rows.append((item,ordinal,source[1],source[2],source[3],retained,
+                     blocks,candidates,ignored,blocks-candidates-ignored,alerts,missing))
+    totals = {"scripts":len(rows),"retained_available":sum(r[5]=="AVAILABLE_UNVERIFIED" for r in rows),
+              "without_blocks":sum(r[6]==0 for r in rows),"blocks":sum(r[6] for r in rows),
+              "candidates":sum(r[7] for r in rows),"ignored":sum(r[8] for r in rows),
+              "other":sum(r[9] for r in rows),"alerts":sum(r[10] for r in rows),
+              "unclassified":sum(r[11] for r in rows)}
+    return {"inventory":"OBSERVED","origin":context[0],"destination":context[1],
+            "scripts":rows,"totals":totals,"history":verification_history(db,load),
+            "coverage":"INDETERMINATE","generation":"BLOCKED"}

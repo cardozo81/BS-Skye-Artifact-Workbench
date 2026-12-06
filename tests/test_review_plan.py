@@ -293,3 +293,99 @@ class ReviewPlanTests(unittest.TestCase):
         self.assertTrue(report["all_records_match"])
         self.assertFalse(report["all_observed_records_match"])
         self.assertEqual(report["generation"],"BLOCKED")
+
+
+    def test_inventory_preserves_every_occurrence_and_classifies_block_counts(self):
+        from bs_skye_workbench.source_preflight import run_audited_verification
+        aid=self.version("product.zip")
+        rev=self.lots.create("synthetic","",Environment.DEV,[aid])
+        self.lots.confirm(rev)
+        self.data["b.sql"]=observed_statement(ROOT,ATTRIBUTE).encode()
+        self.data["a.sql"]=self.data["b.sql"]
+        self.data["empty.sql"]=b""
+        load=self.svc.ingest_lot(rev,Environment.UAT,[self.base/"b.sql",self.base/"a.sql",self.base/"empty.sql"]).load_id
+        before=self.db.total_changes
+        inv=self.q(load,"review_inventory")
+        self.assertEqual(self.db.total_changes,before)
+        self.assertEqual(inv["inventory"],"OBSERVED")
+        self.assertEqual([r[2] for r in inv["scripts"]],["b.sql","a.sql","empty.sql"])
+        self.assertEqual([r[1] for r in inv["scripts"]],[1,2,3])
+        self.assertEqual([r[5] for r in inv["scripts"]],["AVAILABLE_UNVERIFIED","AVAILABLE_UNVERIFIED","UNAVAILABLE"])
+        self.assertNotEqual(inv["scripts"][0][4],inv["scripts"][1][4])
+        t=inv["totals"]
+        self.assertEqual((t["scripts"],t["retained_available"],t["without_blocks"],t["blocks"]),(3,2,1,2))
+        self.assertEqual(t["blocks"],t["candidates"]+t["ignored"]+t["other"])
+        self.assertEqual(inv["history"],[])
+        result=run_audited_verification(self.svc,load)
+        self.assertEqual(result["outcome"],"SOURCE_VERIFY_DIVERGENT")
+        after=self.q(load,"review_inventory")
+        self.assertEqual(after["scripts"],inv["scripts"])
+        self.assertEqual(after["totals"],t)
+        self.assertEqual(after["history"][0][0],result["execution_id"])
+        self.assertEqual(after["history"][0][6:9],("SUCCEEDED",None,"SOURCE_VERIFY_DIVERGENT"))
+        self.assertEqual(after["generation"],"BLOCKED")
+
+    def test_audited_verification_success_and_limited_are_not_approvals(self):
+        from bs_skye_workbench.source_preflight import run_audited_verification
+        aid=self.version("product.zip")
+        for sql,outcome in ((observed_statement(ROOT,ATTRIBUTE),"SOURCE_VERIFY_OBSERVED"),
+                            ("/* -- Add attribute unsupported */","SOURCE_VERIFY_LIMITED")):
+            with self.subTest(outcome=outcome):
+                load=self.review([aid],sql)
+                original=self.q(load,"review_blocks")
+                report=run_audited_verification(self.svc,load)
+                self.assertEqual(report["outcome"],outcome)
+                self.assertEqual(report["generation"],"BLOCKED")
+                self.assertEqual(self.svc.summary(load)["confirmed_candidates"],0)
+                self.assertEqual(self.q(load,"review_blocks"),original)
+                history=self.q(load,"review_inventory")["history"]
+                self.assertEqual(history[0][4:9],("synthetic","test","SUCCEEDED",None,outcome))
+                events=self.db.execute("SELECT event_code FROM audit_events WHERE execution_id=? ORDER BY id",(report["execution_id"],)).fetchall()
+                self.assertEqual(events,[("EXECUTION_STARTED",),("EXECUTION_SUCCEEDED",),(outcome,)])
+
+    def test_audited_cancel_failure_and_wrong_scope(self):
+        from bs_skye_workbench.source_preflight import run_audited_verification, VerificationCancelled
+        aid=self.version("product.zip")
+        load=self.review([aid],observed_statement(ROOT,ATTRIBUTE))
+        before=self.q(load,"review_blocks")
+        stop=[False]
+        def progress(done,total):
+            if done:
+                stop[0]=True
+        with self.assertRaises(VerificationCancelled):
+            run_audited_verification(self.svc,load,cancelled=lambda:stop[0],progress=progress)
+        with patch("bs_skye_workbench.source_preflight.verify_review_sources",side_effect=RuntimeError("synthetic private payload")):
+            with self.assertRaises(RuntimeError):
+                run_audited_verification(self.svc,load)
+        history=self.q(load,"review_inventory")["history"]
+        self.assertEqual([r[6:9] for r in history],[("FAILED","SOURCE_VERIFY_FAILED",None),("FAILED","SOURCE_VERIFY_CANCELLED",None)])
+        self.assertNotIn("synthetic private payload",str(history))
+        self.assertEqual(self.q(load,"review_blocks"),before)
+        count=self.db.execute("SELECT count(*) FROM executions").fetchone()[0]
+        catalog_load=self.db.execute("SELECT load_id FROM load_artifacts WHERE id=?",(aid,)).fetchone()[0]
+        for invalid in (True,0,999999,catalog_load):
+            with self.assertRaises(SelectionError):
+                run_audited_verification(self.svc,invalid)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM executions").fetchone()[0],count)
+        self.assertFalse(self.db.in_transaction)
+
+    def test_verification_history_bounded_and_newest_first(self):
+        from bs_skye_workbench.source_preflight import run_audited_verification
+        aid=self.version("product.zip")
+        load=self.review([aid],observed_statement(ROOT,ATTRIBUTE))
+        ids=[run_audited_verification(self.svc,load)["execution_id"] for _ in range(12)]
+        history=self.q(load,"review_inventory")["history"]
+        self.assertEqual([r[0] for r in history],ids[-10:][::-1])
+
+    def test_inventory_scope_empty_and_legacy_retention(self):
+        from bs_skye_workbench.source_preflight import run_audited_verification
+        aid=self.version("product.zip")
+        empty=self.ops.create_load(LoadContext(LoadMode.CORRELATION,Environment.DEV,Environment.UAT))
+        inv=self.q(empty,"review_inventory")
+        self.assertEqual((inv["inventory"],inv["scripts"],inv["totals"]),("INVALID",[],None))
+        report=run_audited_verification(self.svc,empty)
+        self.assertEqual(report["outcome"],"SOURCE_VERIFY_INVENTORY_INVALID")
+        self.assertEqual(self.q(empty,"review_inventory")["history"][0][8],report["outcome"])
+        catalog_load=self.db.execute("SELECT load_id FROM load_artifacts WHERE id=?",(aid,)).fetchone()[0]
+        with self.assertRaises(ValueError):
+            query(self.ops,self.catalog,self.svc,{"view":"review_inventory","mode":"CATALOG","id":catalog_load})

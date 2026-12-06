@@ -87,3 +87,8 @@ Schema permanece v7. Workspace operacional identificado por analysis-workspace.v
 ## OP1-PERF — persistência incremental em lotes
 
 O schema v7 e a transação por ZIP permanecem. SnapshotWriter reserva IDs em ordem de leitura sob a conexão escritora exclusiva, limita buffers a 2.048 registros ou 2 Mi caracteres (com possível excesso limitado ao evento validado em curso), grava pais antes de filhos e atributos/textos após os nós. Nós encerrados no mesmo buffer são inseridos com end_seq; nós que atravessam buffers recebem atualização posterior. Resolver somente após descarregar todos os eventos; falhas e cancelamento mantêm rollback por arquivo. Nenhuma redução de FKs, synchronous ou integridade. A equivalência estrutural e ganho de desempenho dependem do aceite macro.
+
+
+## OP2-R2-II — rastreabilidade da verificação de fontes (v7)
+
+Reutilizar executions e audit_events sem migração. Operação VERIFY_RETAINED_SQL vinculada à carga CORRELATION existente; identidade do operador Windows e versão vêm do serviço de sessão. Estado SUCCEEDED significa execução concluída, não integridade positiva: evento categórico atômico SOURCE_VERIFY_OBSERVED, SOURCE_VERIFY_LIMITED, SOURCE_VERIFY_DIVERGENT ou SOURCE_VERIFY_INVENTORY_INVALID. Cancelamento e falha usam FAILED com códigos SOURCE_VERIFY_CANCELLED / SOURCE_VERIFY_FAILED; interrupção de sessão usa recuperação existente. Não persistir resultado parcial, texto, hash ou identidade de negócio adicional. O resultado detalhado por ocorrência é transitório. A nova consulta do inventário agrega dados existentes e mostra as dez últimas verificações, não uma prova atual de integridade. Não alterar registros históricos nem confirmar candidatos.
