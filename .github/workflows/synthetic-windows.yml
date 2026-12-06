@@ -27,12 +27,85 @@ jobs:
           $ErrorActionPreference = 'Stop'
           python -c "import sys, sqlite3; assert sys.version_info[:3]==(3,13,14); print(sys.version.split()[0],sqlite3.sqlite_version)"
           if ($LASTEXITCODE -ne 0) { throw 'Runtime mismatch' }
-          foreach ($test in @('test_byte_verification.py','test_source_preflight.py','test_review_plan.py','test_recovered_shape.py','test_web.py','test_cli.py')) {
+          foreach ($test in @('test_byte_verification.py','test_source_preflight.py','test_review_plan.py','test_recovered_shape.py','test_web.py')) {
             python -m unittest discover -s tests -p $test
             if ($LASTEXITCODE -ne 0) { throw ('Focused test failed: '+$test) }
           }
+      - name: CLI and Windows host contract
+        if: success() || failure()
+        shell: powershell
+        env:
+          PYTHONPATH: src
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Use the disposable runner's local profile temp, not the checkout volume.
+          $localTemp=Join-Path $env:LOCALAPPDATA 'Temp'
+          if (Test-Path -LiteralPath $localTemp -PathType Container) {
+            $env:TEMP=$localTemp
+            $env:TMP=$localTemp
+          }
+          python -m unittest discover -s tests -p test_cli.py
+          $testExit=$LASTEXITCODE
+          if ($testExit -ne 0) {
+            @'
+          from pathlib import Path
+          from bs_skye_workbench.__main__ import _probe_windows
+          from bs_skye_workbench.windows import WindowsControlError
+          from bs_skye_workbench.persistence.schema import SchemaError
+          import ctypes
+          print("HOST_ELEVATED", bool(ctypes.windll.shell32.IsUserAnAdmin()))
+          try:
+              _probe_windows(Path.cwd().resolve())
+          except (WindowsControlError, SchemaError) as exc:
+              print("HOST_CONTROL_REFUSAL", type(exc).__name__, str(exc))
+          except Exception as exc:
+              print("HOST_PROBE_FAILURE", type(exc).__name__)
+          else:
+              print("HOST_PROBE_DIRECT_PASS")
+          '@ | python -
+            throw 'CLI or Windows host contract failed; controls remain unchanged.'
+          }
       - name: JavaScript syntax
+        if: success() || failure()
         shell: powershell
         run: |
           node --check src/bs_skye_workbench/web_assets/app.js
           if ($LASTEXITCODE -ne 0) { throw 'JavaScript syntax check failed' }
+      - name: Reproducible synthetic distribution
+        if: success() || failure()
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $sha=$env:GITHUB_SHA
+          $base=Join-Path $env:RUNNER_TEMP ('BS-Skye-package-'+[guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $base | Out-Null
+          $runtime=Join-Path $base 'python-3.13.14-embed-amd64.zip'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://www.python.org/ftp/python/3.13.14/python-3.13.14-embed-amd64.zip' -OutFile $runtime
+          if ((Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash.ToLowerInvariant() -ne '90b4e5b9898b72d744650524bff92377c367f44bd5fbd09e3148656c080ad907') { throw 'Runtime integrity failed' }
+          Write-Host 'RUNTIME_SHA256 PASS'
+          $a=Join-Path $base 'a.zip'
+          $b=Join-Path $base 'b.zip'
+          foreach ($target in @($a,$b)) {
+            python scripts/build-op1.py --commit $sha --runtime $runtime --output $target --analysis
+            if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+          }
+          if ((Get-FileHash -LiteralPath $a).Hash -ne (Get-FileHash -LiteralPath $b).Hash) { throw 'Reproducibility failed' }
+          Write-Host 'PACKAGE_REPRODUCIBLE PASS'
+          $install=Join-Path $base 'Portable candidate'
+          Expand-Archive -LiteralPath $a -DestinationPath $install
+          $manifest=Get-Content -LiteralPath (Join-Path $install 'manifest.json') -Raw | ConvertFrom-Json
+          if ($manifest.commit -ne $sha -or $manifest.kind -ne 'BS_SKYE_OP1_LOCAL_ANALYSIS') { throw 'Manifest mismatch' }
+          $entries=@($manifest.files.PSObject.Properties)
+          foreach ($entry in $entries) {
+            $path=Join-Path $install ($entry.Name.Replace('/','\'))
+            if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $entry.Value) { throw 'Manifest file mismatch' }
+          }
+          if (@(Get-ChildItem -LiteralPath $install -Recurse -File -Force).Count -ne ($entries.Count+1)) { throw 'Unexpected package contents' }
+          Write-Host 'MANIFEST PASS'
+          $env:PYTHONPATH=Join-Path $base 'nonexistent-external-python'
+          $env:PATH="$env:SystemRoot\System32;$env:SystemRoot"
+          $embedded=Join-Path $install 'runtime\python.exe'
+          & $embedded -B -c "import sys, pathlib, sqlite3; import bs_skye_workbench.source_preflight; root=pathlib.Path(sys.executable).resolve().parents[1]; assert sys.version_info[:3]==(3,13,14) and sys.flags.isolated and sys.flags.no_site; assert all(pathlib.Path(p).resolve().is_relative_to(root) for p in sys.path); print('EMBEDDED_ISOLATION PASS')"
+          if ($LASTEXITCODE -ne 0) { throw 'Embedded isolation failed' }
+          Write-Host 'SYNTHETIC_PACKAGE_ONLY; GENERATION BLOCKED'
