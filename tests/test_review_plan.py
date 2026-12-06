@@ -187,3 +187,33 @@ class ReviewPlanTests(unittest.TestCase):
         aid=self.version("unknown.zip",unknown)
         load=self.review([aid],observed_statement(ROOT,ATTRIBUTE))
         self.assertEqual(self.q(load,"attribute_diagnosis")[0][0::2],("KIND_OR_IDENTITY_MISMATCH",1))
+
+
+    def test_reuse_keeps_all_distinct_import_occurrences_even_if_same_bytes(self):
+        aid=self.version("product.zip")
+        rev=self.lots.create("synthetic","",Environment.DEV,[aid])
+        self.lots.confirm(rev)
+        self.data["a.sql"]=self.data["b.sql"]=observed_statement(ROOT,ATTRIBUTE).encode()
+        old=self.svc.ingest_lot(rev,Environment.UAT,[self.base/"b.sql",self.base/"a.sql"]).load_id
+        original=self.db.execute("SELECT original_name,artifact_id FROM sql_items WHERE load_id=? ORDER BY ordinal",(old,)).fetchall()
+        self.assertEqual(len({r[1] for r in original}),2)
+        new=self.svc.reanalyze_retained(old,rev).load_id
+        self.assertEqual(self.db.execute("SELECT original_name,artifact_id FROM sql_items WHERE load_id=? ORDER BY ordinal",(new,)).fetchall(),original)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM retained_sql_sources").fetchone(),(1,))
+        self.assertEqual(self.q(new,"compare_reviews",source=old)["same_sources"],True)
+        self.assertEqual({r[6] for r in self.q(new,"review_blocks")},{"AMBIGUOUS_SQL_PAIR_OBSERVED"})
+
+    def test_reuse_missing_source_blocks_entire_batch(self):
+        aid=self.version("product.zip")
+        rev=self.lots.create("synthetic","",Environment.DEV,[aid])
+        self.lots.confirm(rev)
+        self.data["ok.sql"]=observed_statement(ROOT,ATTRIBUTE).encode()
+        self.data["empty.sql"]=b""
+        old=self.svc.ingest_lot(rev,Environment.UAT,[self.base/"ok.sql",self.base/"empty.sql"]).load_id
+        options=self.q(old,"reuse_options")
+        self.assertFalse(options["eligible"])
+        self.assertEqual([r[5] for r in options["scripts"]],["AVAILABLE","UNAVAILABLE"])
+        before=self.db.execute("SELECT count(*) FROM loads").fetchone()
+        with self.assertRaises(SelectionError):
+            self.svc.reanalyze_retained(old,rev)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM loads").fetchone(),before)
