@@ -49,3 +49,36 @@ class ByteVerificationTests(unittest.TestCase):
             verify_byte_changes(b'abc',b'xyz',())
         with self.assertRaises(IntegrityError):
             verify_byte_changes(b'abc',b'abc',[])
+
+
+class BatchVerificationTests(unittest.TestCase):
+    def setUp(self):
+        from bs_skye_workbench.byte_verification import CandidateBytes, ExpectedSource
+        raw = b'abc'
+        digest = sha256(raw).hexdigest()
+        self.expected = (ExpectedSource(5,digest,3,(ByteEdit(1,2,b'b',b'new'),)),
+                         ExpectedSource(8,digest,3,()))
+        self.candidates = (CandidateBytes(5,raw,b'anewc'), CandidateBytes(8,raw,raw))
+
+    def test_complete_distinct_occurrences_with_equal_original_content(self):
+        from bs_skye_workbench.byte_verification import verify_complete_batch
+        results = verify_complete_batch(self.expected,iter(self.candidates))
+        self.assertEqual([i for i,_ in results],[5,8])
+        self.assertEqual([r.edit_count for _,r in results],[1,0])
+        self.assertEqual(results[1][1].original_sha256,results[1][1].revised_sha256)
+
+    def test_missing_extra_reordered_and_duplicate(self):
+        from bs_skye_workbench.byte_verification import verify_complete_batch
+        for items in (self.candidates[:1], self.candidates+self.candidates[:1],
+                      self.candidates[::-1], self.candidates[:1]*2):
+            with self.subTest(items=items), self.assertRaises(IntegrityError):
+                verify_complete_batch(self.expected,items)
+        for expected in ((),self.expected[:1]*2):
+            with self.assertRaises(IntegrityError):
+                verify_complete_batch(expected,self.candidates)
+
+    def test_changed_original_and_undeclared_edit(self):
+        from bs_skye_workbench.byte_verification import CandidateBytes, verify_complete_batch
+        for bad in (CandidateBytes(8,b'xyz',b'xyz'),CandidateBytes(8,b'abc',b'abx')):
+            with self.assertRaises(IntegrityError):
+                verify_complete_batch(self.expected,(self.candidates[0],bad))
