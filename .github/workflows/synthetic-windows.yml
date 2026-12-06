@@ -1,0 +1,38 @@
+name: Synthetic Windows acceptance
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/synthetic-windows.yml'
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13.14'
+      - name: Focused synthetic tests
+        shell: powershell
+        env:
+          PYTHONPATH: src
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -c "import sys, sqlite3; assert sys.version_info[:3]==(3,13,14); print(sys.version.split()[0],sqlite3.sqlite_version)"
+          if ($LASTEXITCODE -ne 0) { throw 'Runtime mismatch' }
+          foreach ($test in @('test_byte_verification.py','test_source_preflight.py','test_review_plan.py','test_recovered_shape.py','test_web.py','test_cli.py')) {
+            python -m unittest discover -s tests -p $test
+            if ($LASTEXITCODE -ne 0) { throw ('Focused test failed: '+$test) }
+          }
+      - name: JavaScript syntax
+        shell: powershell
+        run: |
+          node --check src/bs_skye_workbench/web_assets/app.js
+          if ($LASTEXITCODE -ne 0) { throw 'JavaScript syntax check failed' }
