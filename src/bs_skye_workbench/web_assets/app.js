@@ -58,9 +58,10 @@ function lock(value){
 async function job(req){
   if(busy)throw Error("Já existe uma operação em andamento.");
   lock(true);ingesting=req.op==="ingest"||req.op==="reanalyze";
-  const started=performance.now();const progress=el("progress");const box=el("div",undefined,"info");const label=el("div",ingesting?"Preparando e processando arquivos…":"Consultando resultados…");
+  const verifying=req.op==="verify_sources";
+  const started=performance.now();const progress=el("progress");const box=el("div",undefined,"info");const label=el("div",verifying?"Verificando fontes SQL retidas…":ingesting?"Preparando e processando arquivos…":"Consultando resultados…");
   box.append(label,progress);
-  if(ingesting){const cancel=el("button","Cancelar processamento");cancel.onclick=async()=>{cancel.disabled=true;try{await api({op:"cancel"});label.textContent="Cancelamento solicitado.";}catch(e){fail(e);}};box.append(cancel);}
+  if(ingesting||verifying){const cancel=el("button",verifying?"Cancelar verificação":"Cancelar processamento");cancel.onclick=async()=>{cancel.disabled=true;try{await api({op:"cancel"});label.textContent="Cancelamento solicitado.";}catch(e){fail(e);}};box.append(cancel);}
   $("status").replaceChildren(box);
   try{const start=await api(req);for(;;){const s=await api({op:"status"});if(s.job!==start.job)throw Error("Contexto da operação alterado.");
     if(s.phase==="done"){$("status").replaceChildren();return ingesting?{...s.result,processing_ms:Math.round(performance.now()-started),file_metrics:s.file_metrics||[]}:s.result;}
@@ -370,6 +371,37 @@ function renderComparison(data){
   $("screen").append(c,btn("Abrir resultado da nova carga",()=>openView("report",data.new,0,{},false),"primary"),
     btn("Diagnóstico de atributos",()=>openView("attribute_diagnosis",data.new)),btn("Abrir carga anterior",()=>{load=data.source;loadLabel="Carga "+load;stack=[];return openView("report",load,0,{},false);}));
 }
+function sourceIntegrityCard(id){
+  const c=card("Integridade das fontes SQL");
+  const result=el("div");
+  const states={
+    REPLAY_MATCH_OBSERVED:"Registros estruturais reproduzidos",
+    REPLAY_MATCH_LIMITED:"Registros reproduzidos — forma limitada",
+    REPLAY_MATCH_UNSUPPORTED:"Registros reproduzidos — SQL não suportado",
+    SOURCE_UNAVAILABLE:"Fonte retida indisponível",
+    DUPLICATE_OCCURRENCE:"Ocorrência duplicada",
+    SOURCE_INTEGRITY_OR_PARSE_FAILED:"Falha na integridade ou análise",
+    SCRIPT_RECORD_MISMATCH:"Registro do script divergente",
+    BLOCK_COUNT_MISMATCH:"Quantidade de blocos divergente",
+    SOURCE_SPAN_INVALID:"Intervalos de bytes inválidos",
+    BLOCK_RECORD_MISMATCH:"Registro de bloco divergente",
+    PROJECTION_RECORD_MISMATCH:"Projeções divergentes",
+    ROLE_RECORD_MISMATCH:"Papéis estruturais divergentes"
+  };
+  const run=btn("Verificar fontes armazenadas",async()=>{
+    result.replaceChildren();
+    const data=await job({op:"verify_sources",id});
+    const status=data.inventory!=="OBSERVED"?"Inventário indisponível ou inválido."
+      :data.all_observed_records_match?"Todos os registros da forma observada foram reproduzidos."
+      :data.all_records_match?"Registros reproduzidos, mas há formas limitadas ou não suportadas."
+      :"Há fontes indisponíveis ou divergências nos registros.";
+    result.append(el("p",status,data.all_observed_records_match?"info":"warning"),
+      table(["Ordem na revisão","Item SQL ID","Verificação"],data.scripts.map((r,i)=>[i+1,r[0],states[r[1]]||r[1]]),null),
+      el("p","Cobertura semântica indeterminada · Geração bloqueada. Esta verificação não confirma correspondência de atributos, codec nem aprovação.","warning"));
+  });
+  c.append(el("p","Confere bytes retidos, registros e offsets com o parser atual, sem abrir arquivos originais, importar novamente ou alterar a revisão.","muted"),run,result);
+  return c;
+}
 function renderReport(rows){
   title("Resultado da análise","Confira a cobertura, os candidatos estruturais e o estado do lote antes de aprofundar.");
   $("screen").append(nav());const m=el("div",undefined,"metrics"),map=new Map(rows);
@@ -378,7 +410,7 @@ function renderReport(rows){
   actions.append(btn("Diagnóstico de atributos",()=>openView("attribute_diagnosis",load),"primary"));
   if(released)actions.append(btn("Reanalisar SQLs armazenados",()=>openView("reuse_options",load)));
   $("screen").append(actions);
-  const c=card("Resumo da carga");c.append(pairs(rows.filter(([k])=>!["Definitions processadas","Scripts analisados / indeterminados","Blocos identificados","Candidatos estruturais para revisão","Candidatos confirmados"].includes(k))));$("screen").append(c,btn("Diagnosticar correspondências",()=>openView("review_reasons",load),"primary"),btn("Revisar lote completo de scripts SQL",()=>openView("batch",load)),btn("Vínculos por bloco",()=>openView("block_links",load)),btn("Relatório de expressões Skye",()=>openView("expression_alerts",load)));
+  const c=card("Resumo da carga");c.append(pairs(rows.filter(([k])=>!["Definitions processadas","Scripts analisados / indeterminados","Blocos identificados","Candidatos estruturais para revisão","Candidatos confirmados"].includes(k))));$("screen").append(c,btn("Diagnosticar correspondências",()=>openView("review_reasons",load),"primary"),btn("Revisar lote completo de scripts SQL",()=>openView("batch",load)),btn("Vínculos por bloco",()=>openView("block_links",load)),btn("Relatório de expressões Skye",()=>openView("expression_alerts",load)),sourceIntegrityCard(load));
 }
 function renderField(data){
   const r=data.identity;title("Propriedades do campo: "+r[4],"Identidade, contexto e valor direto resolvido. Propriedades desconhecidas são mantidas sem inferência.");

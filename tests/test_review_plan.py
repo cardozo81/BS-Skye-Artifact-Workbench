@@ -228,8 +228,11 @@ class ReviewPlanTests(unittest.TestCase):
         load=self.svc.ingest_lot(rev,Environment.UAT,[self.base/"b.sql",self.base/"a.sql"]).load_id
         expected=self.db.execute("SELECT id FROM sql_items WHERE load_id=? ORDER BY ordinal",(load,)).fetchall()
         before=self.db.total_changes
+        progress=[]
         with patch.object(self.svc,"opener",side_effect=AssertionError("No original file access")):
-            report=verify_review_sources(self.svc,load)
+            report=verify_review_sources(self.svc,load,progress=lambda done,total:progress.append((done,total)))
+        self.assertEqual(progress,[(0,2),(1,2),(2,2)])
+        self.assertTrue(report["all_observed_records_match"])
         self.assertEqual(report["scripts"],[(row[0],"REPLAY_MATCH_OBSERVED") for row in expected])
         self.assertEqual(report["counts"],{"REPLAY_MATCH_OBSERVED":2})
         self.assertTrue(report["all_records_match"])
@@ -247,6 +250,7 @@ class ReviewPlanTests(unittest.TestCase):
         load=self.svc.ingest_lot(rev,Environment.UAT,[self.base/"ok.sql",self.base/"empty.sql"]).load_id
         report=verify_review_sources(self.svc,load)
         self.assertFalse(report["all_records_match"])
+        self.assertFalse(report["all_observed_records_match"])
         self.assertEqual(report["counts"],{"REPLAY_MATCH_OBSERVED":1,"SOURCE_UNAVAILABLE":1})
         with patch.object(self.svc,"_retained_bytes",side_effect=SqlUnsupported("SQL_RETAINED_INTEGRITY")):
             report=verify_review_sources(self.svc,load)
@@ -264,4 +268,28 @@ class ReviewPlanTests(unittest.TestCase):
         report=verify_review_sources(self.svc,load)
         self.assertEqual(report["counts"],{"REPLAY_MATCH_OBSERVED":1})
         self.assertTrue(report["all_records_match"])
+        self.assertEqual(report["generation"],"BLOCKED")
+
+    def test_preflight_cancel_rolls_back_only_own_read_transaction(self):
+        from bs_skye_workbench.source_preflight import verify_review_sources
+        aid=self.version("product.zip")
+        load=self.review([aid],observed_statement(ROOT,ATTRIBUTE))
+        before=self.db.total_changes
+        def stop_after_progress(done,total):
+            if done:
+                raise InterruptedError
+        with self.assertRaises(InterruptedError):
+            verify_review_sources(self.svc,load,progress=stop_after_progress)
+        self.assertFalse(self.db.in_transaction)
+        self.assertEqual(self.db.total_changes,before)
+        self.assertTrue(verify_review_sources(self.svc,load)["all_observed_records_match"])
+
+    def test_preflight_separates_unsupported_from_observed(self):
+        from bs_skye_workbench.source_preflight import verify_review_sources
+        aid=self.version("product.zip")
+        load=self.review([aid],"/* -- Add attribute unsupported */")
+        report=verify_review_sources(self.svc,load)
+        self.assertEqual(report["counts"],{"REPLAY_MATCH_UNSUPPORTED":1})
+        self.assertTrue(report["all_records_match"])
+        self.assertFalse(report["all_observed_records_match"])
         self.assertEqual(report["generation"],"BLOCKED")

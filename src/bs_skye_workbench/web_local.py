@@ -207,7 +207,7 @@ class Session:
 
     def request_cancel(self):
         state=self.status()
-        if state["phase"]=="busy" and state.get("operation") in ("ingest","reanalyze"):
+        if state["phase"]=="busy" and state.get("operation") in ("ingest","reanalyze","verify_sources"):
             self.cancel.set()
 
     def run(self):
@@ -240,6 +240,14 @@ class Session:
                                 result=lots.revise(request.get("id"))
                             else:
                                 raise ValueError("Operação inválida.")
+                        elif request["op"]=="verify_sources":
+                            from .source_preflight import verify_review_sources
+                            load_id=identifier(request.get("id"))
+                            def check_cancel():
+                                if self.cancel.is_set():
+                                    raise SelectionError("Verificação de fontes cancelada; nenhum resultado parcial foi publicado.")
+                            result=verify_review_sources(correlation,load_id,check_cancel=check_cancel,
+                                progress=lambda done,total:self.change(done=done,total=total))
                         elif request["op"]=="reanalyze":
                             if not self.released:
                                 raise SelectionError("Reanálise retida disponível somente na análise operacional.")
@@ -504,7 +512,9 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Finalize ou cancele a operação antes de sair.")
                 self.server.closing=True
                 value={"ok":True}
-            elif op in ("ingest","query","lot","reanalyze"):
+            elif op in ("ingest","query","lot","reanalyze","verify_sources"):
+                if op=="verify_sources":
+                    identifier(req.get("id"))
                 if op=="reanalyze" and not getattr(session,"released",False):
                     raise ValueError("Operação indisponível.")
                 if op=="ingest":

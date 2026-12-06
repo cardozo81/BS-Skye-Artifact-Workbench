@@ -153,6 +153,25 @@ class HttpContracts(unittest.TestCase):
         self.assertEqual(self.call("POST","/api",body,headers)[0],400)
 
 
+    def test_verify_sources_validation_and_queue(self):
+        from unittest.mock import Mock
+        session=self.server.session
+        session.submit=Mock(return_value=7)
+        headers={"Content-Type":"application/json","Origin":"http://"+self.server.host,
+                 "Authorization":"Bearer "+self.server.token}
+        for invalid in (None,True,"1",0,-1,2**63):
+            status,_,_=self.call("POST","/api",json.dumps({"op":"verify_sources","id":invalid}),headers)
+            self.assertEqual(status,400)
+        session.submit.assert_not_called()
+        body=json.dumps({"op":"verify_sources","id":1})
+        self.assertEqual(self.call("POST","/api",body,{**headers,"Authorization":"Bearer bad"})[0],403)
+        session.submit.assert_not_called()
+        status,_,payload=self.call("POST","/api",body,headers)
+        self.assertEqual(status,200)
+        self.assertEqual(json.loads(payload),{"job":7})
+        session.submit.assert_called_once_with({"op":"verify_sources","id":1})
+
+
 class FunctionalQueries(unittest.TestCase):
     def setUp(self):
         self.db=sqlite3.connect(":memory:")

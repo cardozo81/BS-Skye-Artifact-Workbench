@@ -86,7 +86,7 @@ def compare_source_records(db, item_id, raw, analysis, *, check_cancel=lambda: N
     return "REPLAY_MATCH_OBSERVED"
 
 
-def verify_review_sources(service, load, *, check_cancel=lambda: None):
+def verify_review_sources(service, load, *, check_cancel=lambda: None, progress=lambda done, total: None):
     """Verify the whole ordered review from retained bytes, never original paths.
 
     Caller supplies the existing CorrelationService and holds the workspace lock.
@@ -101,13 +101,16 @@ def verify_review_sources(service, load, *, check_cancel=lambda: None):
     if owns_transaction:
         db.execute("BEGIN")
     try:
+        check_cancel()
         _, rows = retained_inventory(db, load)
+        check_cancel()
         if not 1 <= len(rows) <= IngestLimits().max_files:
             return {"inventory": "INVALID", "scripts": [], "counts": {}, "all_records_match": False,
-                    "coverage": "INDETERMINATE", "generation": "BLOCKED"}
+                    "all_observed_records_match": False, "coverage": "INDETERMINATE", "generation": "BLOCKED"}
+        progress(0, len(rows))
         occurrences = Counter(r[3] for r in rows if r[3] is not None)
         results = []
-        for row in rows:
+        for ordinal, row in enumerate(rows, 1):
             check_cancel()
             item, name, _, artifact, digest, size = row[:6]
             if not retained_available(row):
@@ -122,10 +125,14 @@ def verify_review_sources(service, load, *, check_cancel=lambda: None):
                     state = "SOURCE_INTEGRITY_OR_PARSE_FAILED"
                 else:
                     state = compare_source_records(db, item, raw, parsed, check_cancel=check_cancel)
+            check_cancel()
             results.append((item, state))
+            progress(ordinal, len(rows))
+        check_cancel()
         return {"inventory": "OBSERVED", "scripts": results,
                 "counts": dict(sorted(Counter(state for _, state in results).items())),
                 "all_records_match": all(state.startswith("REPLAY_MATCH_") for _, state in results),
+                "all_observed_records_match": all(state == "REPLAY_MATCH_OBSERVED" for _, state in results),
                 "coverage": "INDETERMINATE", "generation": "BLOCKED"}
     finally:
         if owns_transaction:

@@ -118,3 +118,10 @@ Base aceita 8f43e91d86ce5136015f3fe77f8b2dfc51ffe90c: Windows Python 3.13.14/SQL
 Testes isolados: `python -m unittest discover -s tests -p test_byte_verification.py` e `python -m unittest discover -s tests -p test_source_preflight.py`, com src no PYTHONPATH conforme ambiente de desenvolvimento. Foram executados 12 casos no ambiente Python 3.13.5/SQLite 3.46.1, PASS, sem dados privados e sem código de geração. O teste de replay usa estruturas sintéticas e SQLite em memória; não substitui integração com o parser do projeto.
 
 No próximo aceite macro Windows de candidato funcional, incluir ambos os arquivos e `test_review_plan.py` (três novos casos de replay: ordem de ocorrências de mesmo conteúdo, fonte ausente/corrompida, UTF-16 BOM/CRLF). Não exigir execução isolada na máquina do proprietário agora. Sem mudança de ingestão ou schema, não repetir volume nesta etapa. Integração Windows e validação real do escopo continuam pendentes.
+
+
+## OP2-R2-I — integração da verificação de fontes
+
+Candidato de análise, sem alteração de schema. Na revisão SQL, usar o cartão Integridade das fontes SQL, sob demanda. A operação usa a fila serial e o parser existente, com progresso por ocorrência e cancelamento cooperativo; não cria nova revisão, não abre arquivos originais, não persiste resultado nem escreve SQL. Resultado apenas transitório na sessão. Registros reproduzidos não significam forma suportada nem identidade semântica; distinguir reproduzidos com forma observada, forma limitada e não suportada. Cobertura continua indeterminada e geração bloqueada.
+
+Teste focal macro: test_byte_verification.py, test_source_preflight.py, test_review_plan.py, test_recovered_shape.py, test_web.py e test_cli.py; conferir cancelamento, ausência de escrita, registro divergente, fontes faltantes, scripts com forma não suportada, autenticação e validação de identificador. No Windows local, verificar uma única sessão da nova versão após o procedimento de distribuição e preservação de v7; não exigir nova importação nem volume. A validação CI, se disponível, é exclusivamente sintética e não substitui aceite no ambiente operacional.
