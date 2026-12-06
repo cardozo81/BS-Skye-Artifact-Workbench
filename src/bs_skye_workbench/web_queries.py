@@ -155,7 +155,7 @@ def artifact_versions(db,kind="ALL",after=0,name=None,root=None):
         FROM load_artifacts a JOIN loads l ON l.id=a.load_id
         JOIN artifact_contents c ON c.sha256=a.content_sha256
         LEFT JOIN catalog_items ci ON ci.artifact_id=a.id
-        LEFT JOIN sql_items si ON si.artifact_id=a.id
+        LEFT JOIN sql_items si ON si.artifact_id=a.id AND si.load_id=a.load_id
         WHERE a.id>? AND (?='ALL' OR a.kind=?) AND (? IS NULL OR a.original_name=?)
         AND (? IS NULL OR EXISTS(SELECT 1 FROM snapshots s WHERE s.item_id=ci.id
             AND s.identity_state='PRESENT' AND s.root_uuid=?))
