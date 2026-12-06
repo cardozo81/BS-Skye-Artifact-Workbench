@@ -15,6 +15,7 @@ const stateLabels={DEFAULT_ABSENT_IGNORED:"Sem default — ignorar",DEFAULT_EMPT
 const labels={field_detail:["Propriedades do campo","Identidade e propriedades"],items:["Arquivos Definition (ZIP)","Resultado da extração por arquivo. Abra um ZIP processado para consultar os documentos anexos."],snapshots:["Documentos do ZIP","Product/Definition contém a estrutura atual. History e Comments são documentos separados."],fields:["Campos e propriedades","Selecione um campo para ver identidade, brick, valor default, propriedades e referências."],nodes:["Estrutura do documento","Consulte elementos XML e aprofunde propriedades de qualquer nó."],properties:["Propriedades do elemento","Elementos filhos diretos. Abra os elementos complexos para aprofundar."],attributes:["Atributos XML","Propriedades XML e comprimento original dos valores."],text_fragments:["Texto / valor literal","Prévia paginada dos fragmentos. Espaços, quebras de linha, zero e false são preservados."],relations:["Relações e referências","Estado das referências locais; não há inferência por nome."],scripts:["Scripts SQL","Resultado de análise por arquivo. Abra um script para ver os blocos identificados."],blocks:["Blocos SQL","Selecione um bloco para investigar suas identidades e evidências."],block_detail:["Evidência estrutural do bloco","Dados técnicos, incluindo papéis observados e offsets em bytes."],projections:["Projeções e colunas","Posição original de cada projeção; o SQL original não foi alterado."],sql_coverage:["Comparação: SQL → Definition","Verifique o atributo referenciado por cada bloco SQL e a revisão estrutural."],definition_coverage:["Comparação: Definition → SQL","Verifique quais campos têm pares observados nos scripts. Ausência não prova divergência com escopo indeterminado."],root_coverage:["Raízes das Definitions","Identidades das Definitions e quantidade de blocos observados."],sql_roots:["Raízes nos scripts","Identidades raiz observadas em cada bloco."],batch:["Revisão do lote SQL","Inventário completo de scripts desta carga. Nenhum arquivo de saída foi criado."],executions:["Execuções","Tempos e estados de processamento desta carga."],audit:["Auditoria","Eventos operacionais registrados localmente."]};
 labels.expression_alerts=["Possíveis expressões Skye","Alertas funcionais por bloco, não erros. Prefixos identificados no SQL e/ou default associado; ausência de alerta não comprova ausência de expressão em scripts não suportados ou cargas antigas."];
 labels.literal_piece=["Default Value · texto integral","Navegue pelos trechos exatos do XML persistido, sem normalizar espaços ou quebras de linha."];labels.attribute_diagnosis=["Diagnóstico de identidade dos atributos","Contagem consolidada das causas da falha de identidade, sem divulgar valores ou UUIDs."];labels.reuse_options=["Reanalisar SQLs armazenados","Escolha um lote confirmado do mesmo ambiente. Nenhum novo upload ou extração XML."];labels.compare_reviews=["Comparar revisões","Resultados anteriores e atuais; não autoriza geração."];labels.review_reasons=["Diagnóstico da correlação","Motivos registrados na revisão, sem reimportar nem alterar os scripts."];
+labels.comparison_options=["Selecionar revisão para comparar","Apenas cargas existentes do mesmo contexto de origem e destino. Nenhuma reanálise."];
 labels.review_scripts=["Diagnóstico por script","Inclui todos os scripts, mesmo sem blocos reconhecidos."];
 labels.review_blocks=["Plano de revisão por bloco","Primeiro motivo estrutural registrado e ação sugerida. Nenhuma alteração autorizada."];
 labels.review_block_detail=["Diagnóstico do bloco","Evidências no escopo congelado e sugestões de catálogo somente para investigação."];
@@ -225,6 +226,7 @@ async function openView(view,id,after=0,extra={},push=true){
   if(view==="review_block_detail"){renderReviewDetail(data,id,extra.block);return;}
   if(view==="reuse_options"){renderReuse(data,id,after);return;}
   if(view==="compare_reviews"){renderComparison(data);return;}
+  if(view==="comparison_options"){renderComparisonOptions(data,id,after);return;}
   if(view==="literal_piece"){
     title(...labels[view]);$("screen").append(nav());
     const c=card("Trecho literal");c.append(el("div",data.text,"value"),
@@ -362,12 +364,39 @@ function renderReuse(data,id,after){
   if(data.lots.length>=40)l.append(btn("Próxima página",()=>openView("reuse_options",id,data.lots.at(-1)[0],{},false)));
   l.append(btn("Abrir lotes no Catálogo",()=>lotList()));$("screen").append(l);
 }
+function definitionScopeCard(scope,heading="Definitions da revisão"){
+  const c=card(heading);
+  c.append(el("p",scope.lot?"Lote "+scope.lot[1]+" · revisão "+scope.lot[2]+" (ID "+scope.lot[0]+")":"Carga combinada original, sem lote confirmado reutilizável.","muted"));
+  if(scope.inventory!=="OBSERVED"){c.append(el("p","Escopo indisponível ou incompleto; não foi exibida uma seleção parcial.","warning"));return c;}
+  c.append(table(["Ordem","Ocorrência ZIP ID","Definition","Estado","Carga original","Snapshot do lote","Código"],scope.definitions,null,[3]));
+  return c;
+}
+function renderComparisonOptions(rows,id,after){
+  title(...labels.comparison_options);$("screen").append(nav());
+  const c=card("Revisões do mesmo contexto");
+  c.append(el("p","A comparação confirma somente as ocorrências de origem registradas. Não cria uma nova carga nem comprova identidade de atributos.","muted"),
+    table(["Carga","Criação (São Paulo)","Scripts","Lote revisão ID","Lote","Revisão"],rows,
+      r=>btn("Comparar com a atual",()=>openView("compare_reviews",id,0,{source:r[0]}))));
+  $("screen").append(c,paging(rows,"comparison_options",id,after,{}));
+}
 function renderComparison(data){
   title(...labels.compare_reviews);$("screen").append(nav());
   const c=card("Resultado comparativo");
-  c.append(pairs([["Carga anterior",data.source],["Nova carga",data.new],["Mesmo conjunto ordenado de fontes",data.same_sources?"Confirmado pelas ocorrências reutilizadas":"Não confirmado: verifique falhas, cancelamentos ou fontes"]]),
+  c.append(pairs([["Carga anterior",data.source],["Nova carga",data.new],["Mesmo conjunto ordenado de fontes",data.same_sources?"Mesmas ocorrências originais registradas, na mesma ordem":"Não confirmado: fontes diferentes, incompletas ou sem proveniência válida"]]),
     table(["Código","Motivo","Antes","Agora"],data.reasons,null));
-  $("screen").append(c,btn("Abrir resultado da nova carga",()=>openView("report",data.new,0,{},false),"primary"),
+  $("screen").append(c);
+  const scope=card("Diferenças no conjunto de Definitions");
+  if(data.definition_changes){
+    const d=data.definition_changes;
+    scope.append(pairs([["Ocorrências mantidas",d.shared.length],["Ocorrências removidas",d.removed.length],["Ocorrências adicionadas",d.added.length]]),
+      el("p","Comparação por ocorrência importada, não por nome ou equivalência de UUID. Tentativas sem versão aparecem nas listas de escopo.","muted"));
+  }else scope.append(el("p","Comparação de escopos incompleta.","warning"));
+  $("screen").append(scope,definitionScopeCard(data.scope_before,"Definitions — revisão comparada"),definitionScopeCard(data.scope_after,"Definitions — revisão atual"));
+  const scripts=card("Comparação por ocorrência SQL");
+  if(data.same_sources)scripts.append(table(["Ocorrência original","Script","Item anterior","Item atual","Blocos antes","Agora","Candidatos antes","Agora","Ignorados antes","Agora","Alertas antes","Agora"],data.script_comparison,null),
+    el("p","Contagens de registros por ocorrência, sem presumir equivalência individual dos blocos ou integridade binária.","muted"));
+  else scripts.append(el("p","Comparação por ocorrência não disponível. As contagens gerais não representam evolução controlada do mesmo conjunto.","warning"));
+  $("screen").append(scripts,btn("Abrir resultado da revisão atual",()=>openView("report",data.new,0,{},false),"primary"),
     btn("Diagnóstico de atributos",()=>openView("attribute_diagnosis",data.new)),btn("Abrir carga anterior",()=>{load=data.source;loadLabel="Carga "+load;stack=[];return openView("report",load,0,{},false);}));
 }
 const verificationOutcomes={
@@ -396,7 +425,7 @@ function renderReviewInventory(data,id){
         data.scripts.map(r=>[r[1],r[2],r[3],r[4],availability[r[5]]||r[5],...r.slice(6)]),
         r=>btn("Revisar blocos",()=>openView("review_blocks",id,0,{script:data.scripts.find(s=>s[1]===r[0])[0]})),[2]));
   }
-  $("screen").append(c,sourceIntegrityCard(id));
+  $("screen").append(c,definitionScopeCard(data.scope),btn("Comparar com revisão existente",()=>openView("comparison_options",id)),sourceIntegrityCard(id));
   const h=card("Últimas verificações");
   h.append(el("p","Até dez execuções mais recentes, com resultado e operador registrados. O detalhe por script é transitório e não autoriza geração.","muted"),
     table(["Execução","Início (São Paulo)","Término","Duração (ms)","Operador","Versão","Estado","Resultado"],

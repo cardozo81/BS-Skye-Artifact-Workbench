@@ -92,8 +92,17 @@ def retained_inventory(db,load):
     if context is None:
         raise SelectionError("Carga de origem não pertence à revisão SQL.")
     rows=db.execute("""SELECT i.id,i.original_name,i.state,a.id,a.content_sha256,c.size_bytes,
-           length(r.payload),a.original_name,a.original_path,a.kind,a.load_id
-        FROM sql_items i LEFT JOIN load_artifacts a ON a.id=i.artifact_id
+           length(r.payload),a.original_name,a.original_path,a.kind,a.load_id,
+           CASE WHEN o.mode='CORRELATION' AND o.definition_origin=l.definition_origin
+                AND o.sql_destination=l.sql_destination
+                AND EXISTS(SELECT 1 FROM sql_items original
+                    WHERE original.load_id=a.load_id AND original.artifact_id=a.id
+                    AND original.ordinal=a.ordinal AND original.original_name=a.original_name
+                    AND original.state IN ('INDETERMINATE','UNSUPPORTED'))
+                THEN 1 ELSE 0 END
+        FROM sql_items i JOIN loads l ON l.id=i.load_id
+        LEFT JOIN load_artifacts a ON a.id=i.artifact_id
+        LEFT JOIN loads o ON o.id=a.load_id
         LEFT JOIN artifact_contents c ON c.sha256=a.content_sha256
         LEFT JOIN retained_sql_sources r ON r.content_sha256=a.content_sha256
         WHERE i.load_id=? ORDER BY i.ordinal LIMIT ?""",(load,IngestLimits().max_files+1)).fetchall()
@@ -102,7 +111,7 @@ def retained_inventory(db,load):
 
 def retained_available(row):
     return (row[2] in ("INDETERMINATE","UNSUPPORTED") and row[3] is not None
-            and row[9]=="SQL_SCRIPT" and row[1]==row[7]
+            and row[9]=="SQL_SCRIPT" and row[1]==row[7] and row[11]==1
             and type(row[5]) is int and 0<row[5]<=SqlLimits().max_bytes and row[5]==row[6])
 
 

@@ -57,3 +57,6 @@
 
 
 - OP2-R2-II: continuidade de baixo risco autorizada pelo proprietário, sem máquina local. Consolidar revisão integral e rastreabilidade em #12, sem schema novo e sem liberar geração. Reutilizar execução/auditoria existentes, resultado detalhado por ocorrência transitório; sucesso de execução não é sucesso de integridade, identidade ou elegibilidade. Run 47670895491 confirmou testes focados e distribuição; CLI falhou no host elevado por recusa explícita de proprietário/DACL. Não relaxar controle nem considerar gate de plataforma aprovado. Aceite local posterior e dependências #7/#8 preservados.
+
+
+- OP2-R2-III: aprofundar proveniência e comparação de revisões existentes em #12, mediante autorização de continuidade. Comparação por ocorrência, não por hash ou nome; escopo de Definitions explícito, sem criar lotes históricos. Nenhuma mudança de identidade, schema ou autorização. CI anterior 71/71 focados e distribuição PASS; CLI de host elevado continua recusada. Concluir validação sintética deste incremento e evitar ondas periféricas sem novo valor funcional. #7/#8 seguem bloqueadas.

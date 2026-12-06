@@ -99,3 +99,8 @@ A partir do Resumo de uma revisão já registrada, Diagnóstico apresenta contag
 ## OP2-R2-II — revisão consolidada do lote SQL
 
 O resumo da carga oferece Revisar lote e verificar fontes, que concentra inventário integral por ocorrência na ordem original, disponibilidade apenas cadastral da fonte, contagens de candidatos/ignorados/demais motivos e alertas/classificação, sem inferir elegibilidade. Aprofundamento por script usa o diagnóstico já existente, sem segunda regra de correlação. O cartão de integridade sob demanda foi movido para essa revisão; mantém progresso e cancelamento. Histórico das dez últimas verificações distingue conclusão, divergência, forma limitada, cancelamento, falha e interrupção; links para execuções/auditoria completas. Atualizar inventário e histórico relê dados, não dispara verificação. Sem botão de geração inerte: aviso explícito de bloqueio. Data/hora São Paulo; detalhe de resultado transitório e registros privados. Aceite visual Windows pendente.
+
+
+## OP2-R2-III — comparação reutilizável
+
+Na revisão do lote, exibir Definitions efetivamente selecionadas, com ordem, ocorrência, carga de importação e snapshot do lote quando confirmado. A ação Comparar com revisão existente lista cargas do mesmo contexto, paginadas, sem upload ou reanálise. Mostrar contagens gerais, escopos comparados, ocorrências ZIP mantidas/removidas/adicionadas e comparação por ocorrência SQL apenas quando conjunto ordenado completo e proveniência forem observados. Não atribuir causalidade a alterações de contagens quando os insumos diferem; não tratar comparação como cadeia de parentesco ou aprovação. Dados somente na sessão privada. Aceite visual local posterior.

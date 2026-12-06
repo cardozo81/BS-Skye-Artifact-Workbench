@@ -150,6 +150,10 @@ class ReviewPlanTests(unittest.TestCase):
         self.assertEqual(self.svc.summary(new)["confirmed_candidates"],0)
         comparison=self.q(new,"compare_reviews",source=old)
         self.assertTrue(comparison["same_sources"])
+        self.assertEqual(comparison["definition_changes"],{"shared":[],"removed":[old_version],"added":[new_version]})
+        self.assertEqual(comparison["scope_before"]["kind"],"CONFIRMED_LOT")
+        self.assertEqual(comparison["scope_after"]["lot"][0],rev)
+        self.assertEqual(comparison["script_comparison"][0][4:10],(1,1,0,1,0,0))
         self.assertEqual({r[0]:r[2:] for r in comparison["reasons"]},
             {"ATTRIBUTE_MISSING_OR_AMBIGUOUS":(1,0),"STRUCTURAL_CANDIDATE_REVIEW_REQUIRED":(0,1)})
         self.assertEqual({t:self.db.execute("SELECT count(*) FROM "+t).fetchone()[0] for t in before},before)
@@ -389,3 +393,82 @@ class ReviewPlanTests(unittest.TestCase):
         catalog_load=self.db.execute("SELECT load_id FROM load_artifacts WHERE id=?",(aid,)).fetchone()[0]
         with self.assertRaises(ValueError):
             query(self.ops,self.catalog,self.svc,{"view":"review_inventory","mode":"CATALOG","id":catalog_load})
+
+
+    def test_existing_comparison_excludes_other_context_and_does_not_create_load(self):
+        aid=self.version("product.zip")
+        first=self.review([aid],observed_statement(ROOT,ATTRIBUTE))
+        second=self.review([aid],observed_statement(ROOT,ATTRIBUTE))
+        rev=self.lots.create("synthetic","",Environment.DEV,[aid])
+        self.lots.confirm(rev)
+        other=self.svc.ingest_lot(rev,Environment.PRD,[self.base/"MigrationScript_product_2026-01-01.sql"]).load_id
+        before=self.db.total_changes
+        options=self.q(second,"comparison_options")
+        self.assertEqual([r[0] for r in options],[first])
+        self.assertNotIn(other,[r[0] for r in options])
+        self.assertEqual(self.q(second,"comparison_options",after=first),[])
+        result=self.q(second,"compare_reviews",source=first)
+        self.assertFalse(result["same_sources"]) # Same bytes are not same occurrence.
+        self.assertEqual(result["script_comparison"],[])
+        self.assertEqual(result["definition_changes"],{"shared":[aid],"removed":[],"added":[]})
+        with self.assertRaises(SelectionError):
+            self.q(second,"compare_reviews",source=other)
+        self.assertEqual(self.db.total_changes,before)
+
+    def test_retained_provenance_rejects_cross_destination_reference(self):
+        from bs_skye_workbench.source_preflight import verify_review_sources
+        aid=self.version("product.zip")
+        rev=self.lots.create("synthetic","",Environment.DEV,[aid])
+        self.lots.confirm(rev)
+        self.data["a.sql"]=observed_statement(ROOT,ATTRIBUTE).encode()
+        first=self.svc.ingest_lot(rev,Environment.UAT,[self.base/"a.sql"]).load_id
+        foreign=self.svc.ingest_lot(rev,Environment.PRD,[self.base/"a.sql"]).load_id
+        other_id=self.db.execute("SELECT artifact_id FROM sql_items WHERE load_id=?",(foreign,)).fetchone()[0]
+        with self.ops._transaction():
+            self.db.execute("UPDATE sql_items SET artifact_id=? WHERE load_id=?",(other_id,first))
+        self.assertFalse(self.q(first,"reuse_options")["eligible"])
+        self.assertEqual(self.q(first,"review_inventory")["scripts"][0][5],"UNAVAILABLE")
+        self.assertEqual(verify_review_sources(self.svc,first)["counts"],{"SOURCE_UNAVAILABLE":1})
+        before=self.db.execute("SELECT count(*) FROM loads").fetchone()[0]
+        with self.assertRaises(SelectionError):
+            self.svc.reanalyze_retained(first,rev)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM loads").fetchone()[0],before)
+
+    def test_duplicate_and_reordered_original_occurrences_are_not_equivalent(self):
+        aid=self.version("product.zip")
+        rev=self.lots.create("synthetic","",Environment.DEV,[aid])
+        self.lots.confirm(rev)
+        self.data["a.sql"]=observed_statement(ROOT,ATTRIBUTE).encode()
+        # Same display name and bytes; separate import occurrences.
+        first=self.svc.ingest_lot(rev,Environment.UAT,[self.base/"a.sql",self.base/"a.sql"]).load_id
+        second=self.svc.reanalyze_retained(first,rev).load_id
+        ids=[r[0] for r in self.db.execute("SELECT artifact_id FROM sql_items WHERE load_id=? ORDER BY ordinal",(second,))]
+        with self.ops._transaction():
+            self.db.execute("UPDATE sql_items SET artifact_id=CASE ordinal WHEN 1 THEN ? ELSE ? END WHERE load_id=?",(ids[1],ids[0],second))
+        self.assertFalse(self.q(second,"compare_reviews",source=first)["same_sources"])
+        # Make both inventories identically duplicated to exercise the equality guard.
+        with self.ops._transaction():
+            self.db.execute("UPDATE sql_items SET artifact_id=? WHERE load_id IN (?,?)",(ids[0],first,second))
+        result=self.q(second,"compare_reviews",source=first)
+        self.assertFalse(result["same_sources"])
+        self.assertEqual(result["script_comparison"],[])
+
+    def test_combined_scope_preserves_failed_attempts_and_original_sql_offset(self):
+        self.data["a.zip"]=package(PRODUCT)
+        self.data["bad.zip"]=b"not zip"
+        self.data["a.sql"]=observed_statement(ROOT,ATTRIBUTE).encode()
+        load=self.svc.ingest(LoadContext(LoadMode.CORRELATION,Environment.DEV,Environment.UAT),
+            [self.base/"a.zip",self.base/"bad.zip"],[self.base/"a.sql"]).load_id
+        inv=self.q(load,"review_inventory")
+        self.assertEqual(inv["scope"]["kind"],"COMBINED_LOAD")
+        self.assertIsNone(inv["scope"]["lot"])
+        self.assertEqual([r[3] for r in inv["scope"]["definitions"]],["SUCCEEDED","FAILED"])
+        self.assertIsNone(inv["scope"]["definitions"][1][1])
+        self.assertTrue(self.q(load,"reuse_options")["eligible"])
+        rev=self.lots.create("synthetic","",Environment.DEV,[inv["scope"]["definitions"][0][1]])
+        self.lots.confirm(rev)
+        new=self.svc.reanalyze_retained(load,rev).load_id
+        result=self.q(new,"compare_reviews",source=load)
+        self.assertTrue(result["same_sources"])
+        self.assertEqual(result["definition_changes"]["shared"],[inv["scope"]["definitions"][0][1]])
+        self.assertEqual(result["scope_after"]["kind"],"CONFIRMED_LOT")

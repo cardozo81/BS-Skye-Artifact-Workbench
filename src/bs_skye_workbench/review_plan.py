@@ -216,19 +216,72 @@ def reuse_options(db,load,after=0):
             "lots":lots}
 
 
+def review_scope(db,load):
+    """Display the explicit definition scope; never infer a replacement by root/name."""
+    context,_=retained_inventory(db,load)
+    lot=db.execute("""SELECT r.id,l.name,r.revision,r.state,l.origin
+        FROM sql_review_lots x JOIN definition_lot_revisions r ON r.id=x.revision_id
+        JOIN definition_lots l ON l.id=r.lot_id WHERE x.load_id=?""",(load,)).fetchone()
+    limit=IngestLimits().max_files
+    rows=db.execute("""SELECT c.ordinal,c.artifact_id,c.original_name,c.state,a.load_id,
+        m.snapshot_id,coalesce(c.error_code,'')
+        FROM effective_catalog_items c LEFT JOIN load_artifacts a ON a.id=c.artifact_id
+        LEFT JOIN sql_review_lots x ON x.load_id=c.load_id
+        LEFT JOIN definition_lot_members m ON m.revision_id=x.revision_id AND m.artifact_id=c.artifact_id
+        WHERE c.load_id=? ORDER BY c.ordinal LIMIT ?""",(load,limit+1)).fetchall()
+    # A confirmed lot may not silently lose a member from the effective view.
+    expected=db.execute("SELECT count(*) FROM definition_lot_members WHERE revision_id=?",(lot[0],)).fetchone()[0] if lot else len(rows)
+    valid=1<=len(rows)<=limit and len(rows)==expected and (lot is None or
+        (lot[3:]==("CONFIRMED",context[0]) and all(r[1] is not None and r[5] is not None and r[3]=="SUCCEEDED" for r in rows)))
+    return {"kind":"CONFIRMED_LOT" if lot else "COMBINED_LOAD","lot":lot[:3] if lot else None,
+            "inventory":"OBSERVED" if valid else "INVALID","definitions":rows if valid else []}
+
+
+def comparison_options(db,load,after=0):
+    context,_=retained_inventory(db,load)
+    from .timekeeping import format_utc
+    rows=db.execute("""SELECT l.id,l.created_utc,count(i.id),r.id,d.name,r.revision
+        FROM loads l JOIN sql_items i ON i.load_id=l.id
+        LEFT JOIN sql_review_lots x ON x.load_id=l.id
+        LEFT JOIN definition_lot_revisions r ON r.id=x.revision_id
+        LEFT JOIN definition_lots d ON d.id=r.lot_id
+        WHERE l.mode='CORRELATION' AND l.definition_origin=? AND l.sql_destination=?
+        AND l.id<>? AND l.id>? GROUP BY l.id ORDER BY l.id LIMIT ?""",
+        (*context,load,after,PAGE)).fetchall()
+    return [(row[0],format_utc(row[1]),*row[2:]) for row in rows]
+
+
 def compare_reviews(db,source,new):
     original,old=retained_inventory(db,source)
     current,now=retained_inventory(db,new)
     if original!=current or source==new:
         raise SelectionError("Selecione revisões distintas no mesmo contexto.")
-    # A failed/cancelled new item cannot claim an identical source set.
-    same=([r[3] for r in old]==[r[3] for r in now] and bool(old)
-          and all(retained_available(r) for r in old+now))
+    # Equality of bytes alone, duplicate references and incomplete inventories
+    # cannot establish identical ordered original occurrences.
+    def complete(rows):
+        return (1<=len(rows)<=IngestLimits().max_files
+                and all(retained_available(r) for r in rows)
+                and len({r[3] for r in rows})==len(rows))
+    same=complete(old) and complete(now) and [r[3] for r in old]==[r[3] for r in now]
     before={r[0]:r[2] for r in review_reasons(db,source)}
     after={r[0]:r[2] for r in review_reasons(db,new)}
+    before_scope,after_scope=review_scope(db,source),review_scope(db,new)
+    changes=None
+    if before_scope["inventory"]==after_scope["inventory"]=="OBSERVED":
+        # Exact imported occurrences only, not inferred substitutions by UUID.
+        previous={r[1] for r in before_scope["definitions"] if r[1] is not None and r[3]=="SUCCEEDED"}
+        present={r[1] for r in after_scope["definitions"] if r[1] is not None and r[3]=="SUCCEEDED"}
+        changes={"shared":sorted(previous & present),"removed":sorted(previous-present),"added":sorted(present-previous)}
+    per_script=[]
+    if same:
+        previous=review_inventory(db,source)["scripts"]
+        present=review_inventory(db,new)["scripts"]
+        per_script=[(a[4],a[2],a[0],b[0],a[6],b[6],a[7],b[7],a[8],b[8],a[10],b[10])
+                    for a,b in zip(previous,present)]
     return {"source":source,"new":new,"same_sources":same,
             "reasons":[(k,reason(k)[0],before.get(k,0),after.get(k,0)) for k in sorted(before.keys()|after.keys())],
-            "generation":"BLOCKED"}
+            "scope_before":before_scope,"scope_after":after_scope,"definition_changes":changes,
+            "script_comparison":per_script,"generation":"BLOCKED"}
 
 
 def review_inventory(db,load):
@@ -241,7 +294,7 @@ def review_inventory(db,load):
     context, inventory = retained_inventory(db,load)
     if not 1 <= len(inventory) <= IngestLimits().max_files:
         return {"inventory":"INVALID","origin":context[0],"destination":context[1],
-                "scripts":[],"totals":None,"history":verification_history(db,load),
+                "scripts":[],"totals":None,"history":verification_history(db,load),"scope":review_scope(db,load),
                 "coverage":"INDETERMINATE","generation":"BLOCKED"}
     facts = db.execute("""SELECT i.id,i.ordinal,count(b.id),
         count(CASE WHEN e.review_state='STRUCTURAL_CANDIDATE_REVIEW_REQUIRED' THEN 1 END),
@@ -271,5 +324,5 @@ def review_inventory(db,load):
               "other":sum(r[9] for r in rows),"alerts":sum(r[10] for r in rows),
               "unclassified":sum(r[11] for r in rows)}
     return {"inventory":"OBSERVED","origin":context[0],"destination":context[1],
-            "scripts":rows,"totals":totals,"history":verification_history(db,load),
+            "scripts":rows,"totals":totals,"history":verification_history(db,load),"scope":review_scope(db,load),
             "coverage":"INDETERMINATE","generation":"BLOCKED"}

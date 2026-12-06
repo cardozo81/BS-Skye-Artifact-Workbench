@@ -19,7 +19,7 @@ from .windows import WindowsControlError
 from .domain.contracts import LoadMode, LoadContext, Environment
 from .persistence.storage import _open_candidate
 from .reporting import report_rows
-from .review_plan import review_reasons, review_scripts, review_blocks, review_block_detail, attribute_diagnosis, reuse_options, compare_reviews, review_inventory
+from .review_plan import review_reasons, review_scripts, review_blocks, review_block_detail, attribute_diagnosis, reuse_options, compare_reviews, review_inventory, comparison_options
 from .web_queries import fields, field_detail, properties, text_preview, literal_piece, batch_review, audit_overview, element_attributes, artifact_versions, catalog_versions, catalog_fields, catalog_selection_fields, catalog_history, catalog_attempts, catalog_history_executions, PAGE
 from .timekeeping import format_utc
 from .config import IngestLimits
@@ -117,11 +117,13 @@ def query(ops, catalog, correlation, request):
     if method in ("fields","items","batch","scripts","sql_coverage","definition_coverage","root_coverage","sql_roots","block_links","expression_alerts","executions","audit"):
         if ops._db.execute("SELECT mode FROM loads WHERE id=?",(key,)).fetchone()!=(mode.value,):
             raise ValueError("Carga não pertence ao módulo.")
-    if method in ("review_reasons","review_scripts","review_blocks","review_block_detail","attribute_diagnosis","reuse_options","compare_reviews","review_inventory"):
+    if method in ("review_reasons","review_scripts","review_blocks","review_block_detail","attribute_diagnosis","reuse_options","compare_reviews","review_inventory","comparison_options"):
         if mode is not LoadMode.CORRELATION or ops._db.execute("SELECT mode FROM loads WHERE id=?",(key,)).fetchone()!=("CORRELATION",):
             raise ValueError("Revisão SQL inexistente.")
         if method=="review_inventory":
             return review_inventory(ops._db,key)
+        if method=="comparison_options":
+            return comparison_options(ops._db,key,after)
         if method=="attribute_diagnosis":
             return attribute_diagnosis(ops._db,key)
         if method=="reuse_options":

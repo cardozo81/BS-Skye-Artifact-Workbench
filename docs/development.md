@@ -137,3 +137,8 @@ Procedimento Windows único quando indispensável: `scripts/accept-op2-integrity
 ## OP2-R2-II — aceite consolidado
 
 Run anterior 47670895491 confirmou 58/58 focados, sintaxe JavaScript, runtime, build reproduzível, manifesto e isolamento PASS. CLI 5/6: host elevado (HOST_ELEVATED True), recusa explícita de propriedade/DACL; não comprova qual condição de proprietário/DACL falhou individualmente. Não modificar segurança nem ocultar teste. A nova onda acrescenta test_operational.py e casos de inventário/auditoria: registro atômico, escopo inválido, ordem de ocorrências, fonte faltante, forma limitada, cancelamento/falha e histórico limitado. CI sintético testa sem dados privados; gate de host Windows não elevado, validação visual e acervo real continuam indispensáveis ao aceite definitivo. Procedimento accept-op2-integrity.ps1 atualizado, mantém instalação versionada e verificação do banco fechado antes de abrir uma única sessão; a verificação sob demanda acrescenta somente execução/auditoria. Não repetir volume nem pedir execução local intermediária.
+
+
+## OP2-R2-III — validação de proveniência
+
+CI anterior 47679906285 (121c19749950c1634b490e797b6fd2e4a01828b2): 71/71 funcionais focados PASS, CLI 5/6 (recusa propriedade/DACL em host elevado), sintaxe JS, runtime, pacote reproduzível, manifesto e isolamento PASS. Novo incremento testa correlação e lotes além dos grupos anteriores; quatro casos de comparação, contexto cruzado, duplicidade/reordenação e carga combinada com falha, mais extensão do caso de reanálise existente. Não alterar controles Windows nem interpretar host elevado como aceite. Procedimento consolidado inclui comparação sem reanálise e preservação do acervo.

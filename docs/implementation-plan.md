@@ -147,3 +147,8 @@ Incremento independente de #12: integrar replay de fontes retidas na central exi
 ### OP2-R2-II — revisão integral e rastreabilidade de fontes
 
 Lote macro independente de #12: consolidar inventário integral por ocorrência, acesso ao diagnóstico existente, verificação de fontes e histórico operacional (execuções/auditoria v7). Não persistir resultados detalhados ou criar plano aprovável; não mudar contrato de identidade, codec, schema ou autorização. Reaproveitar procedimento Windows e CI sintética; não exigir teste local até entrega macro indispensável. #7/#8 permanecem bloqueadas, sem novas buscas equivalentes. Gate remoto de host elevado não equivale ao Windows de referência.
+
+
+### OP2-R2-III — proveniência e comparação reutilizável
+
+Incremento final independente de #12 nesta frente: reforçar metadados de proveniência de SQL retido, explicitar escopo real das Definitions, comparar revisões existentes por ocorrência sem reanálise, distinguir contagens gerais de comparação controlada. Sem avançar para aprovação/geração, sem schema novo ou buscas de UUID adicionais. Incluir correlação/lotes nos testes focados. Gate externo #7 e aceite local #12 continuam indispensáveis; não expandir escopo periférico indefinidamente.
