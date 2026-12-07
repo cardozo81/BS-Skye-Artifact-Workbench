@@ -9,6 +9,7 @@ on:
       - 'tests/test_release_tools.py'
       - 'scripts/release-tools.py'
       - 'releases/op8-analysis-candidate.json'
+      - 'releases/op9-analysis-candidate.json'
   workflow_dispatch:
 permissions:
   contents: read
@@ -36,9 +37,9 @@ jobs:
       - name: Retrieve exact prior CI artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: OP8-REVIEWED-BUNDLE-candidate
-          path: ${{ runner.temp }}/op8-pinned-artifact
-          run-id: 47809684319
+          name: OP9-OPERATIONAL-READINESS-candidate
+          path: ${{ runner.temp }}/op9-pinned-artifact
+          run-id: 47814091486
           github-token: ${{ github.token }}
       - name: Stage exact candidate from inner and transport ZIP
         shell: powershell
@@ -50,17 +51,17 @@ jobs:
           import json,os,pathlib,subprocess,sys,zipfile
           root=pathlib.Path.cwd()
           tool=root/"scripts"/"stage-analysis-candidate.py"
-          record=json.loads((root/"releases"/"op8-analysis-candidate.json").read_text("utf-8"))
+          record=json.loads((root/"releases"/"op9-analysis-candidate.json").read_text("utf-8"))
           temp=pathlib.Path(os.environ["RUNNER_TEMP"]).resolve()
-          source=temp/"op8-pinned-artifact"/record["inner_name"]
-          base=temp/("OP8 verified code "+chr(231))
+          source=temp/"op9-pinned-artifact"/record["inner_name"]
+          base=temp/("OP9 verified code "+chr(231))
           base.mkdir(exist_ok=False)
           outer=base/"transport.zip"
           with zipfile.ZipFile(outer,"x",compression=zipfile.ZIP_STORED) as z:
               z.write(source,record["inner_name"])
               z.writestr("SHA256.txt","transport metadata is not the trust anchor")
           def stage(path,parent):
-              return subprocess.run([sys.executable,"-B","-I",str(tool),"--package",str(path),
+              return subprocess.run([sys.executable,"-B","-I",str(tool),"--candidate","op9","--package",str(path),
                   "--install-parent",str(parent)],capture_output=True,text=True,check=False)
           for kind,path in (("INNER",source),("OUTER",outer)):
               parent=base/kind
@@ -76,10 +77,10 @@ jobs:
               env["PYTHONPATH"]=str(temp/"missing")
               env["PATH"]=os.environ["SystemRoot"]+"\\System32;"+os.environ["SystemRoot"]
               subprocess.run([str(install/"runtime"/"python.exe"),"-B","-c",
-                  "import sys,pathlib; from bs_skye_workbench.analysis_entry import APP_VERSION; import bs_skye_workbench.generation_bundle; assert APP_VERSION=='OP8-REVIEWED-BUNDLE-candidate' and sys.flags.isolated and sys.flags.no_site; root=pathlib.Path(sys.executable).resolve().parents[1]; assert all(pathlib.Path(p).resolve().is_relative_to(root) for p in sys.path)"],env=env,check=True)
+                  "import sys,pathlib; from bs_skye_workbench.analysis_entry import APP_VERSION; import bs_skye_workbench.generation_bundle; assert APP_VERSION=='OP9-OPERATIONAL-READINESS-candidate' and sys.flags.isolated and sys.flags.no_site; root=pathlib.Path(sys.executable).resolve().parents[1]; assert all(pathlib.Path(p).resolve().is_relative_to(root) for p in sys.path)"],env=env,check=True)
               again=stage(path,parent)
               assert again.returncode==2 and json.loads(again.stdout)["code"]=="INSTALL_EXISTS"
-              print("OP8_PINNED_"+kind+"_STAGING PASS; EMBEDDED_ISOLATION PASS; NO_OVERWRITE PASS")
+              print("OP9_PINNED_"+kind+"_STAGING PASS; EMBEDDED_ISOLATION PASS; NO_OVERWRITE PASS")
           print("WORKSPACE_NOT_OPENED; GENERATION BLOCKED")
           '@ | python -
           if ($LASTEXITCODE -ne 0) { throw 'Pinned distribution staging failed' }

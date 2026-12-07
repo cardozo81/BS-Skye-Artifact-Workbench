@@ -6,6 +6,8 @@ Bancada local de engenharia para catalogar Definitions e correlacioná-las estat
 
 **OP3-PERFORMANCE-candidate** (`d3465328b9af9ea409a22d1c60220401692b645c`) é a baseline aceita de análise local Windows: schema v7, desempenho e MOTW aprovados em 06/12/2026. O nome interno do pacote é preservado para não modificar os bytes homologados. Consulte o [manual operacional](docs/operational-analysis.md) para atualização não destrutiva. Geração bloqueada.
 
+**Candidato OP9 de análise:** `OP9-OPERATIONAL-READINESS-candidate` (`2f520c1c8300142cd31bdbd2ed2aec07a2b442dc`), CI 47814091486 SUCCESS. Integra a consulta de fluxo operacional, evidências E07/E08 sanitizadas e acesso ao histórico da revisão; não concede autorização ou publica SQL. Registro de distribuição parcial em `releases/op9-analysis-candidate.json`. OP3 permanece a baseline homologada.
+
 **Baseline funcional anterior:** candidato funcional `OP2-analysis-6-candidate` (`4e0544d6ae4b9e826e5856a641a27e413cc556f9`) com aceite declarado pelo proprietário. Catálogo de Definitions, importação autorizada, lotes, revisão SQL estática, diagnóstico, verificação de fontes retidas, comparação de revisões e visualizador de código com alertas estão disponíveis no modo explícito `workbench-analysis`. O preview sintético continua restrito a fixtures. Distribuição parcial, sem geração e sem acesso a bancos de origem/destino.
 
 | Unidade | Estado |

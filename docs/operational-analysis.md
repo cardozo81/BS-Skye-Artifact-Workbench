@@ -67,3 +67,13 @@ Caminhos apenas ilustrativos. O destino deve ser pai local existente, separado d
 ## OP9 — prontidão operacional candidata
 
 A versão OP9-OPERATIONAL-READINESS-candidate apresenta fluxo e observações E07/E08 no plano, inclusive quando indisponível. A consulta não cria execução, grava decisão ou publica SQL; os links de histórico abrem dados existentes. Candidato de análise separado, geração BLOCKED, cobertura INDETERMINATE. Não substituir baseline OP3 nem instalar antes de verificar o pacote e registrar a evidência CI. Nenhuma reimportação necessária para desenvolver.
+
+### OP9 — registro e consumo versionado
+
+CI 47814091486 SUCCESS, commit de aplicação `2f520c1c8300142cd31bdbd2ed2aec07a2b442dc`, artefato 16055763644, ZIP interno `OP9-OPERATIONAL-READINESS-candidate.zip`, SHA-256 `d3877fff273e7be320c7811323a02c1d04090b1e99d117005869c19dcf5deab1`; 95 arquivos verificados, reprodução e isolamento PASS. Registro confiável `releases/op9-analysis-candidate.json`. Para staging opcional em PowerShell não elevado, a partir do repositório confiável atualizado:
+
+```powershell
+py -3.13 -B -I scripts/stage-analysis-candidate.py --candidate op9 --package "C:\pasta-privada\arquivo-baixado.zip" --install-parent "C:\pasta-de-codigo-existente"
+```
+
+Caminhos ilustrativos. O destino novo é BS-Skye-2f520c1c8300; o seletor aceita somente versões explicitamente fixadas no repositório. Sem --candidate, mantém OP8 por compatibilidade. Nenhum ZIP, nota SHA externa ou parâmetro do navegador concede confiança. A CI de staging comprovará consumo do artefato fixado sem abrir workspace; não é atualização ou aceite final. Não executar agora para desenvolvimento. OP3 preservada; geração BLOCKED.

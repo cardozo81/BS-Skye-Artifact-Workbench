@@ -1,0 +1,16 @@
+{
+  "kind": "BS_SKYE_OP1_LOCAL_ANALYSIS",
+  "commit": "2f520c1c8300142cd31bdbd2ed2aec07a2b442dc",
+  "runtime": {
+    "version": "3.13.14",
+    "architecture": "amd64",
+    "source": "https://www.python.org/downloads/release/python-31314/",
+    "sha256": "90b4e5b9898b72d744650524bff92377c367f44bd5fbd09e3148656c080ad907"
+  },
+  "package_sha256": "d3877fff273e7be320c7811323a02c1d04090b1e99d117005869c19dcf5deab1",
+  "inner_name": "OP9-OPERATIONAL-READINESS-candidate.zip",
+  "artifact_id": 16055763644,
+  "run_id": 47814091486,
+  "scope": "ANALYSIS_CANDIDATE_ONLY",
+  "status": "CI_PASS_NOT_OPERATIONAL_ACCEPTANCE"
+}

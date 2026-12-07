@@ -1,4 +1,4 @@
-"""Offline staging of the pinned OP8 analysis candidate, not a workspace upgrade."""
+"""Offline staging of trusted pinned analysis candidates, not a workspace upgrade."""
 import argparse
 import ctypes
 import hashlib
@@ -14,6 +14,7 @@ import zipfile
 
 ROOT=Path(__file__).resolve().parents[1]
 RECORD=ROOT/"releases"/"op8-analysis-candidate.json"
+RECORDS={"op8":RECORD,"op9":ROOT/"releases"/"op9-analysis-candidate.json"}
 spec=importlib.util.spec_from_file_location("release_tools",Path(__file__).with_name("release-tools.py"))
 release=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(release)
@@ -120,11 +121,13 @@ def stage(selected, install_parent, record, *, repository=ROOT):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--candidate",choices=tuple(RECORDS),default="op8",
+                        help="Pinned candidate; OP8 remains the backward-compatible default")
     parser.add_argument("--package",required=True,type=Path)
     parser.add_argument("--install-parent",required=True,type=Path)
     args=parser.parse_args()
     try:
-        print(json.dumps(stage(args.package,args.install_parent,release.parse_json(RECORD.read_bytes())),sort_keys=True))
+        print(json.dumps(stage(args.package,args.install_parent,release.parse_json(RECORDS[args.candidate].read_bytes())),sort_keys=True))
         return 0
     except release.VerificationError as exc:
         code=str(exc)
