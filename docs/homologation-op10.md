@@ -1,6 +1,6 @@
 # OP10 — entrega para homologação parcial de análise
 
-**Status:** candidato tecnicamente preparado; homologação humana não registrada. Não é liberação de geração, distribuição integral ou aceite final (#7/#8/#9/#10).
+**Status atualizado em 07/12/2026:** aceite funcional parcial de análise declarado pelo proprietário (OP10, complementado por OP15). Não é liberação de geração, distribuição integral ou aceite final (#7/#8/#9/#10). O roteiro abaixo permanece como registro histórico e referência para futura verificação específica; não repetir a homologação já aceita.
 
 ## Identidade da entrega
 
@@ -85,3 +85,7 @@ Para cada item E07/E08: PASS/FAIL/UNKNOWN com evidência autorizada local. Núme
 ## Evidência da entrega do handoff
 
 [CI 47819741689](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/actions/runs/47819741689) SUCCESS: 6/6 testes focais de orquestração com mocks, sem sessão real, no commit `c168c934829627c2c227e3c64548f5b048068554`. O roteiro e pacote estão disponíveis para homologação parcial, não aceitos. A validação humana agrupada permanece necessária; E07/E08 não foram promovidos. Não repetir testes sintéticos já aprovados.
+
+## Consolidação do aceite OP10 + OP15 (07/12/2026)
+
+O proprietário aprovou os demais itens OP10 e posteriormente confirmou que Criar lote de Definitions está disponível e funcionando no OP15. O candidato OP15 está fixado em [registro OP15](../releases/op15-analysis-candidate.json), aplicação `9ef33339fd6fb22f32cecde0799ac225a74b0ce1`, [artefato 16070358122](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/actions/runs/47844226087/artifacts/16070358122). CI de aplicação e consumo (47844226087 e 47844810698) success, reconsultados. Instalação local reportada PASS, 97 arquivos, extração/no-overwrite PASS, transporte OUTER, geração BLOCKED. Aceite focal suficiente para #15. Não há retorno granular H01–H08, nem comprovação individual das etapas do lote, nem causa raiz confirmada; não inventar esses resultados. A declaração global cobre o escopo funcional de análise informado, não prova nova de desempenho/segurança nem E07/E08. Ver [manual operacional](operational-analysis.md) para uso versionado. Não repetir instalação ou importações já concluídas. #10 permanece aberta para aceite integral.
