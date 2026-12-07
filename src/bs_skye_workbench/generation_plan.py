@@ -210,7 +210,14 @@ def plan_summary(service, load):
     if owns:
         db.execute("BEGIN")
     try:
-        summary, frozen = freeze_plan(service, load)
+        try:
+            summary, frozen = freeze_plan(service, load)
+        except (IntegrityError, SqlUnsupported):
+            # Keep the diagnostic accessible without exposing error payloads,
+            # inventing a complete plan or treating a failed check as PASS.
+            summary = {"status": "PLAN_INTEGRITY_FAILED", "plan_status": "PLAN_UNAVAILABLE",
+                       "generation": "BLOCKED", "coverage": "INDETERMINATE"}
+            frozen = None
         observed = service.summary(load)
         history = db.execute("""SELECT
             (SELECT count(*) FROM executions WHERE load_id=?),

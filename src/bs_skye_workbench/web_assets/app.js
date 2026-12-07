@@ -437,7 +437,7 @@ function renderReviewInventory(data,id){
         data.scripts.map(r=>[r[1],r[2],r[3],r[4],availability[r[5]]||r[5],...r.slice(6)]),
         r=>{const item=data.scripts.find(s=>s[1]===r[0])[0];const a=el("div",undefined,"actions");a.append(btn("Ver código SQL",()=>openView("sql_source",id,0,{script:item})),btn("Revisar blocos",()=>openView("review_blocks",id,0,{script:item})));return a;},[2]));
   }
-  $("screen").append(c,definitionScopeCard(data.scope),btn("Simular construção do lote",()=>openView("construction_batch",id)),btn("Comparar com revisão existente",()=>openView("comparison_options",id)),sourceIntegrityCard(id));
+  $("screen").append(c,definitionScopeCard(data.scope),btn("Simular construção do lote",()=>openView("construction_batch",id)),btn("Conferir plano e qualificação",()=>openView("construction_plan",id)),btn("Comparar com revisão existente",()=>openView("comparison_options",id)),sourceIntegrityCard(id));
   const h=card("Últimas verificações");
   h.append(el("p","Até dez execuções mais recentes, com resultado e operador registrados. O detalhe por script é transitório e não autoriza geração.","muted"),
     table(["Execução","Início (São Paulo)","Término","Duração (ms)","Operador","Versão","Estado","Resultado"],
@@ -460,7 +460,7 @@ const sqlReviewReasons={
 };
 
 const constructionAlerts={WHITESPACE_ONLY:"Somente espaços/brancos",LEADING_WHITESPACE:"Branco inicial",TRAILING_WHITESPACE:"Branco final",CONTROL_OR_FORMAT:"Controle/formato invisível"};
-const constructionStatus={SIMULATION_ONLY:"Simulação disponível",BATCH_SIMULATION_ONLY:"Simulação do inventário",SIMULATED:"Alteração simulada",UNCHANGED:"Mantido",STRUCTURAL_ONLY:"Correspondência estrutural — não aprovada",QUOTED_ASCII:"Literal entre aspas",UTF8MB4_HEX:"Literal hexadecimal UTF-8",POSSIBLE_SKYE_EXPRESSION:"Possível expressão Skye — mantida",PREVIEW_BLOCK_LIMIT:"Limite por script excedido",BATCH_LIMIT_OR_EMPTY:"Inventário vazio ou limite interativo excedido",REPLAY_MATCH_UNSUPPORTED:"Forma não suportada",REPLAY_MATCH_LIMITED:"Forma limitada",UNAVAILABLE:"Fonte indisponível",PREVIEW_INTEGRITY_OR_ENCODING_FAILED:"Falha de integridade ou encoding"};
+const constructionStatus={SIMULATION_ONLY:"Simulação disponível",BATCH_SIMULATION_ONLY:"Simulação do inventário",SIMULATED:"Alteração simulada",UNCHANGED:"Mantido",STRUCTURAL_ONLY:"Correspondência estrutural — não aprovada",QUOTED_ASCII:"Literal entre aspas",UTF8MB4_HEX:"Literal hexadecimal UTF-8",POSSIBLE_SKYE_EXPRESSION:"Possível expressão Skye — mantida",PREVIEW_BLOCK_LIMIT:"Limite por script excedido",BATCH_LIMIT_OR_EMPTY:"Inventário vazio ou limite interativo excedido",REPLAY_MATCH_UNSUPPORTED:"Forma não suportada",REPLAY_MATCH_LIMITED:"Forma limitada",UNAVAILABLE:"Fonte indisponível",PREVIEW_INTEGRITY_OR_ENCODING_FAILED:"Falha de integridade ou encoding",PLAN_INTEGRITY_FAILED:"Plano indisponível: verificação de integridade não concluída",PLAN_SCOPE_INVALID:"Escopo do plano inválido"};
 function constructionName(code){return constructionStatus[code]||code||"—";}
 function constructionSummary(t){
   return pairs([["Blocos observados na simulação",t.blocks],["Alterações simuladas",t.simulated],["Blocos mantidos",t.unchanged],["Blocos com alertas",t.with_alerts],...Object.keys(constructionAlerts).map(k=>[constructionAlerts[k],t.alerts[k]||0])]);
@@ -477,7 +477,7 @@ function renderOperationalReadiness(data,id){
     pairs([["E07","Não comprovado"],["Blocos registrados",a.recorded_blocks],["Pares observados",a.observed_pairs],["Candidatos estruturais registrados",a.recorded_structural_candidates],["Alterações simuladas no plano completo",a.simulated_changes_complete_plan],["Candidatos confirmados",a.confirmed_candidates],
       ["E08","Indeterminado"],["Definitions registradas / concluídas",b.definitions_recorded+" / "+b.definitions_succeeded],["Scripts registrados",b.scripts_recorded],["Escopo aprovado e cobertura bidirecional","Não comprovados"]]),
     el("p","Retorno sanitizado para revisão técnica: apenas estados e contagens, sem nomes, identificadores, valores, hashes ou caminhos. Não substitui os comprovantes privados.","muted"),
-    el("pre",JSON.stringify(data,null,2)));
+    el("pre",JSON.stringify(data,null,2),"value"));
   c.append(details,pairs([["Execuções registradas",data.history_counts.executions],["Eventos de auditoria",data.history_counts.audit_events]]),
     btn("Ver execuções",()=>openView("executions",id)),btn("Ver auditoria",()=>openView("audit",id)));
   return c;
@@ -486,7 +486,11 @@ function renderConstructionBatch(data,id){
   title("Simulação de construção do lote","Consulta transitória, sem exportação, aprovação ou liberação de SQL.");
   $("screen").append(nav(),el("div","Geração BLOCKED · Cobertura INDETERMINATE. A simulação não comprova a identidade semântica nem compatibilidade com o banco ou importador de terceiro.","warning"));
   if(data.operational_readiness)$("screen").append(renderOperationalReadiness(data.operational_readiness,id));
-  if(!data.totals){$("screen").append(el("p",constructionName(data.status),"warning"),btn("← Voltar",goBack));return;}
+  if(!data.totals){
+    $("screen").append(el("p",constructionName(data.status),"warning"));
+    if(!data.operational_readiness)$("screen").append(btn("Conferir plano e qualificação",()=>openView("construction_plan",id)));
+    $("screen").append(btn("← Voltar",goBack));return;
+  }
   const c=card("Inventário e contagens de simulação");
   c.append(pairs([["Scripts no inventário",data.totals.scripts],["Scripts com prévia disponível",data.totals.previewed]]),
     el("p",data.all_sources_previewed?"Prévia disponível para todo o inventário; não equivale à cobertura funcional.":"Contagens somente dos scripts simulados; há fontes sem prévia.","warning"),
@@ -508,7 +512,9 @@ function renderConstructionBatch(data,id){
     $("screen").append(c,p,g,v,btn("← Voltar",goBack));return;
   }
   if(data.plan_status)c.append(el("p","Plano completo indisponível: "+data.plan_status,"warning"));
-  $("screen").append(c,btn("Conferir plano candidato",()=>openView("construction_plan",id)),btn("← Voltar",goBack));
+  $("screen").append(c);
+  if(!data.operational_readiness)$("screen").append(btn("Conferir plano candidato",()=>openView("construction_plan",id)));
+  $("screen").append(btn("← Voltar",goBack));
 }
 function renderConstructionPreview(data,id){
   title("Prévia de construção SQL","Simulação transitória · "+(data.name||"Script"));

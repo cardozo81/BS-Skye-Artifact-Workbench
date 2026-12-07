@@ -135,3 +135,5 @@ Em Conferir plano candidato, card Revisão necessária separa alterações simul
 ## OP9 — fluxo e evidências
 
 Em Conferir plano candidato, apresentar fluxo de carga a histórico, inclusive quando plano completo estiver indisponível. Separar verificação estática de qualificação; aprovação indisponível e publicação bloqueada. Detalhes E07/E08 e retorno sanitizado ficam recolhidos; acesso a execuções e auditoria reutiliza consultas existentes. O relatório de motivos da simulação não duplica os estados do fluxo. Nenhuma ação autoriza SQL ou grava decisão real.
+
+OP9 refinamento: acesso direto a Conferir plano e qualificação a partir do inventário SQL, sem exigir simulação integral anterior. Mesmo em plano inválido ou falha de integridade esperada, manter evidência observacional acessível e não exibir digest ou PASS. Detalhes sanitizados quebram linhas na largura disponível.

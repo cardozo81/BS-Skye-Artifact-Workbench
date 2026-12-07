@@ -91,6 +91,20 @@ class GenerationLabTests(unittest.TestCase):
             self.assertNotIn("plan_sha256",invalid)
             self.assertFalse(svc.db.in_transaction)
 
+    def test_operational_readiness_integrity_failure_remains_readable(self):
+        with lab.laboratory() as (svc,load,expected):
+            before=svc.db.total_changes
+            with patch("bs_skye_workbench.generation_plan.verify_complete_batch",
+                       side_effect=IntegrityError("private diagnostic payload")):
+                data=query(svc.ops,svc.catalog,svc,{"view":"construction_plan","mode":"CORRELATION","id":load})
+            self.assertEqual(data["status"],"PLAN_INTEGRITY_FAILED")
+            self.assertEqual(data["generation"],"BLOCKED")
+            self.assertEqual(data["operational_readiness"]["flow"]["verification"],"NOT_PROVEN")
+            self.assertNotIn("private diagnostic payload",json.dumps(data))
+            self.assertNotIn("plan_sha256",data)
+            self.assertEqual(svc.db.total_changes,before)
+            self.assertFalse(svc.db.in_transaction)
+
     def test_operational_projection_does_not_copy_unknown_review_labels(self):
         from bs_skye_workbench.generation_plan import operational_readiness
         observed={"definitions":{"SUCCEEDED":1},"sql":{"UNSUPPORTED":1},"blocks":2,
