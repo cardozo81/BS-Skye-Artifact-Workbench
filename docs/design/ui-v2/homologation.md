@@ -1,7 +1,7 @@
 # UI-V2 — roteiro único de homologação final de interface (#14)
 
 **Escopo:** interface de análise OP15, não geração operacional nem aceite integral das issues #7–#10.
-**Aplicação candidata:** 924fe05771e731f1abb429b7c7bf4daf33335a67.
+**Base de implementação funcional:** 924fe05771e731f1abb429b7c7bf4daf33335a67. O SHA de distribuição final será aquele do registro fixado após CI, com eventuais correções de workflow e documentação.
 **Baseline funcional:** 9ef33339fd6fb22f32cecde0799ac225a74b0ce1 (OP15 aceito).
 **Aceite do protótipo:** proprietário, 07/12/2026. Aceite da interface funcional ainda não registrado.
 
@@ -9,7 +9,7 @@ A nova apresentação reutiliza exatamente o cliente OP15. Não recriar acervo o
 
 ## 1. Preparação — responsabilidade técnica do executor
 
-- Confirmar sucesso do workflow UI-V2 focused candidate para o SHA de aplicação acima, artefato de código e hash interno. Fixar o registro confiável no repositório antes de orientar instalação. Usar exclusivamente o pacote identificado nesse registro. O ZIP de transporte e seu SHA256.txt não são autoridade de integridade.
+- Confirmar sucesso do workflow UI-V2 focused candidate para o SHA de distribuição identificado no pin, artefato de código e hash interno. Fixar o registro confiável no repositório antes de orientar instalação. Usar exclusivamente o pacote identificado nesse registro. O ZIP de transporte e seu SHA256.txt não são autoridade de integridade.
 - Verificar diff e hashes dos três ativos legados (index.html, style.css, app.js), ausência de alteração dos motores e handlers e preservação do schema v7. As mudanças compartilhadas se limitam à seleção estática no web_local.py, propagação da opção em analysis_entry.py e __main__.py, e launcher adicional no build-op1.py. Os handlers de /api e /upload não mudam.
 - Preservar OP15 e OP3, não sobrescrever instalação existente. Usar staging versionado e manifesto; a extração não abre workspace. CI e staging não provam DACL do computador do operador nem aceite operacional.
 - Antes de abrir a versão candidata com acervo já autorizado, encerrar a sessão e fazer backup privado íntegro conforme [manual operacional](../../operational-analysis.md#atualização-e-backup). Não copiar banco aberto. Abrir apenas o mesmo workspace explícito que se pretende comparar. Nunca iniciar os dois layouts simultaneamente. Não usar o launcher padrão sem confirmar o workspace correspondente.
@@ -51,7 +51,7 @@ Concentrar a avaliação em cinco critérios:
 
 ```text
 UI_V2_FINAL
-APPLICATION_COMMIT 924fe05771e731f1abb429b7c7bf4daf33335a67
+APPLICATION_COMMIT <SHA do pacote fixado>
 PACKAGE_INTEGRITY PASS|FAIL
 VERSIONED_STAGING PASS|FAIL
 WINDOWS_NON_ELEVATED PASS|FAIL
@@ -67,3 +67,7 @@ LIMITATIONS <somente observações sanitizadas>
 ```
 
 Aceite explícito final exige critérios realmente observados, incluindo limitações e comparação de apresentação. Não preencher campos não testados como PASS. Se houver falha crítica, preservar OP15 e devolver apenas etapa e código/descrição sanitizada. Sem homologação integral da geração, sem remoção de legado. Fechar #14 somente após avaliação dos critérios e aceite explícito; #7/#8/#9/#10 continuam independentes.
+
+### Correção de validação da distribuição
+
+CI 47873361681: testes focais Python (3) e JS (4) PASS, build reproduzível; falha na comparação entre blob Git de texto e bytes de arquivo extraído, antes de publicar o ZIP. A causa exata da diferença não foi demonstrada; conversão de fim de linha pelo Git é hipótese. A comparação agora verifica o pacote OP15 histórico pelo pin e confronta diretamente os três arquivos extraídos com seus bytes distribuídos, sem normalização e sem relaxar manifesto ou integridade. Nenhuma mudança no runtime. O artefato do workflow histórico não substitui o candidato UI-V2 dedicado.

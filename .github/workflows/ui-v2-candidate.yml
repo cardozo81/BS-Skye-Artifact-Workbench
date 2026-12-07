@@ -14,6 +14,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   candidate:
     runs-on: windows-2025
@@ -38,6 +39,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'UI-V2 JavaScript syntax failed' }
           node --test tests/test_ui_v2_shell.js tests/test_catalog_lot_ui.js
           if ($LASTEXITCODE -ne 0) { throw 'UI-V2 client tests failed' }
+      - name: Retrieve pinned OP15 package for exact legacy byte comparison
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: OP15-CATALOG-LOT-candidate
+          path: ${{ runner.temp }}/ui-v2-op15-baseline
+          run-id: 47844226087
+          github-token: ${{ github.token }}
       - name: Reproducible isolated candidate with both launchers
         shell: powershell
         run: |
@@ -83,10 +91,16 @@ jobs:
               raise AssertionError("Overwrite allowed")
           assert b"--ui v2" in (install/"INICIAR-UI-V2.cmd").read_bytes()
           assert b"--ui" not in (install/"INICIAR.cmd").read_bytes()
-          import hashlib
-          for name,sha in {"index.html":"72aee962243222ef94fcaf9f07aafd6621249d23","style.css":"0f58072e8a0e1db568d7b5d2c9670b246356be7e","app.js":"5a764711cac2b1487e651090e594d91b15cfdd1b"}.items():
-              data=(install/"src"/"bs_skye_workbench"/"web_assets"/name).read_bytes()
-              assert hashlib.sha1(f"blob {len(data)}\0".encode("ascii")+data,usedforsecurity=False).hexdigest()==sha
+          import hashlib,zipfile
+          baseline=stage.release.parse_json((root/"releases"/"op15-analysis-candidate.json").read_bytes())
+          old=pathlib.Path(os.environ["RUNNER_TEMP"])/"ui-v2-op15-baseline"/baseline["inner_name"]
+          stage.release.verify_package(old,baseline)
+          with zipfile.ZipFile(old) as previous:
+              for name in ("index.html","style.css","app.js"):
+                  relative="src/bs_skye_workbench/web_assets/"+name
+                  data=(install/relative).read_bytes()
+                  assert data==previous.read(relative),"LEGACY_PACKAGED_BYTES_MISMATCH: "+name
+                  print("LEGACY_PACKAGED_BYTES PASS "+name+" "+hashlib.sha256(data).hexdigest())
           env=os.environ.copy()
           env["PYTHONPATH"]=str(parent/"missing")
           env["PATH"]=os.environ["SystemRoot"]+"\\System32;"+os.environ["SystemRoot"]
@@ -95,7 +109,7 @@ jobs:
           subprocess.run([str(install/"runtime"/"python.exe"),"-B","-m","bs_skye_workbench","workbench-analysis","--help"],env=env,check=True)
           (out/"candidate.json").write_text(json.dumps(record,sort_keys=True,indent=2)+"\n",encoding="ascii")
           print("UI_V2_CANDIDATE_RECORD "+json.dumps(record,sort_keys=True))
-          print("UI_V2_STAGING PASS; NO_OVERWRITE PASS; WORKSPACE_NOT_OPENED; GENERATION BLOCKED")
+          print("UI_V2_STAGING PASS; NO_OVERWRITE PASS; WORKSPACE_NOT_OPENED; GENERATION BLOCKED; FILES "+str(receipt["files"]))
           '@ | python -
           if ($LASTEXITCODE -ne 0) { throw 'Candidate staging failed' }
           Set-Content -LiteralPath (Join-Path $out 'SHA256.txt') -Encoding ASCII -Value ($hash+'  UI-V2-OP15-candidate.zip')
