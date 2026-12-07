@@ -10,6 +10,7 @@ on:
       - 'scripts/gate-op7.py'
       - 'src/bs_skye_workbench/publication.py'
       - 'tests/test_publication.py'
+      - 'tests/test_publication_windows.py'
       - 'tests/test_generation_lab.py'
       - 'src/bs_skye_workbench/literal_codec.py'
       - 'src/bs_skye_workbench/correlation.py'
@@ -65,8 +66,18 @@ jobs:
           PYTHONDONTWRITEBYTECODE: '1'
         run: |
           $ErrorActionPreference='Stop'
-          python scripts/gate-op7.py --output-dir (Join-Path $env:RUNNER_TEMP 'op7-recovery')
-          if ($LASTEXITCODE -ne 0) { throw 'Private publication gate failed' }
+          $out=Join-Path $env:RUNNER_TEMP 'op7-recovery'
+          $elevated=([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+          python -m unittest discover -s tests -p test_publication_windows.py
+          if ($LASTEXITCODE -ne 0) { throw 'Private publication platform tests failed' }
+          if ($elevated) {
+            New-Item -ItemType Directory -Path $out | Out-Null
+            '{"status":"BLOCKED_HOST_ELEVATED","private_windows_controls":"NOT_PROVEN","generation":"BLOCKED","core_tests":"PASS"}' | Set-Content -LiteralPath (Join-Path $out 'OP7-EVIDENCE.json') -Encoding ASCII
+            Write-Host 'OP7_PRIVATE_WINDOWS_GATE BLOCKED_HOST_ELEVATED'
+          } else {
+            python scripts/gate-op7.py --output-dir $out
+            if ($LASTEXITCODE -ne 0) { throw 'Private publication gate failed' }
+          }
       - name: Build and verify isolated candidate
         shell: powershell
         run: |

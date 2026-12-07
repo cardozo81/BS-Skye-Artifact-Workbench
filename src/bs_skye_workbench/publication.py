@@ -6,6 +6,7 @@ payloads. One exclusive publication directory per operation; the journal is
 the authority for visibility, not the existence of a filename.
 """
 from contextlib import ExitStack, contextmanager
+import ctypes
 from hashlib import sha256
 import os
 from pathlib import Path
@@ -78,6 +79,7 @@ class Publication:
 
     def recover(self):
         """Reconcile after restart. Never adopt unknown output or delete foreign objects."""
+        require(all(p.name in ALLOWED for p in self.root.iterdir()),"PUB_UNKNOWN_OBJECT")
         row = self.row()
         stage, final = self.root/STAGE, self.root/FINAL
         pending, published = _exists(stage), _exists(final)
@@ -128,6 +130,7 @@ class Publication:
         checkpoint is an internal fault-injection hook for synthetic tests.
         No filesystem result is served before COMMITTED and hash verification.
         """
+        require(os.name=="nt","PUB_WINDOWS_ONLY")
         require(type(raw) is bytes and 0<len(raw)<=MAX_BYTES,"PUB_SIZE")
         require(hash_ok(plan_hash) and plan_hash==approved_hash,"PUB_APPROVAL")
         require(type(actor) is str and bool(actor.strip()) and len(actor)<=1024,"PUB_ACTOR")
@@ -159,6 +162,7 @@ class Publication:
         return self.read_committed()
 
     def read_committed(self):
+        require(all(p.name in ALLOWED for p in self.root.iterdir()),"PUB_UNKNOWN_OBJECT")
         row = self.row()
         require(row is not None and row[4]=="COMMITTED","PUB_NOT_COMMITTED")
         require(not _exists(self.root/STAGE),"PUB_EXTRA_STAGE")
@@ -222,6 +226,8 @@ def open_publication(directory, *, repository_root):
     require(not path.is_relative_to(repository) and not repository.is_relative_to(path),"PUB_LOCATION")
     api=WindowsApi()
     actor=api.actor()
+    if ctypes.windll.shell32.IsUserAnAdmin():
+        raise WindowsControlError("Execute sem privilégios administrativos.")
     api.check_volume(path.drive)
     with ExitStack() as stack:
         for parent in reversed(path.parents):

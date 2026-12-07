@@ -1,4 +1,4 @@
-"""Windows publication protocol, with no operational sources."""
+"""Durable state and byte invariants on disposable Windows files; no ACL proof."""
 from contextlib import contextmanager
 import os
 from pathlib import Path
@@ -28,15 +28,12 @@ def stop_at(target):
     return checkpoint
 
 
-@unittest.skipUnless(os.name=="nt","Windows publication protocol")
-class PrivatePublicationTests(unittest.TestCase):
+class PublicationScenarios:
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root=Path(self.tmp.name).resolve()/"operation"
 
-    def open(self):
-        return open_publication(self.root,repository_root=ROOT)
 
     def publish(self, store, checkpoint=None):
         if store.row() is None:
@@ -131,24 +128,6 @@ class PrivatePublicationTests(unittest.TestCase):
             self.assertIsNone(store.row())
             self.assertFalse((self.root/STAGE).exists())
 
-    def test_lock_excludes_second_session(self):
-        with self.open():
-            with self.assertRaises(WindowsControlError):
-                with self.open():
-                    self.fail("second session acquired lock")
-
-    def test_hardlink_refused(self):
-        with self.open() as store:
-            self.publish(store)
-        alias=self.root.parent/"alias.zip"
-        os.link(self.root/FINAL,alias)
-        try:
-            with self.assertRaises(WindowsControlError):
-                with self.open():
-                    self.fail("hardlink accepted")
-        finally:
-            alias.unlink()
-
     def test_missing_committed_file_is_not_recreated(self):
         with self.open() as store:
             self.publish(store)
@@ -156,17 +135,6 @@ class PrivatePublicationTests(unittest.TestCase):
         with self.assertRaisesRegex(IntegrityError,"PUB_COMMITTED_MISSING_OR_EXTRA"):
             with self.open():
                 self.fail("missing package accepted")
-
-    def test_dacl_protection_and_foreign_directory(self):
-        # An ordinary unmarked directory containing an unknown file must not
-        # be adopted regardless of inherited ACL.
-        self.root.mkdir(mode=0o700)
-        foreign=self.root/"foreign.txt"
-        foreign.write_bytes(b"x")
-        with self.assertRaises((IntegrityError,WindowsControlError)):
-            with self.open():
-                self.fail("foreign directory adopted")
-        self.assertEqual(foreign.read_bytes(),b"x")
 
     def test_persisted_approval_reopen_stale_and_revoke(self):
         with self.open() as store:
@@ -185,3 +153,77 @@ class PrivatePublicationTests(unittest.TestCase):
             self.assertEqual(store.row()[4],"ABORTED")
             with self.assertRaisesRegex(IntegrityError,"PUB_ALREADY_USED"):
                 self.publish(store)
+
+
+@contextmanager
+def open_core(directory, *, repository_root=None):
+    """Test-only adapter; never used by application or platform gate."""
+    root=Path(directory)
+    root.mkdir(exist_ok=True)
+    db=sqlite3.connect(root/DB,isolation_level=None)
+    try:
+        _initialize(db)
+        def verify(path):
+            if not path.is_file() or path.is_symlink() or path.stat().st_nlink!=1:
+                raise IntegrityError("TEST_FILE_INVALID")
+        store=Publication(root,db,verify)
+        store.recover()
+        yield store
+    finally:
+        db.close()
+
+
+@unittest.skipUnless(os.name=="nt","Windows rename semantics")
+class PublicationCoreTests(PublicationScenarios,unittest.TestCase):
+    def open(self):
+        return open_core(self.root)
+
+    def test_full_synthetic_recovery_protocol(self):
+        import importlib.util
+        import sys
+        spec=importlib.util.spec_from_file_location("op7_gate",ROOT/"scripts"/"gate-op7.py")
+        gate=importlib.util.module_from_spec(spec)
+        sys.modules[spec.name]=gate
+        spec.loader.exec_module(gate)
+        result=gate.run_protocol(self.root,open_store=open_core,actor="synthetic test")
+        self.assertEqual(result["status"],"PASS")
+        self.assertEqual(result["scripts"],8)
+        self.assertEqual(result["changed"],3)
+        self.assertEqual(result["unchanged"],5)
+        self.assertEqual(result["recovery"],"COMMITTED")
+        self.assertEqual(result["generation"],"BLOCKED")
+        self.assertNotIn("private_windows_controls",result)
+
+    def test_partial_stage_never_published(self):
+        with self.open() as store:
+            with self.assertRaises(Interrupted):
+                self.publish(store,stop_at("PREPARED"))
+        (self.root/STAGE).write_bytes(PAYLOAD[:3])
+        with self.open() as store:
+            self.assertEqual(store.row()[4],"ABORTED")
+            self.assertFalse((self.root/STAGE).exists())
+            self.assertFalse((self.root/FINAL).exists())
+
+    def test_actual_process_exit_after_rename(self):
+        import subprocess
+        import sys
+        # Child exits without closing the SQLite connection or context.
+        code = """
+import os,sys
+from pathlib import Path
+from test_publication import open_core, PIN, PAYLOAD
+with open_core(Path(sys.argv[1])) as store:
+    store.approve(plan_hash=PIN,explicit_hash=PIN,actor='synthetic child')
+    store.publish(PAYLOAD,plan_hash=PIN,approved_hash=PIN,actor='synthetic child',
+                  checkpoint=lambda phase: os._exit(73) if phase=='RENAMED' else None)
+"""
+        env=os.environ.copy()
+        env["PYTHONPATH"]=os.pathsep.join((str(ROOT/"src"),str(ROOT/"tests")))
+        result=subprocess.run([sys.executable,"-B","-c",code,str(self.root)],env=env,
+                              capture_output=True,timeout=20)
+        self.assertEqual(result.returncode,73)
+        with self.open() as store:
+            self.assertEqual(store.row()[4],"COMMITTED")
+            self.assertEqual(store.read_committed(),PAYLOAD)
+            self.assertEqual(store.db.execute("SELECT code FROM publication_events ORDER BY id").fetchall(),
+                             [("APPROVED",),("PREPARED",),("RECOVERED_COMMIT",)])
