@@ -219,6 +219,33 @@ def review_queue(frozen):
             "plan_sha256": frozen.fingerprint, "rows": rows}
 
 
+def construction_outcome(frozen):
+    """Observation only: zero changes is not proof of semantic coverage."""
+    if frozen is None:
+        return {"status": "PREVIEW_INCOMPLETE", "scripts": None,
+                "changed_scripts": None, "preserved_scripts": None,
+                "legitimate_no_default_blocks": None, "protected_value_blocks": None,
+                "expression_review_blocks": None, "unresolved_blocks": None,
+                "unknown_marker_scripts": None, "generation": "BLOCKED"}
+    doc = json.loads(frozen.document)
+    scripts = doc["scripts"]
+    r = doc["readiness"]
+    changed = sum(s["changes"] > 0 for s in scripts)
+    unknown = sum(s["original_counts"] is None or s["original_counts"]["unknown"] > 0
+                  for s in scripts)
+    unresolved = r["unresolved_or_other"]
+    expression = r["expression_review"]
+    pending = unresolved or unknown or expression or any(s["review_alert_changes"] for s in scripts)
+    status = ("CHANGES_WITH_PENDING_REVIEW" if changed else "ZERO_WITH_PENDING_REVIEW"
+              ) if pending else ("CHANGES_OBSERVED" if changed else "ZERO_CHANGES_OBSERVED")
+    return {"status": status, "scripts": len(scripts), "changed_scripts": changed,
+            "preserved_scripts": len(scripts)-changed,
+            "legitimate_no_default_blocks": r["legitimate_ignored"],
+            "protected_value_blocks": r["existing_value_protected"],
+            "expression_review_blocks": expression, "unresolved_blocks": unresolved,
+            "unknown_marker_scripts": unknown, "generation": "BLOCKED"}
+
+
 def plan_summary(service, load):
     # Keep evidence, plan and history consistent, including an unavailable
     # plan. This is a query, not a new execution or an approval record.
@@ -240,6 +267,7 @@ def plan_summary(service, load):
             (SELECT count(*) FROM executions WHERE load_id=?),
             (SELECT count(*) FROM audit_events WHERE load_id=?)""", (load, load)).fetchone()
         summary["operational_readiness"] = operational_readiness(observed, frozen, history)
+        summary["construction_outcome"] = construction_outcome(frozen)
         if frozen is not None:
             summary["review_queue"] = review_queue(frozen)
         return summary

@@ -35,7 +35,9 @@ def read_archive(raw):
     return result
 
 
-def package(repository,commit,runtime,output,*,analysis=False):
+def package(repository,commit,runtime,output,*,analysis=False,human_lab=False):
+    if human_lab and not analysis:
+        raise ValueError("Human lab requires analysis candidate.")
     if re.fullmatch(r"[0-9a-f]{40}",commit) is None:
         raise ValueError("Expected full commit SHA.")
     repository=repository.resolve(strict=True)
@@ -77,6 +79,15 @@ def package(repository,commit,runtime,output,*,analysis=False):
             '"%~dp0runtime\\python.exe" -B -m bs_skye_workbench workbench-analysis --ui v2\r\n'
             'if errorlevel 1 (echo A sessao nao foi iniciada. Confira a mensagem acima.& pause & exit /b 2)\r\n'
             'exit /b 0\r\n').encode("ascii")
+    if human_lab:
+        lab_source=subprocess.check_output(["git","-C",str(repository),"archive","--format=zip",commit,
+                                            "scripts/gate-op6.py","scripts/corporate-lab.py"])
+        for name,payload in read_archive(lab_source).items():
+            files["lab/"+PurePosixPath(name).name]=payload
+        files["TESTAR-GERACAO-SINTETICA.cmd"]=(
+            '@echo off\r\nsetlocal\r\n'
+            '"%~dp0runtime\\python.exe" -B "%~dp0lab\\corporate-lab.py"\r\n'
+            'set "RC=%errorlevel%"\r\npause\r\nexit /b %RC%\r\n').encode("ascii")
     manifest={"kind":"BS_SKYE_OP1_LOCAL_ANALYSIS" if analysis else "BS_SKYE_OP1_SYNTHETIC_CANDIDATE","commit":commit,
               "runtime":{"version":RUNTIME_VERSION,"architecture":"amd64","source":RUNTIME_SOURCE,"sha256":RUNTIME_SHA256},
               "files":{name:digest(payload) for name,payload in sorted(files.items())}}
@@ -105,9 +116,10 @@ def main():
     parser.add_argument("--runtime",type=Path,required=True)
     parser.add_argument("--output",type=Path,required=True)
     parser.add_argument("--analysis",action="store_true",help="Build explicit local analysis launcher")
+    parser.add_argument("--human-lab",action="store_true",help="Include separate fixed-fixture human test launcher")
     args=parser.parse_args()
     root=Path(__file__).resolve().parents[1]
-    print("OP1_PACKAGE_SHA256",package(root,args.commit,args.runtime,args.output,analysis=args.analysis))
+    print("OP1_PACKAGE_SHA256",package(root,args.commit,args.runtime,args.output,analysis=args.analysis,human_lab=args.human_lab))
 
 
 if __name__=="__main__":

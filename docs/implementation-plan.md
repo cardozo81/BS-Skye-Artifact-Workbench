@@ -240,3 +240,7 @@ CI 47877469062 SUCCESS; aplicação `3cf97b2aa32f0661d4ef659bc53a0751b6fab367`, 
 ### UI-V2-R1 — aceite focal recebido
 
 Instalação R1 íntegra e aceite focal declarado em 07/12/2026. [Evidência e limitações](design/ui-v2/homologation.md#7-consolidação-do-aceite-focal-r1--07122026). Não repetir instalação, ingestão ou regressão de motor. Restam apenas evidências específicas de encerramento #14, sem presumir métricas, resoluções ou acessibilidade. A sequência integral permanece #7 → #8 → #9 → #10, condicionada a E07/E08; não iniciar nova onda periférica para substituir evidência externa.
+
+### OP16 — teste humano corporativo (07/12/2026)
+
+Base `4fad4b7c8da1fbb58cee3e8dae5db81294a6b57c`, executor ChatGPT, main. Relato do proprietário: R1 abriu aparentemente sem erros na estação corporativa, zero alterações observadas sem confirmação de default. Distinguir prévia incompleta e zero/alterações observadas com/sem pendências. Entregar candidato portátil de análise com diagnóstico sanitizado e laboratório separado, fixtures fixas, original/resultado, aprovação explícita da revisão sintética, publicação Windows e ZIP completo, inclusive caso zero alterações. Nenhum dado operacional no laboratório; nenhum fechamento de #7–#10; exportação real exige E07/E08 e integração da autoridade. Preservar R1 e acervo.

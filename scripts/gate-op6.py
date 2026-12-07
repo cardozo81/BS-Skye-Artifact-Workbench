@@ -38,7 +38,7 @@ def fixture_zip(xml):
     return stream.getvalue()
 
 
-def fixture_inputs():
+def fixture_inputs(scenario="mixed"):
     """Source of truth is fixed artificial input; no user path or bytes."""
     data, expected, definitions, scripts = {}, {}, [], []
     cases = (
@@ -73,12 +73,31 @@ def fixture_inputs():
     for name, text in (("active.sql",active),("markerless.sql","-- synthetic\r\nSELECT 1;\r\n")):
         scripts.append(name)
         data[name] = expected[name] = text.encode("ascii")
+    if scenario == "unchanged":
+        # Fixed synthetic case: empty default, existing value and absent default.
+        definitions = [definitions[2], definitions[3]]
+        scripts = [scripts[2], scripts[3], "active.sql", "markerless.sql"]
+        root = "00000007-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        attr = "00000007-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        from bs_skye_workbench.gate_o1 import VALUE
+        xml = PRODUCT.replace(ROOT.encode(), root.encode()).replace(ATTRIBUTE.encode(), attr.encode())
+        relation = f"<DefinitionValueRelation><DefinitionValueUUID>{VALUE}</DefinitionValueUUID></DefinitionValueRelation>".encode("ascii")
+        require(xml.count(relation) == 1, "LAB_FIXTURE_RELATION")
+        xml = xml.replace(relation, b"", 1)
+        definitions.append("definition-07-absent.zip")
+        data[definitions[-1]] = fixture_zip(xml)
+        scripts.append("script-07-absent.sql")
+        data[scripts[-1]] = expected[scripts[-1]] = observed_statement(root, attr).encode("ascii")
+        data = {n: data[n] for n in definitions + scripts}
+        expected = {n: expected[n] for n in scripts}
+    elif scenario != "mixed":
+        raise ValueError("LAB_SCENARIO")
     return data, definitions, scripts, expected
 
 
 @contextmanager
-def laboratory(*, database=None):
-    data, definitions, scripts, expected = fixture_inputs()
+def laboratory(*, database=None, scenario="mixed"):
+    data, definitions, scripts, expected = fixture_inputs(scenario)
     # Internal test hook only. The CLI never accepts a database or source path.
     if database is not None:
         with Path(database).open("xb"):

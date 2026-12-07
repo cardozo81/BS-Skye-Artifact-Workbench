@@ -95,3 +95,7 @@ A consulta existente construction_plan agrega em uma transação de leitura as e
 ## OP10 — fila de conferência
 
 A consulta construction_plan, apenas com plano completo, inclui review_queue de navegação derivada do documento congelado: ocorrência da consulta, ordem, bloco, linhas, motivo, alertas e categoria de conferência. O digest é o mesmo do plano; a categoria não é uma decisão humana. Abrir trecho consulta novamente a fonte, não confirma a mesma revisão nem persiste aprovação. A fila não aceita escolhas, não produz SQL e não altera o documento congelado, o bundle ou o journal. O dossiê bidirecional separado não concede autoridade.
+
+## OP16 — zero alterações e ensaio humano
+
+Zero ajustes em análise conclusiva não é erro: pacote futuro contém todos os SQL originais e controles de integridade, aprovação e auditoria. Zero alterações observadas não é cobertura. A projeção construction_outcome é observacional, nulos não são zeros. Laboratório separado de fixtures fixas prova construção de pacotes misto e inalterado; não aceita dados reais, não autoriza geração operacional nem execução SQL.
