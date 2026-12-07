@@ -231,6 +231,8 @@ async function openView(view,id,after=0,extra={},push=true){
   current={view,id,after,extra};
   if(view==="report"){renderReport(data);return;}
   if(view==="sql_source"){renderSqlSource(data,id);return;}
+  if(view==="construction_preview"){renderConstructionPreview(data,id);return;}
+  if(view==="construction_batch"){renderConstructionBatch(data,id);return;}
   if(view==="batch"){renderReviewInventory(data,id);return;}
   if(view==="field_detail"){renderField(data);return;}
   if(view==="review_block_detail"){renderReviewDetail(data,id,extra.block);return;}
@@ -435,7 +437,7 @@ function renderReviewInventory(data,id){
         data.scripts.map(r=>[r[1],r[2],r[3],r[4],availability[r[5]]||r[5],...r.slice(6)]),
         r=>{const item=data.scripts.find(s=>s[1]===r[0])[0];const a=el("div",undefined,"actions");a.append(btn("Ver código SQL",()=>openView("sql_source",id,0,{script:item})),btn("Revisar blocos",()=>openView("review_blocks",id,0,{script:item})));return a;},[2]));
   }
-  $("screen").append(c,definitionScopeCard(data.scope),btn("Comparar com revisão existente",()=>openView("comparison_options",id)),sourceIntegrityCard(id));
+  $("screen").append(c,definitionScopeCard(data.scope),btn("Simular construção do lote",()=>openView("construction_batch",id)),btn("Comparar com revisão existente",()=>openView("comparison_options",id)),sourceIntegrityCard(id));
   const h=card("Últimas verificações");
   h.append(el("p","Até dez execuções mais recentes, com resultado e operador registrados. O detalhe por script é transitório e não autoriza geração.","muted"),
     table(["Execução","Início (São Paulo)","Término","Duração (ms)","Operador","Versão","Estado","Resultado"],
@@ -456,6 +458,46 @@ const sqlReviewReasons={
   ACTIVE_MARKER_UNRESOLVED:"Marcador ativo sem bloco delimitado",
   COMMENT_MARKER_UNRESOLVED:"Marcador comentado sem envelope comprovado"
 };
+
+const constructionAlerts={WHITESPACE_ONLY:"Somente espaços/brancos",LEADING_WHITESPACE:"Branco inicial",TRAILING_WHITESPACE:"Branco final",CONTROL_OR_FORMAT:"Controle/formato invisível"};
+const constructionStatus={SIMULATION_ONLY:"Simulação disponível",BATCH_SIMULATION_ONLY:"Simulação do inventário",SIMULATED:"Alteração simulada",UNCHANGED:"Mantido",STRUCTURAL_ONLY:"Correspondência estrutural — não aprovada",QUOTED_ASCII:"Literal entre aspas",UTF8MB4_HEX:"Literal hexadecimal UTF-8",POSSIBLE_SKYE_EXPRESSION:"Possível expressão Skye — mantida",PREVIEW_BLOCK_LIMIT:"Limite por script excedido",BATCH_LIMIT_OR_EMPTY:"Inventário vazio ou limite interativo excedido",REPLAY_MATCH_UNSUPPORTED:"Forma não suportada",REPLAY_MATCH_LIMITED:"Forma limitada",UNAVAILABLE:"Fonte indisponível",PREVIEW_INTEGRITY_OR_ENCODING_FAILED:"Falha de integridade ou encoding"};
+function constructionName(code){return constructionStatus[code]||code||"—";}
+function constructionSummary(t){
+  return pairs([["Blocos observados na simulação",t.blocks],["Alterações simuladas",t.simulated],["Blocos mantidos",t.unchanged],["Blocos com alertas",t.with_alerts],...Object.keys(constructionAlerts).map(k=>[constructionAlerts[k],t.alerts[k]||0])]);
+}
+function renderConstructionBatch(data,id){
+  title("Simulação de construção do lote","Consulta transitória, sem exportação, aprovação ou liberação de SQL.");
+  $("screen").append(nav(),el("div","Geração BLOCKED · Cobertura INDETERMINATE. A simulação não comprova a identidade semântica nem compatibilidade com o banco ou importador de terceiro.","warning"));
+  if(!data.totals){$("screen").append(el("p",constructionName(data.status),"warning"),btn("← Voltar",goBack));return;}
+  const c=card("Inventário e contagens de simulação");
+  c.append(pairs([["Scripts no inventário",data.totals.scripts],["Scripts com prévia disponível",data.totals.previewed]]),
+    el("p",data.all_sources_previewed?"Prévia disponível para todo o inventário; não equivale à cobertura funcional.":"Contagens somente dos scripts simulados; há fontes sem prévia.","warning"),
+    constructionSummary(data.totals),
+    table(["Ordem","Script","Estado","Blocos","Simulados","Mantidos","Com alertas"],data.scripts.map(x=>[x.order,x.name,constructionName(x.status),x.totals?.blocks,x.totals?.simulated,x.totals?.unchanged,x.totals?.with_alerts]),r=>btn("Abrir script",()=>openView("construction_preview",id,0,{script:data.scripts.find(x=>x.order===r[0]).item}))));
+  $("screen").append(c,btn("← Voltar",goBack));
+}
+function renderConstructionPreview(data,id){
+  title("Prévia de construção SQL","Simulação transitória · "+(data.name||"Script"));
+  $("screen").append(nav(),el("div","NÃO QUALIFICADO PARA EXECUÇÃO. Geração BLOCKED; cobertura INDETERMINATE. Nenhum arquivo é criado ou autorizado.","warning"));
+  if(!data.totals){$("screen").append(el("p",constructionName(data.status),"warning"),btn("← Voltar",goBack));return;}
+  const report=card("Construção simulada e alertas");
+  report.append(constructionSummary(data.totals),el("p","Branco significa caractere existente, não string vazia. Alertas são cumulativos; valores e espaços não são normalizados. O limite interativo não é capacidade do banco.","muted"));
+  const go=extra=>openView("construction_preview",id,0,{script:data.item,side:data.side,page:data.page,...extra},false);
+  report.append(table(["Bloco","Linha","Linha do valor","Resultado","Motivo","Representação","Alertas","Revisão lexical"],data.blocks.map(b=>[b.ordinal,b.line,b.value_line,constructionName(b.state),constructionName(b.reason),constructionName(b.form),(b.alerts.length?(b.alert_origin==="ORIGINAL_SQL"?"SQL mantido: ":"Default: ")+b.alerts.map(a=>constructionAlerts[a]||a).join("; "):"—"),b.lexical_review?"Sim":"—"]),r=>btn("Ir à linha",()=>go({line:r[2]||r[1]}))));
+  const c=card((data.side==="original"?"Original":"Resultado simulado")+" · "+data.encoding+(data.bom?" · BOM":""));
+  const controls=el("div",undefined,"actions");
+  const input=el("input");input.type="number";input.min="1";input.max=String(data.line_count);input.value=String(data.lines[0][0]);input.setAttribute("aria-label","Linha da prévia");
+  const prev=btn("← Página",()=>go({page:data.page-1})),next=btn("Página →",()=>go({page:data.page+1}));
+  prev.disabled=data.page===0;next.disabled=!data.has_next;
+  controls.append(btn("Original",()=>go({side:"original",line:Number(input.value)}),data.side==="original"?"active":""),
+    btn("Resultado simulado",()=>go({side:"result",line:Number(input.value)}),data.side==="result"?"active":""),
+    prev,next,input,btn("Ir à linha",()=>go({line:Number(input.value)})),el("span","Página "+(data.page+1)+" · "+data.line_count+" linhas","muted"));
+  const code=el("div",undefined,"sql-code");code.tabIndex=0;code.setAttribute("aria-label","Prévia SQL somente leitura");
+  for(const [number,parts] of data.lines){const row=el("div",undefined,"sql-line"),n=el("span",String(number),"sql-line-number"),content=el("code");if(number===data.target_line)row.classList.add("sql-target-line");for(const [,fragment] of parts)content.append(el("span",fragment,"sql-plain"));row.append(n,content);code.append(row);}
+  c.append(controls,code);$("screen").append(report,c,btn("← Voltar",goBack));
+  const target=code.querySelector(".sql-target-line");if(target)code.scrollTop+=target.getBoundingClientRect().top-code.getBoundingClientRect().top-8;
+}
+
 function renderSqlSource(data,id){
   title(...labels.sql_source);$("screen").append(nav());
   const selector=el("select");selector.setAttribute("aria-label","Script da revisão");
@@ -466,7 +508,7 @@ function renderSqlSource(data,id){
   const a=el("div",undefined,"actions");a.append(selector);
   const before=btn("← Script anterior",()=>jumpScript(index-1)),after=btn("Próximo script →",()=>jumpScript(index+1));
   before.disabled=index<=0;after.disabled=index>=data.siblings.length-1;
-  a.append(before,after,btn("Ver diagnóstico dos blocos registrados",()=>openView("review_blocks",id,0,{script:data.item})));
+  a.append(before,after,btn("Ver diagnóstico dos blocos registrados",()=>openView("review_blocks",id,0,{script:data.item})),btn("Simular construção",()=>openView("construction_preview",id,0,{script:data.item})));
   if(stack.length)a.append(btn("← Voltar",goBack));toolbar.append(a);$("screen").append(toolbar);
   if(data.source!=="VERIFIED"){
     const messages={UNAVAILABLE:"Fonte retida indisponível ou ocorrência/proveniência inválida.",INTEGRITY_FAILED:"A fonte não passou na verificação de integridade.",ENCODING_UNCONFIRMED:"Encoding não confirmado ou inválido; não será exibido texto presumido."};

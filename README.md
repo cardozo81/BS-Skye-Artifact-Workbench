@@ -12,8 +12,8 @@ Bancada local de engenharia para catalogar Definitions e correlacioná-las estat
 |---|---|
 | #6 e #11 | Concluídas, escopo sintético aprovado |
 | #12 | Aceite parcial concluído: funcional, capacidade, desempenho e MOTW |
-| #7 | Gate externo: contrato efetivo, par real coerente, cobertura e codec pendentes |
-| #8 | Bloqueada: #7 pendente, #12 aceita |
+| #7 | Construção estática MySQL 8.x candidata; par real coerente, cobertura e qualificação operacional pendentes |
+| #8 | Fundamentos de simulação permitidos; geração operacional bloqueada por #7 |
 | #9 e #10 | Dependem da entrega integral |
 
 Use o [manual operacional](docs/operational-analysis.md) para análise local, e [desenvolvimento e testes](docs/development.md) para os gates. Nenhum SQL é executado, alterado ou gerado; não há confirmação de candidatos reais. Dados privados permanecem exclusivamente locais.

@@ -58,6 +58,7 @@ def _review_observed(db,load,block,details):
     if default is not None:
         details["default_state"]=default[0]
         if default[0]=="PRESENT":
+            details["default_node"]=default[1]
             details["default_prefix"]=default_expression(db,default[1])
         if default[0]=="ABSENT":
             return "DEFAULT_ABSENT_IGNORED"

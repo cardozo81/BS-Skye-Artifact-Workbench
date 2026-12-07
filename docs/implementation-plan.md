@@ -170,3 +170,8 @@ Aceite declarado do visualizador no candidato 4e0544d6ae4b9e826e5856a641a27e413c
 ### OP4-PARTIAL — manutenção independente da distribuição de análise (#13)
 
 Após #12 concluída, lote de baixo risco explicitamente delimitado: recuperar e verificar os bytes homologados do pacote de análise e os procedimentos Git fixados, sem alterar o runtime, schema ou a versão de aplicação aceita. Registro, utilitário independente, testes focados e manual de recuperação. #13 requer revisão dos blobs, teste sintético e validação focal Windows/ZIP real aceito; não é #9 antecipada nem liberação da #8. Sem nova onda periférica após este lote sem benefício e decisão explícitos. #7 continua dependente de evidência externa e não pode ser fechada por trabalho sintético.
+
+### ONDA CONSTRUCTION-PREVIEW — replanejamento autorizado em 07/12/2026
+
+Após #12/#13 homologadas, desenvolver em lote #7 e fundamentos estáticos de #8 sem aguardar metadados indisponíveis do fornecedor: codec candidato MySQL 8.x, espaços significativos, prévia original/resultante por script, resumo do inventário, replay, verificação de bytes e CI focal. Separar prova estática e qualificação operacional; #7 permanece aberta para E07/E08 e validação da forma/codec aplicável. Não iniciar exportação SQL operacional, aprovação persistida ou distribuição integral até os respectivos gates. Concentrar validação humana crítica em novo par real autorizado e cobertura; não exigir acesso ao SGBD nem repetir provas OP3/OP4-PARTIAL. #8 completa motor/autorizações/pacote em macro coerente, #9 distribui integralmente, #10 homologa.
+

@@ -115,3 +115,8 @@ Na futura geração (#8), a mesma experiência deverá oferecer original e resul
 ## OP3-PERFORMANCE
 
 A central mostra ordem, nome local do arquivo selecionado, etapa, arquivos concluídos, segundos decorridos e, quando disponíveis, nós observados no ZIP atual. O nome vem da seleção no navegador e entra por textContent. A sessão envia somente etapa e contagens adicionais. O progresso XML é amostrado nos flushes a intervalos de pelo menos 250 ms dentro de cada membro, além das transições. Cancelamento solicitado permanece visível nas consultas de estado até o resultado. A tentativa corrente pode sofrer rollback. A barra continua baseada em arquivos e os detalhes expandíveis identificam o tempo inclusivo do ZIP.
+
+### Prévia de construção não qualificada
+
+Na revisão do lote, ação explícita "Simular construção do lote"; no visualizador SQL, "Simular construção". Resumo distingue quantidade de scripts com prévia da quantidade total, sem inferir cobertura. Alternar original/resultado simulado na mesma linha, sem exportação ou aprovação. Relatório por bloco/linha, situação, motivo, forma do literal, alertas cumulativos (exclusivamente brancos, início, fim, controle/formato) e origem (default ou SQL mantido). Aviso inequívoco de não qualificação, BLOCKED e INDETERMINATE. Conteúdo privado apresentado como texto, nunca markup. Limites excedidos explícitos, sem classificação a partir de texto truncado.
+

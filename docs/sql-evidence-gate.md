@@ -92,3 +92,24 @@ Em 06/12/2026, o proprietário reportou PROBE_INTEGRITY PASS, SELF_TEST PASS e p
 ## Estado após OP3-FINAL
 
 #12 concluiu seu gate de análise local em 06/12/2026. Isso não confirma identidade semântica, contrato do destino, cobertura ou codec. E01–E05, E07–E09 permanecem pendentes; #7 aberta e #8 bloqueada. A nova carga operacional de OP3 manteve 16 blocos observados, zero candidatos estruturais ou confirmados e cobertura indeterminada. Não repetir a carga para fabricar prova positiva; aguardar novo par coerente ou evidência autorizada.
+
+## Replanejamento autorizado — 07/12/2026 (prevalece sobre pré-condições de desenvolvimento anteriores)
+
+O proprietário informou MySQL 8.x e indisponibilidade dos detalhes internos do produto de terceiro. Separar evidência de construção estática de compatibilidade com armazenamento/execução. Não exigir os detalhes indisponíveis para desenvolver e testar a prévia; não inferi-los. #7 permanece aberta; não autorizar geração real por declaração ou prova sintética.
+
+| ID | Critério revisado |
+|---|---|
+| E01 | MySQL 8.x declarado pelo proprietário; versão exata não verificada |
+| E02 | SQL Mode desconhecido; representação candidata sem escape por barra invertida; não alegar validação de sessão real |
+| E03 | Identificar encoding/BOM da fonte pelos controles existentes; preservar bytes e provar representação reversível; charset efetivo da sessão/coluna desconhecido |
+| E04 | Tipo/capacidade física indisponíveis: limitação externa documentada, não garantia de conversão ou armazenamento; vazio funcional = comprimento zero |
+| E05 | Preservar expressão geradora e guard integralmente; sem garantia de semântica interna do terceiro |
+| E06 | Gramática restrita observada; rejeitar formas não suportadas, sem adivinhar papéis |
+| E07 | Caso real autorizado e coerente com identidade exata, única, contexto, revisão e proveniência; obrigatório para qualificação operacional |
+| E08 | Cobertura determinada/completa no escopo aprovado; obrigatório para qualificação operacional |
+| E09 | Prova estática de representação reversível e diffs restritos; compatibilidade com importador/coluna não certificada |
+
+MySQL 8.0 Reference Manual §§11.1.1, 11.1.4 e 12.3.6, documentação oficial: https://dev.mysql.com/doc/refman/8.0/en/string-literals.html ; https://dev.mysql.com/doc/refman/8.0/en/hexadecimal-literals.html ; https://dev.mysql.com/doc/refman/8.0/en/charset-literal.html . Aspas simples duplicadas e representação ASCII hexadecimal com introducer utf8mb4 são candidatos à construção textual sem escape por barra invertida; teste de ida/volta local, sem executar SQL ou certificar o importador.
+
+A prévia usa replay das fontes retidas, os mesmos papéis e correlator, e verifica bytes. Candidato estrutural não é confirmação. Geração e cobertura permanecem BLOCKED e INDETERMINATE. Sem novo caso real, não repetir diagnósticos anteriores. E07/E08 permanecem gate humano crítico; incompatibilidade comprovada do fornecedor deve bloquear representação afetada.
+

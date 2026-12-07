@@ -1,0 +1,43 @@
+name: Construction preview focused
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/construction-preview.yml'
+      - 'src/bs_skye_workbench/construction_preview.py'
+      - 'src/bs_skye_workbench/literal_codec.py'
+      - 'src/bs_skye_workbench/correlation.py'
+      - 'src/bs_skye_workbench/web_local.py'
+      - 'src/bs_skye_workbench/web_assets/app.js'
+      - 'tests/test_construction_preview.py'
+      - 'tests/test_literal_codec.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13.14'
+      - name: Focused preview and regression
+        shell: powershell
+        env:
+          PYTHONPATH: src
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -c "import sys,sqlite3; assert sys.version_info[:3]==(3,13,14); print(sys.version.split()[0],sqlite3.sqlite_version)"
+          if ($LASTEXITCODE -ne 0) { throw 'Runtime mismatch' }
+          foreach ($test in @('test_literal_codec.py','test_construction_preview.py','test_functional_review.py','test_review_plan.py','test_sql_static.py','test_recovered_shape.py','test_web.py')) {
+            python -m unittest discover -s tests -p $test
+            if ($LASTEXITCODE -ne 0) { throw ('Focused test failed: '+$test) }
+          }
+          node --check src/bs_skye_workbench/web_assets/app.js
+          if ($LASTEXITCODE -ne 0) { throw 'JavaScript syntax check failed' }
+          Write-Host 'CONSTRUCTION_PREVIEW_SYNTHETIC_PASS; GENERATION BLOCKED'

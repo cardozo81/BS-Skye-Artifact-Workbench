@@ -274,3 +274,8 @@ if ($LASTEXITCODE -ne 0) { throw 'OP4_PARTIAL_FOCUSED FAIL' }
 ```
 
 Aceite somente com PROCEDURE_INTEGRITY PASS, JSON status PASS, package/manifest_inventory/tool_integrity/recovered_blob/no_overwrite PASS, recovered_procedure_executed false, generation BLOCKED e scope OP4_PARTIAL_FOCUSED. Registrar somente a saída sanitizada em #13. O bootstrap PowerShell e a execução no Windows de referência permanecem pendentes; a integração sintética não substitui este gate. Não fechar #13 antes da evidência focal.
+
+### CONSTRUCTION-PREVIEW — validação focal
+
+CI "Construction preview focused" em Windows/Python 3.13.14, sem volume, sem repetir aceite OP3/OP4-PARTIAL, sem executar SQL. Testar codec/reversibilidade, espaços e valores existentes, Unicode e BOM, preservação de guard/gerador/linhas, replay, rejeições de duplicidade/ausência/alteração de fonte, ausência de escrita e rotas de prévia, inventário e sintaxe JavaScript. Candidato continua análise local; CI não prova compatibilidade do terceiro nem homologa geração. Teste humano crítico posterior: usar nova revisão autorizada coerente com par positivo, conferir prévia original/resultante, alertas, estados e contagens, sem publicar conteúdo real. Não atualizar pacote OP3 homologado por este commit; construir candidato versionado separado somente após avaliação dos testes.
+
