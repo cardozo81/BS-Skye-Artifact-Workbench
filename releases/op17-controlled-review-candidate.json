@@ -1,0 +1,16 @@
+{
+  "kind": "BS_SKYE_OP1_LOCAL_ANALYSIS",
+  "commit": "7b336ea0cfc170321e346a9068252747dcc1bf30",
+  "runtime": {
+    "version": "3.13.14",
+    "architecture": "amd64",
+    "source": "https://www.python.org/downloads/release/python-31314/",
+    "sha256": "90b4e5b9898b72d744650524bff92377c367f44bd5fbd09e3148656c080ad907"
+  },
+  "package_sha256": "5135e8f76ea0246379499ef1bbec78898e2e56627a0e030c957ccdfff397d2aa",
+  "inner_name": "OP17-CONTROLLED-REVIEW-candidate.zip",
+  "artifact_id": 16107825612,
+  "run_id": 47924371525,
+  "scope": "ANALYSIS_CANDIDATE_ONLY",
+  "status": "CI_PASS_NOT_OPERATIONAL_ACCEPTANCE"
+}

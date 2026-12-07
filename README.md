@@ -248,4 +248,19 @@ OP16 não libera exportação real. O núcleo do pacote foi testado nos dois cen
 
 ## OP17 — conferência controlada na aplicação principal
 
-Candidato em qualificação técnica, não substituir OP16/R1 antes de fixação e verificação do pacote. Em UI-V2, abra a revisão SQL já existente → **Conferir plano e qualificação** → **Homologação controlada — conferência integral em memória**. Confira primeiro todos os originais e resultados e os alertas; marque os scripts e blocos efetivamente conferidos e a declaração de escopo. O aplicativo vincula internamente a conferência ao plano, recompõe e verifica o ZIP completo em RAM, sem gravação, acesso ou download de SQL, inclusive com zero ajustes. Se a revisão mudar, reabra o plano. A conclusão BYTES_VERIFIED_NOT_QUALIFIED registra apenas a conferência no histórico; E07 NOT_PROVEN, E08 INDETERMINATE, geração BLOCKED. Não executar SQL. Para suporte, compartilhar apenas o resultado sanitizado, jamais dados/identidades/hashes privados. A autorização real e publicação exigem o gate de evidências. Não repetir o laboratório OP16 já aceito.
+Candidato fixado para homologação humana controlada; não substitui OP16/R1. Em UI-V2, abra a revisão SQL já existente → **Conferir plano e qualificação** → **Homologação controlada — conferência integral em memória**. Confira primeiro todos os originais e resultados e os alertas; marque os scripts e blocos efetivamente conferidos e a declaração de escopo. O aplicativo vincula internamente a conferência ao plano, recompõe e verifica o ZIP completo em RAM, sem gravação, acesso ou download de SQL, inclusive com zero ajustes. Se a revisão mudar, reabra o plano. A conclusão BYTES_VERIFIED_NOT_QUALIFIED registra apenas a conferência no histórico; E07 NOT_PROVEN, E08 INDETERMINATE, geração BLOCKED. Não executar SQL. Para suporte, compartilhar apenas o resultado sanitizado, jamais dados/identidades/hashes privados. A autorização real e publicação exigem o gate de evidências. Não repetir o laboratório OP16 já aceito.
+
+**Pacote Windows:** [Baixar OP17](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/actions/runs/47924371525/artifacts/16107825612) · [Pin oficial](releases/op17-controlled-review-candidate.json) · [CI](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/actions/runs/47924371525). CI SUCCESS, 35 testes Python e 6 JS PASS, build reproduzível, 105 arquivos mais manifesto, runtime isolado PASS. Aplicação `7b336ea0cfc170321e346a9068252747dcc1bf30`, SHA-256 interno `5135e8f76ea0246379499ef1bbec78898e2e56627a0e030c957ccdfff397d2aa`. Artefato expira em 06/01/2027. A verificação complementar de consumo é independente da construção.
+
+Na máquina de preparação, a partir do clone confiável:
+
+```powershell
+git pull --ff-only origin main
+if ($LASTEXITCODE -ne 0) { throw 'Falha na atualizacao.' }
+$Package = Read-Host 'Caminho absoluto do ZIP OP17 baixado'
+$CodeParent = Read-Host 'Pasta pai existente, local e privada para codigo'
+py -3.13 -B -I scripts/stage-analysis-candidate.py --candidate op17 --package $Package --install-parent $CodeParent
+if ($LASTEXITCODE -ne 0) { throw 'Staging recusado. Preserve a instalacao existente.' }
+```
+
+Destino BS-Skye-7b336ea0cfc1. Exigir PASS, no_overwrite PASS, workspace NOT_OPENED e 105 arquivos mais manifesto. Para transferência autorizada de código, usar procedimento de conferência de manifesto da seção inicial com o commit e contagem OP17. Encerrar sessão anterior, preservar backup privado e abrir INICIAR-UI-V2.cmd no novo diretório. Não copiar dados de outra estação nem reimportar revisão existente. Teste focal: usar somente o workspace autorizado, conferir a revisão existente, declarar apenas o efetivamente inspecionado e executar a conferência em memória. Se plano incompleto, não forçar; retornar apenas estados/contagens sanitizados. Se houver evidência externa autorizada de E07/E08, registrar conclusão sanitizada segundo docs/sql-evidence-gate.md. Não executar SQL, não exportar bytes reais; aprovação e publicação continuam bloqueadas. Sem obrigação de repetir ensaio sintético OP16.

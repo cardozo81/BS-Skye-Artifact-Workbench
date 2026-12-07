@@ -12,6 +12,7 @@ on:
       - 'releases/op9-analysis-candidate.json'
       - 'releases/op10-analysis-candidate.json'
       - 'releases/op15-analysis-candidate.json'
+      - 'releases/op17-controlled-review-candidate.json'
       - 'scripts/gate-op6.py'
   workflow_dispatch:
 permissions:
@@ -40,9 +41,9 @@ jobs:
       - name: Retrieve exact prior CI artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: OP15-CATALOG-LOT-candidate
-          path: ${{ runner.temp }}/op15-pinned-artifact
-          run-id: 47844226087
+          name: OP17-CONTROLLED-REVIEW-candidate
+          path: ${{ runner.temp }}/op17-pinned-artifact
+          run-id: 47924371525
           github-token: ${{ github.token }}
       - name: Stage exact candidate from inner and transport ZIP
         shell: powershell
@@ -54,17 +55,17 @@ jobs:
           import json,os,pathlib,subprocess,sys,zipfile
           root=pathlib.Path.cwd()
           tool=root/"scripts"/"stage-analysis-candidate.py"
-          record=json.loads((root/"releases"/"op15-analysis-candidate.json").read_text("utf-8"))
+          record=json.loads((root/"releases"/"op17-controlled-review-candidate.json").read_text("utf-8"))
           temp=pathlib.Path(os.environ["RUNNER_TEMP"]).resolve()
-          source=temp/"op15-pinned-artifact"/record["inner_name"]
-          base=temp/("OP15 verified code "+chr(231))
+          source=temp/"op17-pinned-artifact"/record["inner_name"]
+          base=temp/("OP17 verified code "+chr(231))
           base.mkdir(exist_ok=False)
           outer=base/"transport.zip"
           with zipfile.ZipFile(outer,"x",compression=zipfile.ZIP_STORED) as z:
               z.write(source,record["inner_name"])
               z.writestr("SHA256.txt","transport metadata is not the trust anchor")
           def stage(path,parent):
-              return subprocess.run([sys.executable,"-B","-I",str(tool),"--candidate","op15","--package",str(path),
+              return subprocess.run([sys.executable,"-B","-I",str(tool),"--candidate","op17","--package",str(path),
                   "--install-parent",str(parent)],capture_output=True,text=True,check=False)
           for kind,path in (("INNER",source),("OUTER",outer)):
               parent=base/kind
@@ -73,45 +74,17 @@ jobs:
               if result.returncode:
                   raise RuntimeError(result.stdout)
               receipt=json.loads(result.stdout)
-              assert receipt["package_sha256"]==record["package_sha256"] and receipt["files"]==97
+              assert receipt["package_sha256"]==record["package_sha256"] and receipt["files"]==105
               assert receipt["transport"]==kind and receipt["workspace"]=="NOT_OPENED"
               install=pathlib.Path(receipt["application"])
               env=os.environ.copy()
               env["PYTHONPATH"]=str(temp/"missing")
               env["PATH"]=os.environ["SystemRoot"]+"\\System32;"+os.environ["SystemRoot"]
               subprocess.run([str(install/"runtime"/"python.exe"),"-B","-c",
-                  "import sys,pathlib; from bs_skye_workbench.analysis_entry import APP_VERSION; import bs_skye_workbench.generation_bundle; assert APP_VERSION=='OP15-CATALOG-LOT-candidate' and sys.flags.isolated and sys.flags.no_site; root=pathlib.Path(sys.executable).resolve().parents[1]; assert all(pathlib.Path(p).resolve().is_relative_to(root) for p in sys.path)"],env=env,check=True)
-              if kind=="INNER":
-                  # Use the already reviewed fixed fixture with the exact installed
-                  # runtime, not the checkout's application or a real workspace.
-                  smoke = """
-          import runpy,sys
-          from bs_skye_workbench.lots import LotService
-          from bs_skye_workbench.web_queries import catalog_versions
-          from bs_skye_workbench.web_local import query
-          lab=runpy.run_path(sys.argv[1])
-          with lab["laboratory"]() as (svc,load,expected):
-              rows=catalog_versions(svc.db)
-              assert rows
-              lot=LotService(svc.ops)
-              aid=rows[0][0]
-              count=len(rows)
-              rev=lot.create("Synthetic focal lot","","DEV",[aid])
-              assert lot.detail(rev)["revision"][6]=="DRAFT"
-              lot.confirm(rev)
-              assert lot.detail(rev)["revision"][6]=="CONFIRMED"
-              assert lot.detail(rev)["members"][0][0]==aid
-              result=query(svc.ops,svc.catalog,svc,{"view":"lot_list","confirmed":True})
-              assert any(r[0]==rev for r in result)
-              assert len(catalog_versions(svc.db))==count
-              assert svc.summary(load)["generation"]=="BLOCKED"
-          print("OP15_INSTALLED_LOT_CHAIN PASS; SYNTHETIC_MEMORY_ONLY; GENERATION BLOCKED")
-          """
-                  subprocess.run([str(install/"runtime"/"python.exe"),"-B","-I","-c",smoke,
-                                  str(root/"scripts"/"gate-op6.py")],env=env,check=True)
+                  "import sys,pathlib; from bs_skye_workbench.controlled_memory import CONTROLLED_KIND; assert CONTROLLED_KIND=='BS_SKYE_CONTROLLED_MEMORY_CHECK_ONLY' and sys.flags.isolated and sys.flags.no_site; root=pathlib.Path(sys.executable).resolve().parents[1]; assert all(pathlib.Path(p).resolve().is_relative_to(root) for p in sys.path)"],env=env,check=True)
               again=stage(path,parent)
               assert again.returncode==2 and json.loads(again.stdout)["code"]=="INSTALL_EXISTS"
-              print("OP15_PINNED_"+kind+"_STAGING PASS; EMBEDDED_ISOLATION PASS; NO_OVERWRITE PASS")
+              print("OP17_PINNED_"+kind+"_STAGING PASS; EMBEDDED_ISOLATION PASS; NO_OVERWRITE PASS")
           print("WORKSPACE_NOT_OPENED; GENERATION BLOCKED")
           '@ | python -
           if ($LASTEXITCODE -ne 0) { throw 'Pinned distribution staging failed' }

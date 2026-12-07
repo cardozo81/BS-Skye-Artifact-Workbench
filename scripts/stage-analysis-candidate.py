@@ -19,7 +19,8 @@ RECORDS={"op8":RECORD,"op9":ROOT/"releases"/"op9-analysis-candidate.json",
          "op15":ROOT/"releases"/"op15-analysis-candidate.json",
          "uiv2":ROOT/"releases"/"ui-v2-analysis-candidate.json",
          "uiv2r1":ROOT/"releases"/"ui-v2-r1-analysis-candidate.json",
-         "op16":ROOT/"releases"/"op16-human-test-candidate.json"}
+         "op16":ROOT/"releases"/"op16-human-test-candidate.json",
+         "op17":ROOT/"releases"/"op17-controlled-review-candidate.json"}
 spec=importlib.util.spec_from_file_location("release_tools",Path(__file__).with_name("release-tools.py"))
 release=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(release)
