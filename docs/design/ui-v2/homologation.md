@@ -71,3 +71,15 @@ Aceite explícito final exige critérios realmente observados, incluindo limita�
 ### Correção de validação da distribuição
 
 CI 47873361681: testes focais Python (3) e JS (4) PASS, build reproduzível; falha na comparação entre blob Git de texto e bytes de arquivo extraído, antes de publicar o ZIP. A causa exata da diferença não foi demonstrada; conversão de fim de linha pelo Git é hipótese. A comparação agora verifica o pacote OP15 histórico pelo pin e confronta diretamente os três arquivos extraídos com seus bytes distribuídos, sem normalização e sem relaxar manifesto ou integridade. Nenhuma mudança no runtime. O artefato do workflow histórico não substitui o candidato UI-V2 dedicado.
+
+## 5. Pacote de homologação fixado
+
+CI 47874046353 SUCCESS, artefato 16083793774, aplicação `38ad13caaf597ad63f10e81a139182fd31003225`, ZIP interno `UI-V2-OP15-candidate.zip`, SHA-256 `5df57028e5506cd17d31bd68f90b2978e591949ae6415c4fb98aaaf185d5b978`, 104 arquivos verificados. Python 3 testes PASS e JS 4 testes PASS. Runtime oficial isolado, build reproduzível, staging sem sobrescrita, workspace não aberto. Comparação exata com o pacote OP15 historicamente aceito: index.html, style.css e app.js PASS byte a byte. A primeira execução dedicada falhou na comparação com blob Git textual; a nova verificação preserva bytes distribuídos e não altera runtime. O pacote fixado é candidato para homologação de interface, não aceite final. Artefato CI não expirado em 07/12/2026, expiração prevista 06/01/2027.
+
+[Artefato CI](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/actions/runs/47874046353/artifacts/16083793774) · [Registro de confiança](../../../releases/ui-v2-analysis-candidate.json). A partir do repositório confiável atualizado em Windows PowerShell não elevado/Python 3.13:
+
+```powershell
+py -3.13 -B -I scripts/stage-analysis-candidate.py --candidate uiv2 --package "C:\pasta-privada\UI-V2-OP15-candidate.zip" --install-parent "C:\pasta-de-codigo-existente"
+```
+
+O parâmetro package pode indicar ZIP interno ou transporte contendo exatamente o membro esperado. Caminhos ilustrativos; destino versionado `BS-Skye-38ad13caaf59`. Não abrir workspace durante staging. Preservar a versão OP15 anterior. Após encerrar sessão anterior e backup privado, abrir a V2 com o launcher ou workspace explícito conforme seção 3. Retorno ao legado no mesmo candidato ou instalação OP15 preservada. A confirmação final visual/funcional Windows e comparação de performance ainda não foram realizadas.

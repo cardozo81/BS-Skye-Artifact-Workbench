@@ -21,7 +21,7 @@ Bancada local de engenharia para catalogar Definitions e correlacioná-las estat
 | #7 | Construção estática MySQL 8.x candidata; par real coerente, cobertura e qualificação operacional pendentes |
 | #8 | Fundamentos de simulação permitidos; geração operacional bloqueada por #7 |
 | #9 e #10 | Abertas: distribuição e aceite integrais; escopo de análise OP10+OP15 aceito funcionalmente |
-| #14 | Ativa no escopo de análise OP15: UI-V2 funcional opt-in candidata, homologação pendente |
+| #14 | Ativa no escopo de análise OP15: UI-V2 funcional candidata fixada; homologação final de interface pendente |
 | #15 | Aceite focal declarado; criação de lote de Definitions disponível e funcionando |
 
 Use o [manual operacional](docs/operational-analysis.md) para análise local, e [desenvolvimento e testes](docs/development.md) para os gates. Nenhum SQL é executado, alterado ou gerado; não há confirmação de candidatos reais. Dados privados permanecem exclusivamente locais.
@@ -80,3 +80,9 @@ O pacote OP10 fixado e validado em CI pode ser entregue para homologação parci
 ## UI-V2 — protótipo de análise
 
 A evolução independente da interface foi ativada pelo proprietário para o escopo OP15. [Protótipo navegável offline](docs/design/ui-v2/prototype.html) e [parecer/matriz](docs/design/ui-v2/README.md). Baixe o HTML e abra localmente; dados exclusivamente artificiais, sem instalação, conexão ou workspace. Não substitui a interface existente e não habilita geração. Protótipo aprovado pelo proprietário em 07/12/2026. O código candidato funcional mantém a interface anterior como padrão. Use o pacote separado após o gate de CI: INICIAR-UI-V2.cmd (ou workbench-analysis --ui v2); INICIAR.cmd permanece legado. Consulte [instruções e limites](docs/design/ui-v2/README.md).
+
+### Candidato UI-V2 funcional para homologação
+
+CI 47874046353 SUCCESS, artefato 16083793774, aplicação `38ad13caaf597ad63f10e81a139182fd31003225`, ZIP interno `UI-V2-OP15-candidate.zip`, SHA-256 `5df57028e5506cd17d31bd68f90b2978e591949ae6415c4fb98aaaf185d5b978`, 104 arquivos verificados. Python 3 testes PASS e JS 4 testes PASS. Runtime oficial isolado, build reproduzível, staging sem sobrescrita, workspace não aberto. Comparação exata com o pacote OP15 historicamente aceito: index.html, style.css e app.js PASS byte a byte. A primeira execução dedicada falhou na comparação com blob Git textual; a nova verificação preserva bytes distribuídos e não altera runtime. O pacote fixado é candidato para homologação de interface, não aceite final. Artefato CI não expirado em 07/12/2026, expiração prevista 06/01/2027.
+
+[Baixar candidato UI-V2](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/actions/runs/47874046353/artifacts/16083793774) · [Pin confiável](releases/ui-v2-analysis-candidate.json) · [Roteiro único](docs/design/ui-v2/homologation.md). Usar staging com `--candidate uiv2`, preservando instalações anteriores. `INICIAR-UI-V2.cmd` inicia a nova apresentação; `INICIAR.cmd` permanece legado. Não confundir aceite de interface com liberação de geração.
