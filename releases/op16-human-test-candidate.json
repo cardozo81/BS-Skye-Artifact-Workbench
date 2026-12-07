@@ -1,0 +1,16 @@
+{
+  "kind": "BS_SKYE_OP1_LOCAL_ANALYSIS",
+  "commit": "0fc8c47cb9a0066033b419141c2f220d7e291ab4",
+  "runtime": {
+    "version": "3.13.14",
+    "architecture": "amd64",
+    "source": "https://www.python.org/downloads/release/python-31314/",
+    "sha256": "90b4e5b9898b72d744650524bff92377c367f44bd5fbd09e3148656c080ad907"
+  },
+  "package_sha256": "26c12dcf5a50dca95282005e0415f7cbdfb1dbf0df9fa0007a4b4bfc3213c0ab",
+  "inner_name": "OP16-HUMAN-TEST-candidate.zip",
+  "artifact_id": 16104341256,
+  "run_id": 47917124717,
+  "scope": "ANALYSIS_CANDIDATE_ONLY",
+  "status": "CI_PASS_NOT_OPERATIONAL_ACCEPTANCE"
+}

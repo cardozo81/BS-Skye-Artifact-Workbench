@@ -215,6 +215,34 @@ CI 47877469062 SUCCESS; aplicação `3cf97b2aa32f0661d4ef659bc53a0751b6fab367`, 
 
 [Baixar UI-V2-R1](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/actions/runs/47877469062/artifacts/16084918514) · [Pin R1](releases/ui-v2-r1-analysis-candidate.json). Embora o nome interno do ZIP seja igual ao da versão anterior, o SHA e o seletor `uiv2r1` distinguem a entrega. Não sobrescrever instalações; roteiro focal em [homologação UI-V2](docs/design/ui-v2/homologation.md#6-aceite-declarado-e-refinamento-r1).
 
-## OP16 — candidato para testes humanos de construção (em qualificação)
+## OP16 — candidato para testes humanos de construção
 
-R1 permanece aceita. OP16 distingue zero ajustes observados de prévia incompleta e pendências. O candidato, após CI e publicação do pin, incluirá TESTAR-GERACAO-SINTETICA.cmd, separado do launcher operacional: abrir a prévia HTML de cada lote, conferir originais/resultados/motivos, aprovar somente a revisão sintética por SHA-256 e conferir os ZIPs publicados em diretório privado local. Cenários misto (8 SQL, 3 ajustados, 5 preservados) e sem alterações (5 SQL, todos preservados). Não fornece exportação real nem aceita arquivos corporativos no laboratório. Para diagnóstico de carga real, use Conferir plano e qualificação e copie apenas o resultado sanitizado. Nenhum SQL deve ser executado. E07/E08 seguem obrigatórios.
+**Disponível para teste humano em Windows, sem substituir R1.** [Baixar pacote OP16](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/actions/runs/47917124717/artifacts/16104341256) · [Pin oficial](releases/op16-human-test-candidate.json) · [CI](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/actions/runs/47917124717).
+
+Aplicação 0fc8c47cb9a0066033b419141c2f220d7e291ab4, ZIP interno OP16-HUMAN-TEST-candidate.zip, SHA-256 26c12dcf5a50dca95282005e0415f7cbdfb1dbf0df9fa0007a4b4bfc3213c0ab, 107 arquivos mais manifesto. 48 testes Python e 5 JS PASS; build reproduzível, verificação de bytes e importação do laboratório com runtime embarcado PASS. O teste de publicação interativa simulou a decisão e usou adaptador de teste Windows, não comprovou DACL da segunda estação. UI-V2 CI complementar SUCCESS e três assets legados idênticos ao OP15.
+
+### Preparar na máquina com Python 3.13
+
+Baixe o artefato indicado (ZIP externo ou interno). A partir do clone confiável e atualizado, execute:
+
+```powershell
+git pull --ff-only origin main
+if ($LASTEXITCODE -ne 0) { throw 'Falha na atualizacao.' }
+$Package = Read-Host 'Caminho absoluto do ZIP OP16 baixado'
+$CodeParent = Read-Host 'Pasta pai existente, local e privada para codigo'
+py -3.13 -B -I scripts/stage-analysis-candidate.py --candidate op16 --package $Package --install-parent $CodeParent
+if ($LASTEXITCODE -ne 0) { throw 'Staging recusado. Preserve a instalacao existente.' }
+```
+
+O destino é BS-Skye-0fc8c47cb9a0 sob o pai indicado. Exigir PASS, no_overwrite PASS e workspace NOT_OPENED. Não sobrescrever R1. Se transferir a pasta verificada para a estação corporativa, seguir o procedimento de cópia e conferência de manifesto da seção inicial, ajustando **nome da pasta, commit e contagem de arquivos** para OP16 (107, não 104). Não copiar workspace ou dados de outra máquina. Runtime embarcado; sem necessidade de Python global ou Git para executar a pasta preparada. Respeitar regras de TI.
+
+### Sessão única de teste humano
+
+1. Encerrar a sessão R1; preservar backup privado da base local. Na nova pasta verificada, abrir INICIAR-UI-V2.cmd (usuário comum, sem administrador). Se utilizar workspace personalizado, usar runtime/python.exe -B -m bs_skye_workbench workbench-analysis --ui v2 --workspace com o mesmo caminho autorizado. Não reimportar o acervo já existente.
+2. Na revisão SQL existente, abrir **Conferir plano e qualificação**. O novo quadro Resultado da construção separa prévia incompleta, zero alterações com/sem pendências e mudanças com/sem pendências. Copiar somente Resultado sanitizado para suporte (estados e contagens); não enviar SQL/ZIP, IDs, caminhos, valores ou logs.
+3. Encerrar a sessão e executar TESTAR-GERACAO-SINTETICA.cmd na pasta OP16. O laboratório não abre o workspace nem aceita arquivos do operador. Cria diretório privado novo sob LOCALAPPDATA. Abre dois relatórios HTML locais com comparação original/resultado, motivos e alertas; somente após conferência cole o SHA-256 da revisão exibido no relatório no console. Enter rejeita o caso, sem publicar. A aprovação é apenas sintética.
+4. Conferir os dois ZIPs package.zip publicados nas respectivas subpastas mixed-publication e unchanged-publication: misto (8 SQL, 3 ajustados, 5 preservados) e sem alterações (5 SQL, todos preservados, incluindo default ausente/vazio e valor existente protegido). Manifesto, relatório, auditoria sintética e inventário completo acompanham os scripts. Todos os scripts são artificiais; **não executar SQL**.
+5. Retornar somente JSONs sanitizados dos dois casos e o resultado sanitizado da revisão real. A abertura em estação corporativa, decisão humana e publicação privada nessa estação ainda são gate focal.
+
+OP16 não libera exportação real. O núcleo do pacote foi testado nos dois cenários, mas E07/E08 e a integração de autoridade de geração real continuam pendentes. Nenhum caso sintético prova a semântica do fornecedor. Preservar R1 e pins anteriores; #7–#10 permanecem abertas.
+
