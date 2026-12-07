@@ -120,3 +120,7 @@ A central mostra ordem, nome local do arquivo selecionado, etapa, arquivos concl
 
 Na revisão do lote, ação explícita "Simular construção do lote"; no visualizador SQL, "Simular construção". Resumo distingue quantidade de scripts com prévia da quantidade total, sem inferir cobertura. Alternar original/resultado simulado na mesma linha, sem exportação ou aprovação. Relatório por bloco/linha, situação, motivo, forma do literal, alertas cumulativos (exclusivamente brancos, início, fim, controle/formato) e origem (default ou SQL mantido). Aviso inequívoco de não qualificação, BLOCKED e INDETERMINATE. Conteúdo privado apresentado como texto, nunca markup. Limites excedidos explícitos, sem classificação a partir de texto truncado.
 
+### OP6 — conferir plano candidato
+
+Na simulação do lote, "Conferir plano candidato" mostra regra e SHA-256 do recorte congelado, contagens por ocorrência de comentados/ativos originais, desconhecidos, simulados, comentados mantidos e simulados com alerta. Se houver fonte ou escopo indisponível, não emitir fingerprint de plano completo. O operador continua navegando às prévias por script. Não chamar alerta de revisão efetuada; nenhum botão de aprovação/exportação operacional. Laboratório sintético é artefato separado da aplicação.
+

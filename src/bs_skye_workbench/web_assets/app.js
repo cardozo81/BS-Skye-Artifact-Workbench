@@ -232,7 +232,7 @@ async function openView(view,id,after=0,extra={},push=true){
   if(view==="report"){renderReport(data);return;}
   if(view==="sql_source"){renderSqlSource(data,id);return;}
   if(view==="construction_preview"){renderConstructionPreview(data,id);return;}
-  if(view==="construction_batch"){renderConstructionBatch(data,id);return;}
+  if(view==="construction_batch"||view==="construction_plan"){renderConstructionBatch(data,id);return;}
   if(view==="batch"){renderReviewInventory(data,id);return;}
   if(view==="field_detail"){renderField(data);return;}
   if(view==="review_block_detail"){renderReviewDetail(data,id,extra.block);return;}
@@ -474,7 +474,15 @@ function renderConstructionBatch(data,id){
     el("p",data.all_sources_previewed?"Prévia disponível para todo o inventário; não equivale à cobertura funcional.":"Contagens somente dos scripts simulados; há fontes sem prévia.","warning"),
     constructionSummary(data.totals),
     table(["Ordem","Script","Estado","Blocos","Simulados","Mantidos","Com alertas"],data.scripts.map(x=>[x.order,x.name,constructionName(x.status),x.totals?.blocks,x.totals?.simulated,x.totals?.unchanged,x.totals?.with_alerts]),r=>btn("Abrir script",()=>openView("construction_preview",id,0,{script:data.scripts.find(x=>x.order===r[0]).item}))));
-  $("screen").append(c,btn("← Voltar",goBack));
+  if(data.plan_status==="FROZEN_CANDIDATE_ONLY"){
+    const p=card("Plano candidato congelado");
+    p.append(el("p","Impressão digital do escopo, insumos, regras e mudanças observadas nesta consulta. Não é aprovação nem cobertura determinada. Nenhum plano é persistido ou exportado.","warning"),
+      pairs([["Regra",data.plan_rule],["SHA-256 do plano",data.plan_sha256],["Gate operacional","E07/E08 pendentes"]]),
+      table(["Ordem","Comentados originais","Ativos originais","Marcadores indeterminados","Simulados","Comentados mantidos","Simulados com alerta"],data.construction_counts.map(x=>[x.order,x.original?.commented,x.original?.active,x.original?.unknown,x.simulated,x.commented_maintained,x.with_review_alert]),null));
+    $("screen").append(c,p,btn("← Voltar",goBack));return;
+  }
+  if(data.plan_status)c.append(el("p","Plano completo indisponível: "+data.plan_status,"warning"));
+  $("screen").append(c,btn("Conferir plano candidato",()=>openView("construction_plan",id)),btn("← Voltar",goBack));
 }
 function renderConstructionPreview(data,id){
   title("Prévia de construção SQL","Simulação transitória · "+(data.name||"Script"));

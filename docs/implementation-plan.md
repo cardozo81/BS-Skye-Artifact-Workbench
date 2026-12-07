@@ -175,3 +175,7 @@ Após #12 concluída, lote de baixo risco explicitamente delimitado: recuperar e
 
 Após #12/#13 homologadas, desenvolver em lote #7 e fundamentos estáticos de #8 sem aguardar metadados indisponíveis do fornecedor: codec candidato MySQL 8.x, espaços significativos, prévia original/resultante por script, resumo do inventário, replay, verificação de bytes e CI focal. Separar prova estática e qualificação operacional; #7 permanece aberta para E07/E08 e validação da forma/codec aplicável. Não iniciar exportação SQL operacional, aprovação persistida ou distribuição integral até os respectivos gates. Concentrar validação humana crítica em novo par real autorizado e cobertura; não exigir acesso ao SGBD nem repetir provas OP3/OP4-PARTIAL. #8 completa motor/autorizações/pacote em macro coerente, #9 distribui integralmente, #10 homologa.
 
+### OP6 — implementação sintética de #8 (07/12/2026)
+
+OP5: proprietário reportou hash e extração PASS, baseline preservada; sem homologação funcional. Executar lote macro independente de novos arquivos reais: congelar plano candidato de revisão, relatório de alterações e prova de aprovação/geração/manifesto/auditoria/publicação sintéticos, testes de adulteração e falha, distribuição portátil parcial. Não repetir OP3/OP4 ou exigir teste humano intermediário. #7 E07/E08 permanecem pendentes; #8 pode avançar sinteticamente mas não fechar; publicação e autorização operacionais ficam indisponíveis até prova real e integração segura. #9/#10 permanecem gates finais, não confundir candidato de análise com entrega integral.
+

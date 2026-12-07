@@ -76,3 +76,8 @@ MOTW (Zone.Identifier) não é indicador suficiente de impedimento de leitura. O
 ## OP2-R3-V — visualizador privado
 
 Consulta autenticada e serial existente, com carga CORRELATION e item pertencente a ela, proveniência e ausência de ocorrência duplicada; usa somente bytes retidos já sujeitos a limite de 8 MiB e SHA-256/tamanho conferidos. Não abrir originais, aceitar caminho de arquivo, chamar banco de destino, gerar SQL ou expor payload em log. Resposta limitada por página (12.000 caracteres, até 100 quebras físicas, 40 blocos) e limites do lexer; CRLF tratado como unidade, fragmentos de linha extensa explicitamente sinalizados. Conteúdo inserido exclusivamente como texto no DOM; sem CDN, editor externo, HTML interpretado ou download automático. Recusar encoding não confirmado; não usar substituição de caracteres. Destaque léxico não é validação SQL, e nenhum comando é executado. Dados privados não integram CI ou documentação.
+
+## OP6 — isolamento do laboratório
+
+Plano real é leitura transitória no worker exclusivo; somente hash e resumo ao navegador local, sem endpoint de saída ou aprovação. Os bytes candidatos permanecem em memória e nunca são gravados pelo módulo operacional. Nenhum parâmetro HTTP ou flag libera a geração. O laboratório separado em scripts/gate-op6.py não abre workspaces ou bancos existentes nem aceita entradas, utiliza fixtures artificiais geradas em memória e saída fixa em diretório novo descartável. A publicação Windows com rename sem substituição prova completude do ZIP sintético e ausência de sobrescrita/rollback em falha controlada; não é prova dos controles NTFS/DACL, ACL de staging, recovery ou atomicidade conjunta com SQLite do futuro fluxo real. Essas provas permanecem obrigatórias antes de exportação operacional.
+

@@ -75,7 +75,7 @@ def apply_preview(raw, edits):
     return revised
 
 
-def simulate_script(service, load, item, *, inventory=None):
+def simulate_script(service, load, item, *, inventory=None, capture=None):
     """Read-only simulation of structural candidates, not a qualified plan."""
     db = service.db
     result = {"status": "UNAVAILABLE", "generation": "BLOCKED",
@@ -96,9 +96,12 @@ def simulate_script(service, load, item, *, inventory=None):
         if replay == "REPLAY_MATCH_LIMITED" and not parsed.blocks:
             verify_byte_changes(raw, raw, ())
             text, enc, bom = _decode(raw)
-            return {**result, "status": "SIMULATION_ONLY", "scope": "NO_OBSERVED_BLOCKS",
+            completed = {**result, "status": "SIMULATION_ONLY", "scope": "NO_OBSERVED_BLOCKS",
                     "totals": {"blocks": 0, "simulated": 0, "unchanged": 0, "with_alerts": 0, "alerts": {}},
-                    "encoding": enc, "bom": bool(bom), "byte_verification": "PASS"}, text, text
+                    "encoding": enc, "bom": bool(bom), "byte_verification": "PASS"}
+            if capture is not None:
+                capture(selected[3], raw, raw, (), completed)
+            return completed, text, text
         if replay != "REPLAY_MATCH_OBSERVED":
             return {**result, "status": replay}, None, None
         if len(parsed.blocks) > MAX_PREVIEW_BLOCKS:
@@ -169,9 +172,12 @@ def simulate_script(service, load, item, *, inventory=None):
                   "unchanged": sum(r["state"] != "SIMULATED" for r in report),
                   "with_alerts": sum(bool(r["alerts"]) for r in report),
                   "alerts": dict(counts)}
-        return {**result, "status": "SIMULATION_ONLY", "blocks": report,
-                "totals": totals, "encoding": enc, "bom": bool(bom),
-                "byte_verification": "PASS"}, original_text, revised_text
+        completed = {**result, "status": "SIMULATION_ONLY", "blocks": report,
+                     "totals": totals, "encoding": enc, "bom": bool(bom),
+                     "byte_verification": "PASS"}
+        if capture is not None:
+            capture(selected[3], raw, revised, tuple(edits), completed)
+        return completed, original_text, revised_text
     except (SqlUnsupported, IntegrityError, UnicodeError):
         return {**result, "status": "PREVIEW_INTEGRITY_OR_ENCODING_FAILED"}, None, None
 
@@ -202,7 +208,7 @@ def preview_view(service, load, item, *, side="result", page=0, line=None):
             db.rollback()
 
 
-def preview_batch(service, load):
+def preview_batch(service, load, *, capture=None):
     """Inventory-wide transient summary; never claim coverage or qualification."""
     db = service.db
     owns = not db.in_transaction
@@ -223,7 +229,7 @@ def preview_batch(service, load):
         alerts = Counter()
         scripts = []
         for order, row in enumerate(rows, 1):
-            report, _, _ = simulate_script(service, load, row[0], inventory=rows)
+            report, _, _ = simulate_script(service, load, row[0], inventory=rows, capture=capture)
             info = report["totals"]
             scripts.append({"order": order, "item": row[0], "name": row[1],
                             "status": report["status"], "totals": info})
