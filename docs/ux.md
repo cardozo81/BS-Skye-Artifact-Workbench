@@ -124,3 +124,6 @@ Na revisão do lote, ação explícita "Simular construção do lote"; no visual
 
 Na simulação do lote, "Conferir plano candidato" mostra regra e SHA-256 do recorte congelado, contagens por ocorrência de comentados/ativos originais, desconhecidos, simulados, comentados mantidos e simulados com alerta. Se houver fonte ou escopo indisponível, não emitir fingerprint de plano completo. O operador continua navegando às prévias por script. Não chamar alerta de revisão efetuada; nenhum botão de aprovação/exportação operacional. Laboratório sintético é artefato separado da aplicação.
 
+### OP7 — prontidão do plano
+
+Em Conferir plano candidato, painel Condições para geração operacional distingue PASS do inventário de bytes, identidade não confirmada, cobertura indeterminada, aprovação indisponível e publicação bloqueada. Motivos agregados e contagens de default ausente/vazio, valores protegidos, expressões e não resolvidos referem-se aos blocos comentados observados; não inferir cobertura a partir de total de scripts com prévia. Sem botão de aprovação ou publicação antes de qualificação.

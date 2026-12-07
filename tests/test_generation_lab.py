@@ -35,6 +35,13 @@ class GenerationLabTests(unittest.TestCase):
             self.assertEqual(svc.db.total_changes,before)
             self.assertNotIn("candidates",data)
             self.assertNotIn("expected",data)
+            self.assertEqual(data["readiness"]["byte_inventory"],"PASS")
+            self.assertEqual(data["readiness"]["confirmed_candidates"],0)
+            self.assertEqual(data["readiness"]["legitimate_ignored"],1)
+            self.assertEqual(data["readiness"]["existing_value_protected"],1)
+            self.assertEqual(data["readiness"]["expression_review"],1)
+            self.assertEqual(data["readiness"]["approval"],"NOT_AVAILABLE")
+            self.assertEqual(data["readiness"]["publication"],"BLOCKED")
 
     def test_plan_invalid_if_scope_or_source_changes(self):
         from bs_skye_workbench.sql_static import SqlUnsupported

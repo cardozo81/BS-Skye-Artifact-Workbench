@@ -179,3 +179,6 @@ Após #12/#13 homologadas, desenvolver em lote #7 e fundamentos estáticos de #8
 
 OP5: proprietário reportou hash e extração PASS, baseline preservada; sem homologação funcional. Executar lote macro independente de novos arquivos reais: congelar plano candidato de revisão, relatório de alterações e prova de aprovação/geração/manifesto/auditoria/publicação sintéticos, testes de adulteração e falha, distribuição portátil parcial. Não repetir OP3/OP4 ou exigir teste humano intermediário. #7 E07/E08 permanecem pendentes; #8 pode avançar sinteticamente mas não fechar; publicação e autorização operacionais ficam indisponíveis até prova real e integração segura. #9/#10 permanecem gates finais, não confundir candidato de análise com entrega integral.
 
+### OP7 — continuidade de #8 sem intervenções intermediárias
+
+Implementar journal de publicação privada, persistência de decisão e revalidação/recovery, painel de prontidão, teste integrado Windows e candidato de análise. A aprovação e publicação são provadas com dados artificiais, nunca expostas operacionalmente. Manter schema v7 e baseline OP3. E07/E08 são o limite de autorização real: não encerrar #7/#8 nem chamar distribuição parcial de #9 concluída. Não pedir reexecução manual de pacote já verificado para provar incremento sintético.

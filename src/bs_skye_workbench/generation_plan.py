@@ -1,4 +1,5 @@
 """Immutable candidate construction plan; never qualifies or exports real SQL."""
+from collections import Counter
 from dataclasses import dataclass
 from hashlib import sha256
 import json
@@ -10,7 +11,7 @@ from .review_plan import review_scope
 from .sql_static import _decode, SqlUnsupported
 from .sql_viewer import _scan
 
-RULE = "OP6_STATIC_V1"
+RULE = "OP7_STATIC_V2"
 
 
 def canonical(value):
@@ -101,11 +102,24 @@ def freeze_plan(service, load):
                       "edits":[{"start":e.start,"end":e.end,"before_sha256":digest(e.before),"after_sha256":digest(e.after),
                                 "after_size":len(e.after)} for e in source.edits]}
             scripts.append(script)
-        document = canonical({"rule":RULE,"generation":"BLOCKED","coverage":"INDETERMINATE",
+        reasons = Counter(b["reason"] for s in scripts for b in s["blocks"])
+        observed = service.summary(load)
+        readiness = {"byte_inventory":"PASS","semantic_identity":"UNCONFIRMED",
+                     "coverage":"INDETERMINATE","approval":"NOT_AVAILABLE",
+                     "publication":"BLOCKED","confirmed_candidates":observed["confirmed_candidates"],
+                     "recorded_blocks":observed["blocks"],"simulated":sum(s["changes"] for s in scripts),
+                     "legitimate_ignored":reasons["DEFAULT_ABSENT_IGNORED"]+reasons["DEFAULT_EMPTY_IGNORED"],
+                     "existing_value_protected":reasons["SQL_VALUE_NOT_EMPTY_LITERAL"],
+                     "expression_review":reasons["POSSIBLE_SKYE_EXPRESSION"],
+                     "unresolved_or_other":sum(n for k,n in reasons.items() if k not in
+                         ("STRUCTURAL_ONLY","DEFAULT_ABSENT_IGNORED","DEFAULT_EMPTY_IGNORED",
+                          "SQL_VALUE_NOT_EMPTY_LITERAL","POSSIBLE_SKYE_EXPRESSION")),
+                     "reason_counts":dict(reasons)}
+        document = canonical({"rule":RULE,"readiness":readiness,"generation":"BLOCKED","coverage":"INDETERMINATE",
                               "load":load,"context":context,"lot":scope["lot"],"definitions":definitions,"scripts":scripts})
         plan = FrozenPlan(document,tuple(expected),tuple(candidates))
         batch.update(plan_status="FROZEN_CANDIDATE_ONLY",plan_sha256=plan.fingerprint,
-                     plan_rule=RULE,qualification="E07_E08_REQUIRED",
+                     plan_rule=RULE,qualification="E07_E08_REQUIRED",readiness=readiness,
                      construction_counts=[{"order":s["order"],"original":s["original_counts"],
                          "simulated":s["changes"],"commented_maintained":s["commented_maintained"],
                          "with_review_alert":s["review_alert_changes"]} for s in scripts])

@@ -46,3 +46,6 @@ Para a validação humana crítica, extrair o candidato em nova pasta de código
 
 OP5 teve integridade e extração confirmadas pelo proprietário, não aceite funcional. O candidato OP6-GENERATION-LAB-candidate mantém schema v7, workspace separado e geração operacional BLOCKED. Na revisão do lote, Simular construção do lote > Conferir plano candidato; o digest vincula o recorte observado, não prova E07/E08 nem autoriza geração. A demonstração OP6-SYNTHETIC-GENERATION.zip é um artefato separado, gerado apenas de fixtures artificiais em CI, não deve ser executado nem usado no produto de terceiro. Nenhuma atualização da baseline OP3 é obrigatória nesta etapa. Antes de abrir candidato, verificar SHA-256 do ZIP interno e extrair em nova pasta; não sobrescrever instalação ou dados aceitos. Sem exigência de novo arquivo real para desenvolver ou demonstrar.
 
+## OP7 — prontidão e recuperação candidata
+
+Candidato OP7-RECOVERABLE-GENERATION-candidate mantém análise v7 e acrescenta painel de prontidão no plano. O journal privado e recuperação foram projetados para geração futura e exercitados no laboratório de fixtures; não há rota de aprovação/exportação operacional. Evidência de CI OP7-RECOVERY-EVIDENCE.json é sanitizada; não contém banco, SID, paths ou dados de negócio. Sem obrigação de atualizar OP3 para desenvolvimento.

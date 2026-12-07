@@ -479,7 +479,12 @@ function renderConstructionBatch(data,id){
     p.append(el("p","Impressão digital do escopo, insumos, regras e mudanças observadas nesta consulta. Não é aprovação nem cobertura determinada. Nenhum plano é persistido ou exportado.","warning"),
       pairs([["Regra",data.plan_rule],["SHA-256 do plano",data.plan_sha256],["Gate operacional","E07/E08 pendentes"]]),
       table(["Ordem","Comentados originais","Ativos originais","Marcadores indeterminados","Simulados","Comentados mantidos","Simulados com alerta"],data.construction_counts.map(x=>[x.order,x.original?.commented,x.original?.active,x.original?.unknown,x.simulated,x.commented_maintained,x.with_review_alert]),null));
-    $("screen").append(c,p,btn("← Voltar",goBack));return;
+    const g=card("Condições para geração operacional"),r=data.readiness;
+    g.append(pairs([["Inventário e bytes",r.byte_inventory],["Identidade semântica","Não confirmada"],["Cobertura","Indeterminada"],["Aprovação específica","Indisponível"],["Publicação","Bloqueada"]]),
+      el("p","Integridade de bytes não substitui identidade nem cobertura. Os números abaixo classificam os blocos comentados observados, não o SQL ativo.","warning"),
+      pairs([["Candidatos confirmados",r.confirmed_candidates],["Blocos registrados",r.recorded_blocks],["Simulados",r.simulated],["Ausência legítima/default vazio",r.legitimate_ignored],["Valor existente protegido",r.existing_value_protected],["Expressões para revisão",r.expression_review],["Não resolvidos/demais",r.unresolved_or_other]]),
+      table(["Motivo","Blocos"],Object.entries(r.reason_counts).map(([k,v])=>[constructionName(k),v]),null));
+    $("screen").append(c,p,g,btn("← Voltar",goBack));return;
   }
   if(data.plan_status)c.append(el("p","Plano completo indisponível: "+data.plan_status,"warning"));
   $("screen").append(c,btn("Conferir plano candidato",()=>openView("construction_plan",id)),btn("← Voltar",goBack));
