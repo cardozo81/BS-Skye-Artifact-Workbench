@@ -91,3 +91,7 @@ A sequência revisada autoriza desenvolvimento sintético de #8 sem abrir geraç
 ## OP9 — projeção operacional sem autoridade de geração
 
 A consulta existente construction_plan agrega em uma transação de leitura as etapas observadas, o plano candidato (se completo), contagens persistidas de correlação e histórico. A projeção operational_readiness tem campos e categorias fixos, não aceita aprovação/qualificação do cliente e não contém bytes, identificadores, nomes, valores, caminhos ou hashes. E07 NOT_PROVEN, E08 INDETERMINATE e geração BLOCKED inclusive em fixture positiva. Se não houver plano completo, não declarar verificação PASS nem contagem de mudanças completa. O documento congelado/digest, bundle, journal e reconciliador permanecem inalterados. Não há novo endpoint, migração ou publicação real.
+
+## OP10 — fila de conferência
+
+A consulta construction_plan, apenas com plano completo, inclui review_queue de navegação derivada do documento congelado: ocorrência da consulta, ordem, bloco, linhas, motivo, alertas e categoria de conferência. O digest é o mesmo do plano; a categoria não é uma decisão humana. Abrir trecho consulta novamente a fonte, não confirma a mesma revisão nem persiste aprovação. A fila não aceita escolhas, não produz SQL e não altera o documento congelado, o bundle ou o journal. O dossiê bidirecional separado não concede autoridade.

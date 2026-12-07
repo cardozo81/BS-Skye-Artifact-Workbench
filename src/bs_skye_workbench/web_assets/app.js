@@ -232,6 +232,7 @@ async function openView(view,id,after=0,extra={},push=true){
   if(view==="report"){renderReport(data);return;}
   if(view==="sql_source"){renderSqlSource(data,id);return;}
   if(view==="construction_preview"){renderConstructionPreview(data,id);return;}
+  if(view==="qualification_observations"){renderQualificationObservations(data,id);return;}
   if(view==="construction_batch"||view==="construction_plan"){renderConstructionBatch(data,id);return;}
   if(view==="batch"){renderReviewInventory(data,id);return;}
   if(view==="field_detail"){renderField(data);return;}
@@ -437,7 +438,7 @@ function renderReviewInventory(data,id){
         data.scripts.map(r=>[r[1],r[2],r[3],r[4],availability[r[5]]||r[5],...r.slice(6)]),
         r=>{const item=data.scripts.find(s=>s[1]===r[0])[0];const a=el("div",undefined,"actions");a.append(btn("Ver código SQL",()=>openView("sql_source",id,0,{script:item})),btn("Revisar blocos",()=>openView("review_blocks",id,0,{script:item})));return a;},[2]));
   }
-  $("screen").append(c,definitionScopeCard(data.scope),btn("Simular construção do lote",()=>openView("construction_batch",id)),btn("Conferir plano e qualificação",()=>openView("construction_plan",id)),btn("Comparar com revisão existente",()=>openView("comparison_options",id)),sourceIntegrityCard(id));
+  $("screen").append(c,definitionScopeCard(data.scope),btn("Simular construção do lote",()=>openView("construction_batch",id)),btn("Conferir plano e qualificação",()=>openView("construction_plan",id)),btn("Evidências de qualificação",()=>openView("qualification_observations",id)),btn("Comparar com revisão existente",()=>openView("comparison_options",id)),sourceIntegrityCard(id));
   const h=card("Últimas verificações");
   h.append(el("p","Até dez execuções mais recentes, com resultado e operador registrados. O detalhe por script é transitório e não autoriza geração.","muted"),
     table(["Execução","Início (São Paulo)","Término","Duração (ms)","Operador","Versão","Estado","Resultado"],
@@ -465,6 +466,49 @@ function constructionName(code){return constructionStatus[code]||code||"—";}
 function constructionSummary(t){
   return pairs([["Blocos observados na simulação",t.blocks],["Alterações simuladas",t.simulated],["Blocos mantidos",t.unchanged],["Blocos com alertas",t.with_alerts],...Object.keys(constructionAlerts).map(k=>[constructionAlerts[k],t.alerts[k]||0])]);
 }
+function renderQualificationObservations(data,id){
+  title("Evidências de qualificação","Consulta delimitada da revisão persistida, independente da prévia de construção.");
+  $("screen").append(nav(),el("div","E07 não comprovado · E08 indeterminado · Geração bloqueada. Nenhuma fonte SQL é relida nesta consulta.","warning"));
+  const a=data.E07,b=data.E08,c=card("Escopo e inventário");
+  c.append(pairs([["Definitions registradas / concluídas",b.definition_attempts+" / "+b.definitions_succeeded],
+    ["Scripts registrados",b.sql_attempts],["Fontes retidas disponíveis (metadados)",b.retained_metadata_available],
+    ["Inventário Definition",b.scope_inventory],["Inventário SQL",b.retained_inventory],
+    ["Integridade atual dos bytes","Não verificada"],["Pares observados",a.recorded_pair_observations],
+    ["Candidatos estruturais registrados",a.recorded_structural_candidates],["Candidatos confirmados",a.confirmed_candidates]]),
+    el("p","Uma fonte retida não comprova bytes íntegros; um par observado não comprova identidade, revisão ou autorização.","muted"),
+    btn("Conferir plano e bytes",()=>openView("construction_plan",id)));
+  $("screen").append(c);
+  const statuses={QUERY_EXHAUSTED:"Consulta esgotada — contagem observada",LIMIT_REACHED:"Limite atingido — observação parcial",ROW_COUNT_MISMATCH:"Contagem divergente",QUERY_INCONSISTENT:"Consulta inconsistente"};
+  for(const [label,key,view] of [["SQL → Definition","sql_to_definition","sql_coverage"],["Definition → SQL","definition_to_sql","definition_coverage"]]){
+    const d=b[key],section=card(label);
+    section.append(pairs([["Estado",statuses[d.status]||"Indeterminado"],["Registros no recorte",d.recorded],["Registros observados",d.observed],
+      ["Limite de observação",b.observation_limit_per_direction]]),
+      el("p","A contagem não representa cobertura funcional determinada, mesmo se todos os registros do recorte foram observados.","muted"));
+    if(d.counts) section.append(table(["Classificação observada","Quantidade"],Object.entries(d.counts),null));
+    section.append(btn("Consultar detalhes",()=>openView(view,id)));
+    $("screen").append(section);
+  }
+  const details=el("details");details.append(el("summary","Retorno sanitizado para avaliação técnica"),el("pre",JSON.stringify(data,null,2),"value"));
+  $("screen").append(details,btn("← Voltar",goBack));
+}
+function renderReviewQueue(queue,id){
+  const c=card("Fila de conferência do plano"), select=el("select");
+  select.setAttribute("aria-label","Filtrar blocos do plano");
+  for(const [value,label] of [["ALL","Todos"],["REVIEW_ALERT","Alterações com alerta"],["REVIEW_SIMULATION","Alterações sem alerta"],["REVIEW_KEEP","Mantidos"]])select.append(new Option(label,value));
+  const body=el("div");
+  const labels={REVIEW_ALERT:"Conferir alerta",REVIEW_SIMULATION:"Conferir simulação",REVIEW_KEEP:"Conferir manutenção"};
+  const render=()=>{
+    const rows=queue.rows.filter(row=>select.value==="ALL"||row.review_action===select.value);
+    body.replaceChildren(el("p",rows.length+" de "+queue.rows.length+" blocos observados","muted"),
+      table(["Ordem","Script","Bloco","Linha","Linha do valor","Conferência","Motivo","Alertas"],
+        rows.map(x=>[x.script_order,x.script_name,x.ordinal,x.line,x.value_line,labels[x.review_action],constructionName(x.reason),x.alerts.map(a=>constructionAlerts[a]||a).join("; ")]),
+        row=>{const x=rows.find(v=>v.script_order===row[0]&&v.ordinal===row[2]);
+          return btn("Conferir trecho",()=>openView("construction_preview",id,0,{script:x.item,line:x.value_line||x.line}));}));
+  };
+  select.onchange=render;
+  c.append(el("p","Lista derivada do plano candidato exibido. Abrir um trecho faz nova consulta da fonte; não grava decisão, não aprova SQL nem certifica que a revisão humana ocorreu.","warning"),select,body);
+  render();return c;
+}
 function renderOperationalReadiness(data,id){
   const c=card("Fluxo operacional e qualificação"), f=data.flow;
   const stages=[["Carga","load"],["Correlação","correlation"],["Revisão","review"],["Plano","plan"],["Qualificação","qualification"],["Aprovação específica","approval"],["Construção","construction"],["Verificação","verification"],["Publicação","publication"],["Histórico","history"]];
@@ -479,7 +523,7 @@ function renderOperationalReadiness(data,id){
     el("p","Retorno sanitizado para revisão técnica: apenas estados e contagens, sem nomes, identificadores, valores, hashes ou caminhos. Não substitui os comprovantes privados.","muted"),
     el("pre",JSON.stringify(data,null,2),"value"));
   c.append(details,pairs([["Execuções registradas",data.history_counts.executions],["Eventos de auditoria",data.history_counts.audit_events]]),
-    btn("Ver execuções",()=>openView("executions",id)),btn("Ver auditoria",()=>openView("audit",id)));
+    btn("Evidências bidirecionais",()=>openView("qualification_observations",id)),btn("Ver execuções",()=>openView("executions",id)),btn("Ver auditoria",()=>openView("audit",id)));
   return c;
 }
 function renderConstructionBatch(data,id){
@@ -509,7 +553,9 @@ function renderConstructionBatch(data,id){
     v.append(el("p","Classificação das decisões esperadas, ainda sem autorização. Alertas não equivalem a revisão humana concluída.","warning"),
       pairs([["Alterações simuladas sem alerta",rr.simulated_without_alert],["Alterações simuladas com alerta",rr.simulated_with_alert],
         ["Blocos observados mantidos",rr.maintained_observed],["Revisões humanas concluídas",rr.human_review_completed],["Aprovação","Indisponível"]]));
-    $("screen").append(c,p,g,v,btn("← Voltar",goBack));return;
+    $("screen").append(c,p,g,v);
+    if(data.review_queue)$("screen").append(renderReviewQueue(data.review_queue,id));
+    $("screen").append(btn("← Voltar",goBack));return;
   }
   if(data.plan_status)c.append(el("p","Plano completo indisponível: "+data.plan_status,"warning"));
   $("screen").append(c);

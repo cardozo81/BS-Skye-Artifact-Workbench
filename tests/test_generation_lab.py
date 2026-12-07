@@ -115,6 +115,75 @@ class GenerationLabTests(unittest.TestCase):
         self.assertEqual(data["flow"]["history"],"NO_RECORDS")
         self.assertEqual(data["flow"]["verification"],"NOT_PROVEN")
 
+    def test_review_queue_is_bound_to_complete_plan_and_read_only(self):
+        with lab.laboratory() as (svc,load,expected):
+            before=svc.db.total_changes
+            data=query(svc.ops,svc.catalog,svc,{"view":"construction_plan","mode":"CORRELATION","id":load})
+            queue=data["review_queue"]
+            self.assertEqual(queue["plan_sha256"],data["plan_sha256"])
+            self.assertEqual(queue["status"],"NOT_APPROVED")
+            self.assertEqual(len(queue["rows"]),6)
+            self.assertEqual(sum(r["review_action"]=="REVIEW_ALERT" for r in queue["rows"]),2)
+            self.assertEqual(sum(r["review_action"]=="REVIEW_SIMULATION" for r in queue["rows"]),1)
+            self.assertEqual(sum(r["review_action"]=="REVIEW_KEEP" for r in queue["rows"]),3)
+            for row in queue["rows"]:
+                view=query(svc.ops,svc.catalog,svc,{"view":"construction_preview","mode":"CORRELATION",
+                           "id":load,"script":row["item"],"line":row["value_line"] or row["line"]})
+                block=next(x for x in view["blocks"] if x["ordinal"]==row["ordinal"])
+                self.assertEqual(block["reason"],row["reason"])
+                self.assertEqual(view["generation"],"BLOCKED")
+            self.assertEqual(svc.db.total_changes,before)
+            with patch("bs_skye_workbench.generation_plan.review_scope",return_value={"inventory":"INVALID"}):
+                invalid=query(svc.ops,svc.catalog,svc,{"view":"construction_plan","mode":"CORRELATION","id":load})
+            self.assertNotIn("review_queue",invalid)
+
+    def test_qualification_observations_uses_existing_queries_without_source_reads(self):
+        with lab.laboratory() as (svc,load,expected):
+            before=svc.db.total_changes
+            with patch.object(svc,"_retained_bytes",side_effect=AssertionError("must not read")):
+                data=query(svc.ops,svc.catalog,svc,{"view":"qualification_observations","mode":"CORRELATION","id":load})
+            self.assertEqual(data["generation"],"BLOCKED")
+            self.assertEqual(data["E07"]["status"],"NOT_PROVEN")
+            self.assertEqual(data["E07"]["confirmed_candidates"],0)
+            e=data["E08"]
+            self.assertEqual(e["status"],"INDETERMINATE")
+            self.assertEqual(e["retained_bytes_verified"],"NOT_CHECKED")
+            self.assertEqual(e["retained_metadata_available"],8)
+            self.assertEqual(e["definition_attempts"],6)
+            for key in ("sql_to_definition","definition_to_sql"):
+                direction=e[key]
+                self.assertEqual(direction["status"],"QUERY_EXHAUSTED")
+                self.assertEqual(direction["observed"],direction["recorded"])
+                self.assertEqual(direction["observed"],sum(direction["counts"].values()))
+            self.assertEqual(e["sql_to_definition"]["observed"],svc.summary(load)["blocks"])
+            self.assertEqual(e["definition_to_sql"]["observed"],6)
+            self.assertEqual(svc.db.total_changes,before)
+            self.assertFalse(svc.db.in_transaction)
+            serialized=json.dumps(data)
+            for name in expected:
+                self.assertNotIn(name,serialized)
+            with self.assertRaises(ValueError):
+                query(svc.ops,svc.catalog,svc,{"view":"qualification_observations","mode":"CATALOG","id":load})
+
+    def test_qualification_census_limit_and_inconsistent_rows(self):
+        from bs_skye_workbench.qualification_observations import bounded_census
+        def fetch(**kw):
+            rows=[(i,"private name",None,None,"PAIR") for i in range(1,5)]
+            return [r for r in rows if r[0]>kw["after"]][:kw["limit"]]
+        for cap,status,observed in ((2,"LIMIT_REACHED",2),(4,"QUERY_EXHAUSTED",4),(5,"QUERY_EXHAUSTED",4)):
+            result=bounded_census(fetch,("PAIR",),4,cap=cap)
+            self.assertEqual(result["status"],status)
+            self.assertEqual(result["observed"],observed)
+            self.assertEqual(result["counts"]["PAIR"],observed)
+            self.assertNotIn("private name",json.dumps(result))
+        self.assertEqual(bounded_census(fetch,("PAIR",),5,cap=5)["status"],"ROW_COUNT_MISMATCH")
+        bad=bounded_census(lambda **kw:[(1,None,None,None,"unknown"),(1,None,None,None,"unknown")],("PAIR",),2)
+        self.assertEqual(bad["status"],"QUERY_INCONSISTENT")
+        self.assertIsNone(bad["counts"])
+        unknown=bounded_census(lambda **kw:[(1,None,None,None,"private label")],("PAIR",),1)
+        self.assertEqual(unknown["counts"]["OTHER_OBSERVED_STATE"],1)
+        self.assertNotIn("private label",json.dumps(unknown))
+
     def test_plan_invalid_if_scope_or_source_changes(self):
         from bs_skye_workbench.sql_static import SqlUnsupported
         with lab.laboratory() as (svc,load,expected):

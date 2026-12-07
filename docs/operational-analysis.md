@@ -77,3 +77,7 @@ py -3.13 -B -I scripts/stage-analysis-candidate.py --candidate op9 --package "C:
 ```
 
 Caminhos ilustrativos. O destino novo é BS-Skye-2f520c1c8300; o seletor aceita somente versões explicitamente fixadas no repositório. Sem --candidate, mantém OP8 por compatibilidade. Nenhum ZIP, nota SHA externa ou parâmetro do navegador concede confiança. CI 47814480680 SUCCESS: consumo do artefato fixado direto e transportado, isolamento e recusa de sobrescrita PASS, workspace não aberto; não é atualização ou aceite final. Não executar agora para desenvolvimento. OP3 preservada; geração BLOCKED.
+
+## OP10 — roteiro de homologação parcial preparada
+
+Candidato OP10-HOMOLOGATION-PREP-candidate, somente análise. Após verificação de integridade e staging em diretório novo, a eventual homologação agrupada deverá usar workspace dedicado/autorizado, sem substituir OP3. Conferir: catálogo e revisão persistida, inventário e fonte retida, Evidências de qualificação nas duas direções (limites explícitos), plano candidato e fila de conferência, original/resultado simulado, valores protegidos, alertas e histórico. Retornar apenas estados e contagens sanitizadas. Não exigir reimportação para consulta a revisão persistida; backup e encerramento são obrigatórios antes de usar versão candidata com acervo autorizado. Não executar ou exportar SQL. E07/E08 continuam pendentes; não tratar aceite parcial de análise como aceite integral. Nenhuma instalação necessária para desenvolvimento.

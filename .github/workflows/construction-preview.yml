@@ -6,6 +6,7 @@ on:
       - '.github/workflows/construction-preview.yml'
       - 'src/bs_skye_workbench/construction_preview.py'
       - 'src/bs_skye_workbench/generation_plan.py'
+      - 'src/bs_skye_workbench/qualification_observations.py'
       - 'src/bs_skye_workbench/generation_bundle.py'
       - 'src/bs_skye_workbench/generation_reconciliation.py'
       - 'tests/test_generation_bundle.py'
@@ -53,7 +54,7 @@ jobs:
           }
           node --check src/bs_skye_workbench/web_assets/app.js
           if ($LASTEXITCODE -ne 0) { throw 'JavaScript syntax check failed' }
-          Write-Host 'OP9_FOCUSED_SYNTHETIC_PASS; GENERATION BLOCKED'
+          Write-Host 'OP10_FOCUSED_SYNTHETIC_PASS; GENERATION BLOCKED'
       - name: Generate verified synthetic-only demonstration
         shell: powershell
         env:
@@ -92,7 +93,7 @@ jobs:
           $runtime=Join-Path $env:RUNNER_TEMP 'python-3.13.14-embed-amd64.zip'
           Invoke-WebRequest -UseBasicParsing -Uri 'https://www.python.org/ftp/python/3.13.14/python-3.13.14-embed-amd64.zip' -OutFile $runtime
           if ((Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash.ToLowerInvariant() -ne '90b4e5b9898b72d744650524bff92377c367f44bd5fbd09e3148656c080ad907') { throw 'Runtime integrity failed' }
-          $first=Join-Path $out 'OP9-OPERATIONAL-READINESS-candidate.zip'
+          $first=Join-Path $out 'OP10-HOMOLOGATION-PREP-candidate.zip'
           $second=Join-Path $env:RUNNER_TEMP 'construction-repro.zip'
           foreach ($target in @($first,$second)) {
             python scripts/build-op1.py --commit $env:GITHUB_SHA --runtime $runtime --output $target --analysis
@@ -118,14 +119,14 @@ jobs:
           Expand-Archive -LiteralPath $first -DestinationPath $install
           $env:PYTHONPATH=Join-Path $env:RUNNER_TEMP 'nonexistent'
           $env:PATH="$env:SystemRoot\System32;$env:SystemRoot"
-          & (Join-Path $install 'runtime\python.exe') -B -c "import sys,pathlib,sqlite3; from bs_skye_workbench.analysis_entry import APP_VERSION; import bs_skye_workbench.construction_preview; import bs_skye_workbench.generation_plan; import bs_skye_workbench.publication; import bs_skye_workbench.generation_bundle; import bs_skye_workbench.generation_reconciliation; root=pathlib.Path(sys.executable).resolve().parents[1]; assert sys.version_info[:3]==(3,13,14) and sys.flags.isolated and sys.flags.no_site and APP_VERSION=='OP9-OPERATIONAL-READINESS-candidate'; assert all(pathlib.Path(p).resolve().is_relative_to(root) for p in sys.path); print('EMBEDDED_ISOLATION PASS')"
+          & (Join-Path $install 'runtime\python.exe') -B -c "import sys,pathlib,sqlite3; from bs_skye_workbench.analysis_entry import APP_VERSION; import bs_skye_workbench.construction_preview; import bs_skye_workbench.generation_plan; import bs_skye_workbench.qualification_observations; import bs_skye_workbench.publication; import bs_skye_workbench.generation_bundle; import bs_skye_workbench.generation_reconciliation; root=pathlib.Path(sys.executable).resolve().parents[1]; assert sys.version_info[:3]==(3,13,14) and sys.flags.isolated and sys.flags.no_site and APP_VERSION=='OP10-HOMOLOGATION-PREP-candidate'; assert all(pathlib.Path(p).resolve().is_relative_to(root) for p in sys.path); print('EMBEDDED_ISOLATION PASS')"
           if ($LASTEXITCODE -ne 0) { throw 'Embedded isolation failed' }
-          Set-Content -LiteralPath (Join-Path $out 'SHA256.txt') -Encoding ASCII -Value ($hash+'  OP9-OPERATIONAL-READINESS-candidate.zip')
+          Set-Content -LiteralPath (Join-Path $out 'SHA256.txt') -Encoding ASCII -Value ($hash+'  OP10-HOMOLOGATION-PREP-candidate.zip')
           Write-Host ('CANDIDATE_SHA256 '+$hash)
       - name: Upload synthetic-tested analysis candidate
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: OP9-OPERATIONAL-READINESS-candidate
+          name: OP10-HOMOLOGATION-PREP-candidate
           path: ${{ runner.temp }}/construction-package/*
           if-no-files-found: error
           compression-level: 0

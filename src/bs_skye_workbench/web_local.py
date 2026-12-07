@@ -22,6 +22,7 @@ from .reporting import report_rows
 from .sql_viewer import source_view
 from .construction_preview import preview_view, preview_batch
 from .generation_plan import plan_summary
+from .qualification_observations import qualification_observations
 from .review_plan import review_reasons, review_scripts, review_blocks, review_block_detail, attribute_diagnosis, reuse_options, compare_reviews, review_inventory, comparison_options
 from .web_queries import fields, field_detail, properties, text_preview, literal_piece, batch_review, audit_overview, element_attributes, artifact_versions, catalog_versions, catalog_fields, catalog_selection_fields, catalog_history, catalog_attempts, catalog_history_executions, PAGE
 from .timekeeping import format_utc
@@ -120,9 +121,11 @@ def query(ops, catalog, correlation, request):
     if method in ("fields","items","batch","scripts","sql_coverage","definition_coverage","root_coverage","sql_roots","block_links","expression_alerts","executions","audit"):
         if ops._db.execute("SELECT mode FROM loads WHERE id=?",(key,)).fetchone()!=(mode.value,):
             raise ValueError("Carga não pertence ao módulo.")
-    if method in ("review_reasons","review_scripts","review_blocks","review_block_detail","attribute_diagnosis","reuse_options","compare_reviews","review_inventory","comparison_options","sql_source","construction_preview","construction_batch","construction_plan"):
+    if method in ("review_reasons","review_scripts","review_blocks","review_block_detail","attribute_diagnosis","reuse_options","compare_reviews","review_inventory","comparison_options","sql_source","construction_preview","construction_batch","construction_plan","qualification_observations"):
         if mode is not LoadMode.CORRELATION or ops._db.execute("SELECT mode FROM loads WHERE id=?",(key,)).fetchone()!=("CORRELATION",):
             raise ValueError("Revisão SQL inexistente.")
+        if method=="qualification_observations":
+            return qualification_observations(correlation,key)
         if method=="construction_plan":
             return plan_summary(correlation,key)
         if method=="construction_batch":

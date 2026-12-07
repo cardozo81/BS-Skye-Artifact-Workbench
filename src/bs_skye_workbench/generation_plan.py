@@ -202,6 +202,23 @@ def operational_readiness(observed, frozen, history):
     }
 
 
+def review_queue(frozen):
+    """Local navigation matrix from the exact frozen candidate, not decisions."""
+    rows = []
+    for script in json.loads(frozen.document)["scripts"]:
+        for block in script["blocks"]:
+            simulated = block["state"] == "SIMULATED"
+            action = ("REVIEW_ALERT" if block["alerts"] or block.get("lexical_review")
+                      else "REVIEW_SIMULATION") if simulated else "REVIEW_KEEP"
+            rows.append({"script_order": script["order"], "item": script["item"],
+                         "script_name": script["name"], "ordinal": block["ordinal"],
+                         "line": block["line"], "value_line": block["value_line"],
+                         "state": block["state"], "reason": block["reason"],
+                         "alerts": block["alerts"], "review_action": action})
+    return {"scope": "CANDIDATE_NAVIGATION_ONLY", "status": "NOT_APPROVED",
+            "plan_sha256": frozen.fingerprint, "rows": rows}
+
+
 def plan_summary(service, load):
     # Keep evidence, plan and history consistent, including an unavailable
     # plan. This is a query, not a new execution or an approval record.
@@ -223,6 +240,8 @@ def plan_summary(service, load):
             (SELECT count(*) FROM executions WHERE load_id=?),
             (SELECT count(*) FROM audit_events WHERE load_id=?)""", (load, load)).fetchone()
         summary["operational_readiness"] = operational_readiness(observed, frozen, history)
+        if frozen is not None:
+            summary["review_queue"] = review_queue(frozen)
         return summary
     finally:
         if owns:

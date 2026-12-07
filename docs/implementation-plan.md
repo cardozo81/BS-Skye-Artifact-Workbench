@@ -202,3 +202,7 @@ Base revalidada d8138d2f484205f138c7b11e7202785c99eff152. Executor único ChatGP
 | F/G | OP8 parcial reproduzível e staging versionado | Novo candidato de análise, testes focados e integridade; não é distribuição integral ou aceite final |
 
 #7: falta caso real autorizado coerente e cobertura determinada/completa. #8: falta qualificação e integração/autorização específica de geração real; núcleo sintético não basta. #9: falta pacote do escopo integral e verificação de atualização no escopo liberado. #10: falta aceite integrado do escopo final. Não fechar por CI. Preservar OP3 e publicação OP7-R3; não repetir teste humano enquanto mecanismos homologados estiverem inalterados.
+
+## OP10 — preparação da homologação (#7/#8/#9/#10)
+
+Base 39be89384eb501c7db2b959eb6ba27ca6a614631. Sequência: (1) dossiê delimitado de observações SQL→Definition e Definition→SQL independente do replay; (2) fila local de conferência por bloco derivada do plano candidato, com acesso direto à prévia; (3) candidato de análise reproduzível, consumo versionado e procedimento de aceite parcial agrupado. Testes focais de limites, reconciliação de contagens, escopo, ausência de escrita e não promoção. Sem novos diagnósticos de acervo, sem alteração da publicação ou do schema. A validação real E07/E08 permanece dependência crítica para integrar autoridade de aprovação, geração real e distribuição integral; nenhuma issue encerrada por CI. A interface futura #14 não é antecipada.
