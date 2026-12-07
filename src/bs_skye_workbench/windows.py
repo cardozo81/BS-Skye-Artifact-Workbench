@@ -136,13 +136,20 @@ class WindowsApi:
             raise WindowsControlError("Diretório operacional exige NTFS.")
 
     @contextmanager
-    def handle(self, path, *, directory: bool, security: bool = False, lock: bool = False, source: bool = False):
+    def handle(self, path, *, directory: bool, security: bool = False, lock: bool = False, source: bool = False,
+               publication_root: bool = False):
         # OPEN_REPARSE_POINT impede seguir o componente final; os ancestrais ficam abertos sem SHARE_WRITE ou SHARE_DELETE.
         access = 0x80 | (0x01 if directory else 0) | (0x20000 if security else 0)
         # FILE_READ_ATTRIBUTES / FILE_LIST_DIRECTORY / READ_CONTROL
         if lock:
             access |= 0xC0000000  # GENERIC_READ | GENERIC_WRITE
-        h = self.create_file(str(path), access, 0 if lock else (1 if directory or source else 3), None, 4 if lock else 3,
+        # The private publication root must allow the kernel to open the
+        # destination directory with FILE_WRITE_DATA during child rename.
+        # Only this directory opts in; no DELETE sharing, no ACL grant.
+        if publication_root and (not directory or not security or lock or source):
+            raise WindowsControlError("Compartilhamento reservado à raiz privada de publicação.")
+        share = 0 if lock else (3 if publication_root else (1 if directory or source else 3))
+        h = self.create_file(str(path), access, share, None, 4 if lock else 3,
                              0x02200000, None)  # BACKUP_SEMANTICS | OPEN_REPARSE_POINT
         if h is None or h == C.c_void_p(-1).value:
             raise WindowsControlError("Caminho indisponível ou sessão operacional já em uso.")

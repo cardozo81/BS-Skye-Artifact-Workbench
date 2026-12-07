@@ -9,6 +9,7 @@ on:
       - 'scripts/gate-op6.py'
       - 'scripts/gate-op7.py'
       - 'src/bs_skye_workbench/publication.py'
+      - 'src/bs_skye_workbench/windows.py'
       - 'tests/test_publication.py'
       - 'tests/test_publication_windows.py'
       - 'tests/test_generation_lab.py'

@@ -234,7 +234,7 @@ def open_publication(directory, *, repository_root):
             stack.enter_context(api.handle(parent,directory=True))
         if not _exists(path):
             path.mkdir(mode=0o700)
-        root=stack.enter_context(api.handle(path,directory=True,security=True))
+        root=stack.enter_context(api.handle(path,directory=True,security=True,publication_root=True))
         api.require_private(root,actor,protected=True)
         require(path.resolve(strict=True)==path,"PUB_LOCATION")
         # Validate names and security before opening the SQLite journal.
