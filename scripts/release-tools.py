@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import ntpath
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
@@ -94,11 +95,18 @@ def recover_procedure(repo, commit, blob, relative, output):
     require(hex_digest(commit, 40) and hex_digest(blob, 40), "GIT_PIN_FORMAT")
     require(safe_member(relative) and relative.startswith("scripts/") and relative.endswith(".ps1"), "PROCEDURE_PATH")
     repo = repo.resolve(strict=True)
-    output = output.resolve()
-    require(not output.is_relative_to(repo) and output.suffix.lower() == ".ps1", "OUTPUT_LOCATION")
-
     def git(*args):
-        return subprocess.check_output(["git", "-C", str(repo), *args], stderr=subprocess.DEVNULL)
+        return subprocess.check_output(["git", "--no-replace-objects", "-C", str(repo), *args], stderr=subprocess.DEVNULL)
+
+    root = Path(git("rev-parse", "--show-toplevel").decode("utf-8").rstrip("\r\n")).resolve(strict=True)
+    require(root == repo, "REPO_ROOT")
+    require(safe_member(output.name) and not ntpath.isreserved(output.name)
+            and output.suffix.lower() == ".ps1", "OUTPUT_LOCATION")
+    # Resolve only the parent: exclusive creation must not follow the final link.
+    output = output.parent.resolve(strict=True) / output.name
+    require(not output.is_relative_to(repo), "OUTPUT_LOCATION")
+    if output.is_symlink():
+        raise FileExistsError("OUTPUT_EXISTS")
 
     require(git("cat-file", "-t", commit).strip() == b"commit", "GIT_COMMIT_TYPE")
     require(git("rev-parse", commit + ":" + relative).strip() == blob.encode("ascii"), "TREE_BLOB")

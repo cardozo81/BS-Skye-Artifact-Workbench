@@ -140,5 +140,40 @@ class RecoveryTests(unittest.TestCase):
         self.assertFalse((self.repo / "output.ps1").exists())
 
 
+    def test_replacement_commit_cannot_change_tree_binding(self):
+        (self.repo / self.relative).write_bytes(b"replacement content\n")
+        self.git("add", "--", self.relative)
+        self.git("commit", "-qm", "replacement")
+        replacement = self.git("rev-parse", "HEAD").strip().decode()
+        other_blob = self.git("rev-parse", "HEAD:" + self.relative).strip().decode()
+        self.git("replace", self.commit, replacement)
+        with self.assertRaisesRegex(release.VerificationError, "TREE_BLOB"):
+            self.recover(blob=other_blob)
+        self.assertFalse(self.output.exists())
+        self.assertFalse(self.recover()["executed"])
+        self.assertEqual(self.output.read_bytes(), self.data)
+
+    def test_subdirectory_is_not_repository_root(self):
+        output = self.repo / "output.ps1"
+        with self.assertRaisesRegex(release.VerificationError, "REPO_ROOT"):
+            self.recover(repo=self.repo / "scripts", output=output)
+        self.assertFalse(output.exists())
+
+    def test_dangling_output_link_is_not_followed(self):
+        target = self.base / "target.ps1"
+        try:
+            self.output.symlink_to(target)
+        except OSError:
+            self.skipTest("symlink creation unavailable on this host")
+        with self.assertRaises(FileExistsError):
+            self.recover()
+        self.assertTrue(self.output.is_symlink())
+        self.assertFalse(target.exists())
+
+    def test_reserved_output_name(self):
+        with self.assertRaisesRegex(release.VerificationError, "OUTPUT_LOCATION"):
+            self.recover(output=self.base / "CON.ps1")
+
+
 if __name__ == "__main__":
     unittest.main()

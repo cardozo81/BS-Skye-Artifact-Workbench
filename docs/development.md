@@ -219,3 +219,58 @@ if ($LASTEXITCODE -ne 0) { throw 'Procedimento nao recuperado; nao executar.' }
 A ferramenta não faz fetch, checkout, alteração de HEAD ou execução do procedimento. Exige objeto commit, vínculo caminho/blob, objeto blob de até 1 MiB, recomputa SHA-1 Git e cria exclusivamente um novo arquivo .ps1 fora do repositório; usa destino escolhido pelo operador, não um caminho vindo do pacote. Usar pasta local privada, não compartilhar nem substituir arquivos existentes. A verificação de blob não prova autorização para executar o procedimento recuperado; decisões de aceite e SHA exigido continuam independentes. Não reexecutar o aceite OP3 apenas porque o exemplo o recupera.
 
 Testes isolados: `python -m unittest discover -s tests -p test_release_tools.py -v`. 12/12 PASS em sandbox de desenvolvimento Python 3.13.5/Git 2.47.3, somente ZIPs e repositórios sintéticos: hash incorreto antes de parse, manifesto, inventário, hash por membro, duplicatas, nomes inseguros, JSON duplicado, modo/layout, recuperação byte a byte mesmo com working tree divergente, recusa de blob/caminho divergente, destino no repositório e sobrescrita. Blobs testados: scripts/release-tools.py 71293f2a5b4d1e56d65d488d16aeb9e7e7164b00; tests/test_release_tools.py ee431ca9684bdc2a04b53f8faa155f684c2b2b0c; releases/op3-analysis.json e494f9303ba70508b6d325c968ecc609bdfe4572. Prova Windows e verificação do ZIP físico homologado pelo novo utilitário não executadas. Nenhum dado privado, runtime, schema, controle HTTP ou regra de geração alterados. Não repetir regressão macro da versão aceita.
+
+### OP4-PARTIAL-R1 — revisão e aceite focal único
+
+A revisão de recuperação reproduziu quatro falhas no blob original: refs de substituição Git podem alterar o vínculo caminho/blob, um subdiretório pode mascarar a raiz do repositório, a resolução do caminho final pode seguir link simbólico pendente e nome reservado Windows pode ser aceito como destino. Corrigir exclusivamente a ferramenta auxiliar: desabilitar substituições de objetos, confirmar a raiz real, validar nome Windows e resolver somente o pai antes da criação exclusiva. Não constitui sandbox contra processos concorrentes do mesmo SID; usar Git/Python confiáveis e pasta temporária privada local. O verificador ZIP e o registro homologado permanecem inalterados.
+
+Prova isolada Python 3.13.5/Git 2.47.3: quatro regressões falharam na base, 16/16 testes da ferramenta passaram após correção; um teste adicional de integração do executor focal, incluindo pacote adulterado, passou. Testes: python -m unittest discover -s tests -p test_release_tools.py -v e python -m unittest discover -s tests -p test_accept_op4_partial.py -v. O caso de nome reservado é teste da política portátil, não prova de dispositivo Windows. Sem CI desta revisão nem prova do ZIP físico. Não repetir testes da aplicação.
+
+Quando Windows 11/Python 3.13.14 estiverem disponíveis, usar somente o procedimento abaixo em PowerShell 5.1 não elevado, na raiz do repositório confiável, com os objetos Git da publicação R1 disponíveis e o ZIP físico OP3 já homologado. Informar SHA completo da publicação R1 registrado em #13 (não usar SHA da aplicação como se fosse o da ferramenta). O bootstrap verifica o vínculo e o blob do executor antes de executá-lo; somente código ASCII passa pelo pipeline textual, nunca os bytes dos blobs. O executor recupera os blobs fixados da ferramenta e registro em pasta temporária privada, verifica pacote/manifesto/inventário e recupera os bytes históricos de scripts/accept-op3.ps1; tenta repetir a recuperação, exige recusa e bytes intactos, não inicia o PS1 e descarta a pasta temporária. Sem extração do ZIP, instalação, rebuild, regressão macro, importação, benchmark ou MOTW. Se objetos faltarem, obter a publicação confiável antes do aceite; não improvisar com HEAD ou converter EOL.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$Repo = (Get-Location).Path
+$Package = Read-Host 'Caminho completo do ZIP OP3 homologado (sem aspas)'
+$ProcedureCommit = Read-Host 'SHA completo da publicacao R1 da issue 13'
+$ProcedureBlob = '9980dd217d7a1ad8d5ad294c52cd975e86c63a3c'
+@'
+import hashlib, pathlib, re, subprocess, sys, tempfile
+repo, package, commit, blob = sys.argv[1:]
+def git(*args):
+    return subprocess.check_output(
+        ["git", "--no-replace-objects", "-C", repo, *args],
+        stderr=subprocess.DEVNULL)
+def check(ok):
+    if not ok:
+        raise ValueError("PROCEDURE_INTEGRITY")
+def digest(raw):
+    return hashlib.sha1(f"blob {len(raw)}\0".encode("ascii") + raw,
+                        usedforsecurity=False).hexdigest()
+try:
+    check(re.fullmatch(r"[0-9a-f]{40}", commit) is not None)
+    check(git("rev-parse", commit + ":scripts/accept-op4-partial.py").strip() == blob.encode("ascii"))
+    check(git("cat-file", "-t", blob).strip() == b"blob")
+    size = int(git("cat-file", "-s", blob))
+    check(0 < size <= 1024**2)
+    raw = git("cat-file", "blob", blob)
+    check(len(raw) == size and digest(raw) == blob)
+    with tempfile.TemporaryDirectory(prefix="BS-Skye-OP4-bootstrap-") as folder:
+        procedure = pathlib.Path(folder) / "accept-op4-partial.py"
+        check(not procedure.resolve().is_relative_to(pathlib.Path(repo).resolve()))
+        with procedure.open("xb") as stream:
+            stream.write(raw)
+        check(digest(procedure.read_bytes()) == blob)
+        print("PROCEDURE_INTEGRITY PASS", flush=True)
+        code = subprocess.run([sys.executable, "-I", str(procedure),
+                               "--repo", repo, "--package", package],
+                              check=False).returncode
+except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+    print("PROCEDURE_INTEGRITY FAIL")
+    code = 2
+raise SystemExit(code)
+'@ | & py -3.13 -I - $Repo $Package $ProcedureCommit $ProcedureBlob
+if ($LASTEXITCODE -ne 0) { throw 'OP4_PARTIAL_FOCUSED FAIL' }
+```
+
+Aceite somente com PROCEDURE_INTEGRITY PASS, JSON status PASS, package/manifest_inventory/tool_integrity/recovered_blob/no_overwrite PASS, recovered_procedure_executed false, generation BLOCKED e scope OP4_PARTIAL_FOCUSED. Registrar somente a saída sanitizada em #13. O bootstrap PowerShell e a execução no Windows de referência permanecem pendentes; a integração sintética não substitui este gate. Não fechar #13 antes da evidência focal.
