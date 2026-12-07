@@ -21,7 +21,7 @@ Bancada local de engenharia para catalogar Definitions e correlacioná-las estat
 | #7 | Construção estática MySQL 8.x candidata; par real coerente, cobertura e qualificação operacional pendentes |
 | #8 | Fundamentos de simulação permitidos; geração operacional bloqueada por #7 |
 | #9 e #10 | Abertas: distribuição e aceite integrais; escopo de análise OP10+OP15 aceito funcionalmente |
-| #14 | Ativa no escopo de análise OP15: [protótipo UI-V2](docs/design/ui-v2/README.md), integração condicionada ao gate |
+| #14 | Ativa no escopo de análise OP15: UI-V2 funcional opt-in candidata, homologação pendente |
 | #15 | Aceite focal declarado; criação de lote de Definitions disponível e funcionando |
 
 Use o [manual operacional](docs/operational-analysis.md) para análise local, e [desenvolvimento e testes](docs/development.md) para os gates. Nenhum SQL é executado, alterado ou gerado; não há confirmação de candidatos reais. Dados privados permanecem exclusivamente locais.
@@ -79,4 +79,4 @@ O pacote OP10 fixado e validado em CI pode ser entregue para homologação parci
 
 ## UI-V2 — protótipo de análise
 
-A evolução independente da interface foi ativada pelo proprietário para o escopo OP15. [Protótipo navegável offline](docs/design/ui-v2/prototype.html) e [parecer/matriz](docs/design/ui-v2/README.md). Baixe o HTML e abra localmente; dados exclusivamente artificiais, sem instalação, conexão ou workspace. Não substitui a interface existente e não habilita geração. A integração funcional aguarda avaliação consolidada do protótipo e passagem técnica da #14.
+A evolução independente da interface foi ativada pelo proprietário para o escopo OP15. [Protótipo navegável offline](docs/design/ui-v2/prototype.html) e [parecer/matriz](docs/design/ui-v2/README.md). Baixe o HTML e abra localmente; dados exclusivamente artificiais, sem instalação, conexão ou workspace. Não substitui a interface existente e não habilita geração. Protótipo aprovado pelo proprietário em 07/12/2026. O código candidato funcional mantém a interface anterior como padrão. Use o pacote separado após o gate de CI: INICIAR-UI-V2.cmd (ou workbench-analysis --ui v2); INICIAR.cmd permanece legado. Consulte [instruções e limites](docs/design/ui-v2/README.md).

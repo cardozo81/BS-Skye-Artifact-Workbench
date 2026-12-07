@@ -72,6 +72,11 @@ def package(repository,commit,runtime,output,*,analysis=False):
             '"%~dp0runtime\\python.exe" -B -m bs_skye_workbench workbench-analysis\r\n'
             'if errorlevel 1 (echo A sessao nao foi iniciada. Confira a mensagem acima.& pause & exit /b 2)\r\n'
             'exit /b 0\r\n').encode("ascii")
+        files["INICIAR-UI-V2.cmd"]=(
+            '@echo off\r\nsetlocal\r\n'
+            '"%~dp0runtime\\python.exe" -B -m bs_skye_workbench workbench-analysis --ui v2\r\n'
+            'if errorlevel 1 (echo A sessao nao foi iniciada. Confira a mensagem acima.& pause & exit /b 2)\r\n'
+            'exit /b 0\r\n').encode("ascii")
     manifest={"kind":"BS_SKYE_OP1_LOCAL_ANALYSIS" if analysis else "BS_SKYE_OP1_SYNTHETIC_CANDIDATE","commit":commit,
               "runtime":{"version":RUNTIME_VERSION,"architecture":"amd64","source":RUNTIME_SOURCE,"sha256":RUNTIME_SHA256},
               "files":{name:digest(payload) for name,payload in sorted(files.items())}}

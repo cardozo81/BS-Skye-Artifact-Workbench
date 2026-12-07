@@ -17,7 +17,9 @@ def default_workspace():
     return Path(value)/"BS-Skye-Workbench-Data"
 
 
-def run(workspace,repository_root,*,verify_only=False):
+def run(workspace,repository_root,*,verify_only=False,ui="legacy"):
+    if ui not in ("legacy","v2"):
+        raise ValueError("Interface desconhecida.")
     WindowsApi().actor()
     if ctypes.windll.shell32.IsUserAnAdmin():
         raise WindowsControlError("Execute sem privilégios administrativos.")
@@ -41,4 +43,4 @@ def run(workspace,repository_root,*,verify_only=False):
                     return {"status":"PASS","schema":db.execute("PRAGMA user_version").fetchone()[0],
                             "counts":counts,"default_states":defaults,"generation":"BLOCKED"}
             from .web_local import Session, _serve
-            _serve(Session(private,repository_root,stage,operational=True,released=True),{},stage)
+            _serve(Session(private,repository_root,stage,operational=True,released=True),{},stage,ui=ui)

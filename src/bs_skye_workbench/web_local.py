@@ -39,6 +39,13 @@ ASSETS = {
     "/style.css": ("style.css", "text/css; charset=utf-8"),
 }
 
+# Presentation-only override. The request handlers and legacy route map stay unchanged.
+UI_V2_ASSETS = {**ASSETS,
+    "/": ("ui-v2/index.html", "text/html; charset=utf-8"),
+    "/ui-v2.css": ("ui-v2/style.css", "text/css; charset=utf-8"),
+    "/ui-v2.js": ("ui-v2/shell.js", "text/javascript; charset=utf-8"),
+}
+
 
 def authorized(headers, host, token):
     if hasattr(headers,"get_all") and any(len(headers.get_all(k,[]))!=1 for k in ("Host","Origin","Authorization")):
@@ -365,7 +372,9 @@ class Session:
 
 
 class LocalServer(HTTPServer):
-    def __init__(self,session,sources,stage):
+    def __init__(self,session,sources,stage,*,ui="legacy"):
+        if ui not in ("legacy","v2"):
+            raise ValueError("Interface desconhecida.")
         self.session=session
         self.stage=stage
         self.token=token_urlsafe(32)
@@ -381,7 +390,7 @@ class LocalServer(HTTPServer):
                 size=stream.tell()
             self.approved[p.name]=(size,digest)
         self.assets={route:((Path(__file__).with_name("web_assets")/name).read_bytes(),mime)
-                     for route,(name,mime) in ASSETS.items()}
+                     for route,(name,mime) in (UI_V2_ASSETS if ui=="v2" else ASSETS).items()}
         super().__init__(("127.0.0.1",0),Handler)
         self.host="127.0.0.1:"+str(self.server_port)
         self.closing=False
@@ -648,11 +657,11 @@ class Handler(BaseHTTPRequestHandler):
         self.json_reply(200,{"name":name,"bytes":size,"verified":True})
 
 
-def launch(workspace,repository_root):
+def launch(workspace,repository_root,*,ui="legacy"):
     sources=verify_workspace(workspace,repository_root=repository_root)
     with open_stage(workspace) as stage:
         session=Session(workspace,repository_root,stage)
-        _serve(session,sources,stage)
+        _serve(session,sources,stage,ui=ui)
 
 
 def _launch_analysis_candidate(workspace,repository_root):
@@ -663,8 +672,8 @@ def _launch_analysis_candidate(workspace,repository_root):
             _serve(Session(root,repository_root,stage,operational=True),{},stage)
 
 
-def _serve(session,sources,stage):
-    with LocalServer(session,sources,stage) as server:
+def _serve(session,sources,stage,*,ui="legacy"):
+    with LocalServer(session,sources,stage,ui=ui) as server:
         session.worker.start()
         try:
             if session.released:

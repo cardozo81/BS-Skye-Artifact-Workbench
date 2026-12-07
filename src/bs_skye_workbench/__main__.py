@@ -32,6 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("probe-windows", help="Executar prova sintética local; não recebe dados do usuário")
     web = commands.add_parser("workbench-preview", help="Central HTML local, exclusivamente sintética")
     web.add_argument("--workspace", type=Path, required=True)
+    web.add_argument("--ui",choices=("legacy","v2"),default="legacy",help="Interface opcional; padrão legado")
     gate = commands.add_parser("gate-o1", help="Gerar fixtures e executar prova integrada sintética")
     gate.add_argument("--workspace", type=Path, required=True, help="Novo diretório temporário, fora do repositório")
     gate2 = commands.add_parser("gate-o2", help="Prova macro de análise estática, somente sintética")
@@ -44,13 +45,14 @@ def main(argv: list[str] | None = None) -> int:
     analysis=commands.add_parser("workbench-analysis",help="Análise local Windows, sem geração SQL")
     analysis.add_argument("--workspace",type=Path,help="Diretório dedicado; padrão LOCALAPPDATA/BS-Skye-Workbench-Data")
     analysis.add_argument("--verify-only",action="store_true",help="Inicializar/verificar armazenamento exclusivo, sem ingestão nem navegador")
+    analysis.add_argument("--ui",choices=("legacy","v2"),default="legacy",help="Interface opcional; padrão legado")
     args = parser.parse_args(argv)
     repository_root = Path(__file__).resolve().parents[2]
     if args.command == "workbench-analysis":
         import json
         try:
             from .analysis_entry import run
-            result=run(args.workspace,repository_root,verify_only=args.verify_only)
+            result=run(args.workspace,repository_root,verify_only=args.verify_only,ui=args.ui)
             if result is not None:
                 print(json.dumps(result,ensure_ascii=True),flush=True)
         except (ValueError,OSError,RuntimeError,ImportError,sqlite3.Error) as exc:
@@ -96,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "workbench-preview":
         try:
             from .web_local import launch
-            launch(args.workspace,repository_root)
+            launch(args.workspace,repository_root,ui=args.ui)
         except (ValueError,OSError,RuntimeError,ImportError,sqlite3.Error):
             parser.exit(2,"Central local indisponível ou workspace inválido.\n")
         return 0

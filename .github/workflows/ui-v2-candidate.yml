@@ -1,0 +1,106 @@
+name: UI-V2 focused candidate
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/ui-v2-candidate.yml'
+      - 'src/bs_skye_workbench/web_assets/ui-v2/**'
+      - 'src/bs_skye_workbench/web_local.py'
+      - 'src/bs_skye_workbench/analysis_entry.py'
+      - 'src/bs_skye_workbench/__main__.py'
+      - 'scripts/build-op1.py'
+      - 'tests/test_ui_v2.py'
+      - 'tests/test_ui_v2_shell.js'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13.14'
+      - name: Focused UI, HTTP, and existing lot client contracts
+        shell: powershell
+        env:
+          PYTHONPATH: src
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          $ErrorActionPreference='Stop'
+          python -m unittest discover -s tests -p test_ui_v2.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'UI-V2 focused tests failed' }
+          node --check src/bs_skye_workbench/web_assets/ui-v2/shell.js
+          if ($LASTEXITCODE -ne 0) { throw 'UI-V2 JavaScript syntax failed' }
+          node --test tests/test_ui_v2_shell.js tests/test_catalog_lot_ui.js
+          if ($LASTEXITCODE -ne 0) { throw 'UI-V2 client tests failed' }
+      - name: Reproducible isolated candidate with both launchers
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $out=Join-Path $env:RUNNER_TEMP 'ui-v2-package'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $runtime=Join-Path $env:RUNNER_TEMP 'ui-v2-runtime.zip'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://www.python.org/ftp/python/3.13.14/python-3.13.14-embed-amd64.zip' -OutFile $runtime
+          if ((Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash.ToLowerInvariant() -ne '90b4e5b9898b72d744650524bff92377c367f44bd5fbd09e3148656c080ad907') { throw 'Runtime integrity failed' }
+          $a=Join-Path $out 'UI-V2-OP15-candidate.zip'
+          $b=Join-Path $env:RUNNER_TEMP 'ui-v2-repro.zip'
+          foreach ($target in @($a,$b)) {
+            python scripts/build-op1.py --commit $env:GITHUB_SHA --runtime $runtime --output $target --analysis
+            if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+          }
+          $hash=(Get-FileHash -LiteralPath $a -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne (Get-FileHash -LiteralPath $b -Algorithm SHA256).Hash.ToLowerInvariant()) { throw 'Reproducibility failed' }
+          $env:UI_V2_OUT=$out
+          $env:UI_V2_SHA256=$hash
+          @'
+          import importlib.util,json,os,pathlib,subprocess
+          root=pathlib.Path.cwd()
+          out=pathlib.Path(os.environ["UI_V2_OUT"])
+          spec=importlib.util.spec_from_file_location("stage_candidate",root/"scripts"/"stage-analysis-candidate.py")
+          stage=importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(stage)
+          record={"kind":"BS_SKYE_OP1_LOCAL_ANALYSIS","commit":os.environ["GITHUB_SHA"],
+                  "runtime":{"version":"3.13.14","architecture":"amd64","source":"https://www.python.org/downloads/release/python-31314/","sha256":"90b4e5b9898b72d744650524bff92377c367f44bd5fbd09e3148656c080ad907"},
+                  "scope":"ANALYSIS_CANDIDATE_ONLY","status":"CI_PASS_NOT_OPERATIONAL_ACCEPTANCE",
+                  "inner_name":"UI-V2-OP15-candidate.zip","package_sha256":os.environ["UI_V2_SHA256"],
+                  "workflow_run":int(os.environ["GITHUB_RUN_ID"])}
+          source=out/record["inner_name"]
+          parent=pathlib.Path(os.environ["RUNNER_TEMP"])/"ui-v2-installed"
+          parent.mkdir()
+          receipt=stage.stage(source,parent,record)
+          install=pathlib.Path(receipt["application"])
+          assert receipt["workspace"]=="NOT_OPENED" and receipt["no_overwrite"]=="PASS"
+          try:
+              stage.stage(source,parent,record)
+          except stage.release.VerificationError as exc:
+              assert str(exc)=="INSTALL_EXISTS"
+          else:
+              raise AssertionError("Overwrite allowed")
+          assert b"--ui v2" in (install/"INICIAR-UI-V2.cmd").read_bytes()
+          assert b"--ui" not in (install/"INICIAR.cmd").read_bytes()
+          env=os.environ.copy()
+          env["PYTHONPATH"]=str(parent/"missing")
+          env["PATH"]=os.environ["SystemRoot"]+"\\System32;"+os.environ["SystemRoot"]
+          subprocess.run([str(install/"runtime"/"python.exe"),"-B","-c",
+              "import sys,pathlib; from bs_skye_workbench.web_local import ASSETS,UI_V2_ASSETS; import bs_skye_workbench.analysis_entry; p=pathlib.Path(sys.executable).resolve().parents[1]; assert sys.flags.isolated and sys.flags.no_site and sys.version_info[:3]==(3,13,14); assert all(pathlib.Path(x).resolve().is_relative_to(p) for x in sys.path); assets=p/'src/bs_skye_workbench/web_assets'; assert all((assets/n).is_file() for n,m in UI_V2_ASSETS.values()); assert ASSETS['/app.js']==UI_V2_ASSETS['/app.js']; print('UI_V2_EMBEDDED_ASSETS PASS')"],env=env,check=True)
+          subprocess.run([str(install/"runtime"/"python.exe"),"-B","-m","bs_skye_workbench","workbench-analysis","--help"],env=env,check=True)
+          (out/"candidate.json").write_text(json.dumps(record,sort_keys=True,indent=2)+"\n",encoding="ascii")
+          print("UI_V2_CANDIDATE_RECORD "+json.dumps(record,sort_keys=True))
+          print("UI_V2_STAGING PASS; NO_OVERWRITE PASS; WORKSPACE_NOT_OPENED; GENERATION BLOCKED")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate staging failed' }
+          Set-Content -LiteralPath (Join-Path $out 'SHA256.txt') -Encoding ASCII -Value ($hash+'  UI-V2-OP15-candidate.zip')
+          Write-Host ('UI_V2_PACKAGE_REPRODUCIBLE PASS '+$hash)
+      - name: Publish tested code-only candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: UI-V2-OP15-candidate
+          path: ${{ runner.temp }}/ui-v2-package/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
