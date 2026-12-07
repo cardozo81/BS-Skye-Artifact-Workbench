@@ -1,0 +1,69 @@
+# UI-V2 — roteiro único de homologação final de interface (#14)
+
+**Escopo:** interface de análise OP15, não geração operacional nem aceite integral das issues #7–#10.
+**Aplicação candidata:** 924fe05771e731f1abb429b7c7bf4daf33335a67.
+**Baseline funcional:** 9ef33339fd6fb22f32cecde0799ac225a74b0ce1 (OP15 aceito).
+**Aceite do protótipo:** proprietário, 07/12/2026. Aceite da interface funcional ainda não registrado.
+
+A nova apresentação reutiliza exatamente o cliente OP15. Não recriar acervo ou repetir ingestão apenas para homologar visualmente a interface. Não utilizar resultados de CI como aceite humano.
+
+## 1. Preparação — responsabilidade técnica do executor
+
+- Confirmar sucesso do workflow UI-V2 focused candidate para o SHA de aplicação acima, artefato de código e hash interno. Fixar o registro confiável no repositório antes de orientar instalação. Usar exclusivamente o pacote identificado nesse registro. O ZIP de transporte e seu SHA256.txt não são autoridade de integridade.
+- Verificar diff e hashes dos três ativos legados (index.html, style.css, app.js), ausência de alteração dos motores e handlers e preservação do schema v7. As mudanças compartilhadas se limitam à seleção estática no web_local.py, propagação da opção em analysis_entry.py e __main__.py, e launcher adicional no build-op1.py. Os handlers de /api e /upload não mudam.
+- Preservar OP15 e OP3, não sobrescrever instalação existente. Usar staging versionado e manifesto; a extração não abre workspace. CI e staging não provam DACL do computador do operador nem aceite operacional.
+- Antes de abrir a versão candidata com acervo já autorizado, encerrar a sessão e fazer backup privado íntegro conforme [manual operacional](../../operational-analysis.md#atualização-e-backup). Não copiar banco aberto. Abrir apenas o mesmo workspace explícito que se pretende comparar. Nunca iniciar os dois layouts simultaneamente. Não usar o launcher padrão sem confirmar o workspace correspondente.
+- Nenhum arquivo SQL deverá ser executado, alterado ou gerado. Não compartilhar nomes, caminhos, UUIDs, hashes de dados, código SQL, imagens de telas com dados privados ou logs brutos.
+
+## 2. Matriz de equivalência e risco residual
+
+As chamadas e condições abaixo continuam no app.js original; a UI-V2 não implementa outra camada de negócio. Para a lista de consultas e entidades por jornada, ver [matriz UX-01](README.md#3-inventário-de-fronteiras-e-matriz-inicial-de-rastreabilidade). Paridade por compartilhamento é evidência estrutural, não substitui prova de layout ou operação em navegador.
+
+| Jornada e ação | Cliente único / motor | Contrato reutilizado | Evidência técnica / validação final |
+|---|---|---|---|
+| Abrir, alternar, encerrar | inicialização, home, context, lock; Session/LocalServer | status, fixtures, close; raiz / selecionada pelo launcher | test_ui_v2.py: rotas estáticas, token, Origin, Host, CLI; verificar retorno ao legado |
+| Importar ZIP ou ZIP+SQL, cancelar | prepare, fileList, uploadFiles, job; staging/ingestão | upload_reset, upload_check, /upload, ingest, cancel | cliente e handlers intactos; conferir controles de seleção, etapa, duração e falha sem reimportar dados reais |
+| Localizar, selecionar, consultar campos, salvar filtros | catalogBrowse, catalogReview, catalogSelectedFields; web_queries/LotService | catalog_versions, catalog_version, catalog_fields, catalog_selection_fields, saved_filters, lot/filter_save | test_catalog_lot_ui.js e consultas anteriores; conferir seleção e detalhe existente |
+| Inspecionar XML, propriedades, relações, defaults | openView, renderField; CatalogService | items, snapshots, nodes, properties, attributes, literal_piece, text_fragments, relations, fields, field_detail | cliente e motor intactos; observar literal e estados com a mesma versão, não normalizar |
+| Criar, editar, confirmar e revisar lote | createLot, lotDetail, lotSelectionIssue; LotService | lot/create, edit, confirm, revise; lot_list, lot_detail | testes focais de lote e DOM; conferir que ações existem e lote confirmado anterior continua disponível |
+| Analisar a partir de lote confirmado | reviewHome, prepareLotReview; correlação e ingestão | query lot_detail, ingest com revisão exata, upload | abrir uma revisão SQL existente e verificar composição; não criar nova carga real para provar layout |
+| Revisar divergências, diagnóstico, cobertura, alertas | renderReport, renderReviewDetail, openView; correlação/review_plan | report, sql_coverage, definition_coverage, review_reasons, attribute_diagnosis e consultas correlatas | mesma lógica de apresentação e consulta; E07/E08 não promovidos |
+| Verificar fontes, reanalisar, comparar revisões | sourceIntegrityCard, renderReuse, renderComparison | verify_sources, reanalyze, compare_reviews, reuse_options, comparison_options | paridade estrutural; conferir disponibilidade, sem reanálise redundante |
+| Fonte, plano, fila, observações | renderSqlSource, renderConstructionPreview, renderConstructionBatch, renderOperationalReadiness, renderReviewQueue | sql_source, construction_preview, construction_batch, construction_plan, qualification_observations | mesmo motor e render; conferir original/simulado e indicação de bloqueio |
+| Consultar versões e histórico | versionView, catalogHistory, historyView | versions, loads, catalog_history, catalog_attempts, catalog_history_executions | atalhos V2 delegam ao cliente; conferir dados existentes e reabertura |
+| Consultar auditoria | globalAudit, workspaceAudit | audit_overview, workspace_events, executions, audit | mesmo contrato, data São Paulo, operador Windows; conferir acesso e contexto |
+
+Não alegar cobertura maior que a observada. O shell V2 acrescenta atalhos de importação e histórico, menu retrátil, semântica de navegação e rolagem de tabelas. O conteúdo detalhado e os estados são os mesmos componentes oficiais, com tokens visuais V2. Não há novo dashboard de KPIs transversais sem serviço oficial, nem reconstrução pixel a pixel do protótipo. Essas decisões evitam inferências e duplicação; a adequação visual deve ser aceita pelo proprietário.
+
+## 3. Uma única avaliação consolidada no Windows
+
+Usar o candidato **somente após o gate técnico e pin publicado**. Confirmar que a sessão abre sem privilégios administrativos e sem dependências de rede. Com o mesmo acervo autorizado e backup prévio, encerrar o legado antes de iniciar V2. O launcher adicional inicia V2 no workspace padrão; para workspace não padrão, usar o Python embarcado explicitamente com `workbench-analysis --ui v2 --workspace <workspace-autorizado>`. A opção `--ui legacy` (ou omissão de --ui) volta à interface anterior; não abre duas sessões.
+
+Concentrar a avaliação em cinco critérios:
+
+1. **Abertura e coexistência:** interface V2 inicia, apresenta o acervo existente, menu/atalhos e encerramento funcionam; retornar ao legado com os mesmos dados, sem instalação sobreposta ou reimportação.
+2. **Jornada funcional:** localizar uma versão já processada, abrir seus campos/defaults; abrir lote confirmado; consultar revisão SQL existente, fila, fonte/resultado simulado, evidências e histórico/auditoria. Verificar estado explícito de seleção e controles de criação/importação. Não é necessário recriar lotes nem executar nova ingestão real. Se houver lacuna que só possa ser demonstrada por mutação, usar fixture sintética em workspace dedicado, não acervo real.
+3. **Visual e acessibilidade:** nas resoluções-alvo 1366×768 e 1920×1080 quando disponíveis, verificar legibilidade, menu recolhido, navegação por Tab, foco, rolagem de tabelas, formulários, diálogo e código. Testar zoom 125% e 200% onde pertinente. Registrar resolução não disponível como NOT_TESTED. Não declarar conformidade WCAG 2.2 AA sem auditoria.
+4. **Desempenho de apresentação:** comparar no mesmo Windows/navegador e mesmo recorte autorizado, sem concorrência, primeira tela útil, catálogo, filtro e abertura de detalhe. Se medido, usar três repetições alternadas e mediana em ms; distinguir impressão qualitativa de medição. Não inventar P95. Importação/análise e desempenho do motor são a baseline histórica (código intacto), não nova medição V2. Repetir benchmark sintético apenas se houver regressão percebida ou impacto compartilhado. Se não houver medição comparativa, registrar NOT_MEASURED e tratar a pendência de performance para fechamento da issue, não declarar ganho.
+5. **Segurança e gates:** E07 NOT_PROVEN, E08 INDETERMINATE e geração BLOCKED; nenhuma ação real de geração/exportação. Rejeições, originais e histórico preservados. Não tentar contornar controles.
+
+## 4. Retorno sanitizado único
+
+```text
+UI_V2_FINAL
+APPLICATION_COMMIT 924fe05771e731f1abb429b7c7bf4daf33335a67
+PACKAGE_INTEGRITY PASS|FAIL
+VERSIONED_STAGING PASS|FAIL
+WINDOWS_NON_ELEVATED PASS|FAIL
+LEGACY_ROUNDTRIP PASS|FAIL
+FUNCTIONAL_JOURNEY PASS|FAIL
+VISUAL_KEYBOARD PASS|FAIL|NOT_TESTED
+RESOLUTION_1366x768 PASS|FAIL|NOT_TESTED
+RESOLUTION_1920x1080 PASS|FAIL|NOT_TESTED
+PRESENTATION_PERFORMANCE PASS|FAIL|NOT_MEASURED
+GENERATION BLOCKED
+ACCEPTANCE APPROVED|REJECTED|PARTIAL
+LIMITATIONS <somente observações sanitizadas>
+```
+
+Aceite explícito final exige critérios realmente observados, incluindo limitações e comparação de apresentação. Não preencher campos não testados como PASS. Se houver falha crítica, preservar OP15 e devolver apenas etapa e código/descrição sanitizada. Sem homologação integral da geração, sem remoção de legado. Fechar #14 somente após avaliação dos critérios e aceite explícito; #7/#8/#9/#10 continuam independentes.
