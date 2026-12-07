@@ -304,3 +304,5 @@ OP9 fechamento técnico do candidato parcial: CI 47814480680 SUCCESS no commit b
 ## OP10 — testes focais
 
 Testes no laboratório já existente exercitam consulta bidirecional sem leitura de BLOB, cardinalidade reconciliada, limite exato e excedido, inconsistência de chave, estado desconhecido sanitizado, escopo de módulo, fila ligada ao digest, navegação real à prévia e ausência de escrita. O workflow Windows compila JS e constrói candidato de análise separado; não confundir com homologação. Preservar OP3/OP7-R3 e não solicitar nova prova humana dos mecanismos inalterados.
+
+OP10 CI 47816664547 SUCCESS: 120/120 testes focais (três novos), JS PASS, pacote 96 arquivos, reprodução e isolamento PASS; prova sintética 8 scripts/3 modificados/5 preservados. Host elevado: 3 testes de plataforma positivos, 13 skips, não substitui OP7-R3. O lote de staging usa o artefato pinado sem reconstrução e acrescenta prova de encadeamento das consultas no runtime instalado, fixture já existente em memória, sem workspace. Resultados deste lote devem ser consultados separadamente.

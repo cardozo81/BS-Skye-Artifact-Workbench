@@ -81,3 +81,13 @@ Caminhos ilustrativos. O destino novo é BS-Skye-2f520c1c8300; o seletor aceita 
 ## OP10 — roteiro de homologação parcial preparada
 
 Candidato OP10-HOMOLOGATION-PREP-candidate, somente análise. Após verificação de integridade e staging em diretório novo, a eventual homologação agrupada deverá usar workspace dedicado/autorizado, sem substituir OP3. Conferir: catálogo e revisão persistida, inventário e fonte retida, Evidências de qualificação nas duas direções (limites explícitos), plano candidato e fila de conferência, original/resultado simulado, valores protegidos, alertas e histórico. Retornar apenas estados e contagens sanitizadas. Não exigir reimportação para consulta a revisão persistida; backup e encerramento são obrigatórios antes de usar versão candidata com acervo autorizado. Não executar ou exportar SQL. E07/E08 continuam pendentes; não tratar aceite parcial de análise como aceite integral. Nenhuma instalação necessária para desenvolvimento.
+
+### OP10 — pacote fixado e preparação de homologação
+
+CI 47816664547 SUCCESS, aplicação `48f975fb31e6d4cef17a5490e169912cc69ff4e1`, artefato 16058016704, ZIP `OP10-HOMOLOGATION-PREP-candidate.zip`, SHA-256 `f0dd2bdc2c6fbaec2b25c7a77d67cdb20fc9fb5315c387187ea4ffc6213b26d0`. 96 arquivos verificados. Registro `releases/op10-analysis-candidate.json`. O seletor de staging aceita `op10` explicitamente, preserva os pins OP3/OP8/OP9 e não abre workspace.
+
+```powershell
+py -3.13 -B -I scripts/stage-analysis-candidate.py --candidate op10 --package "C:\pasta-privada\arquivo-baixado.zip" --install-parent "C:\pasta-de-codigo-existente"
+```
+
+Caminhos ilustrativos; destino novo BS-Skye-48f975fb31e6. A preparação não exige executar agora, não abre banco nem substitui OP3. A prova de consumo usa ZIP direto e de transporte, e smoke das consultas no Python embarcado com fixture existente em SQLite exclusivamente em memória. A homologação parcial, quando convocada, segue o roteiro acima e não libera geração; a homologação integral depende dos gates críticos #7/#8/#9/#10.

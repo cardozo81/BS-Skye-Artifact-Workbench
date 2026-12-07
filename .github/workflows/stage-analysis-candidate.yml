@@ -10,6 +10,8 @@ on:
       - 'scripts/release-tools.py'
       - 'releases/op8-analysis-candidate.json'
       - 'releases/op9-analysis-candidate.json'
+      - 'releases/op10-analysis-candidate.json'
+      - 'scripts/gate-op6.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -37,9 +39,9 @@ jobs:
       - name: Retrieve exact prior CI artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: OP9-OPERATIONAL-READINESS-candidate
-          path: ${{ runner.temp }}/op9-pinned-artifact
-          run-id: 47814091486
+          name: OP10-HOMOLOGATION-PREP-candidate
+          path: ${{ runner.temp }}/op10-pinned-artifact
+          run-id: 47816664547
           github-token: ${{ github.token }}
       - name: Stage exact candidate from inner and transport ZIP
         shell: powershell
@@ -51,17 +53,17 @@ jobs:
           import json,os,pathlib,subprocess,sys,zipfile
           root=pathlib.Path.cwd()
           tool=root/"scripts"/"stage-analysis-candidate.py"
-          record=json.loads((root/"releases"/"op9-analysis-candidate.json").read_text("utf-8"))
+          record=json.loads((root/"releases"/"op10-analysis-candidate.json").read_text("utf-8"))
           temp=pathlib.Path(os.environ["RUNNER_TEMP"]).resolve()
-          source=temp/"op9-pinned-artifact"/record["inner_name"]
-          base=temp/("OP9 verified code "+chr(231))
+          source=temp/"op10-pinned-artifact"/record["inner_name"]
+          base=temp/("OP10 verified code "+chr(231))
           base.mkdir(exist_ok=False)
           outer=base/"transport.zip"
           with zipfile.ZipFile(outer,"x",compression=zipfile.ZIP_STORED) as z:
               z.write(source,record["inner_name"])
               z.writestr("SHA256.txt","transport metadata is not the trust anchor")
           def stage(path,parent):
-              return subprocess.run([sys.executable,"-B","-I",str(tool),"--candidate","op9","--package",str(path),
+              return subprocess.run([sys.executable,"-B","-I",str(tool),"--candidate","op10","--package",str(path),
                   "--install-parent",str(parent)],capture_output=True,text=True,check=False)
           for kind,path in (("INNER",source),("OUTER",outer)):
               parent=base/kind
@@ -70,17 +72,43 @@ jobs:
               if result.returncode:
                   raise RuntimeError(result.stdout)
               receipt=json.loads(result.stdout)
-              assert receipt["package_sha256"]==record["package_sha256"] and receipt["files"]==95
+              assert receipt["package_sha256"]==record["package_sha256"] and receipt["files"]==96
               assert receipt["transport"]==kind and receipt["workspace"]=="NOT_OPENED"
               install=pathlib.Path(receipt["application"])
               env=os.environ.copy()
               env["PYTHONPATH"]=str(temp/"missing")
               env["PATH"]=os.environ["SystemRoot"]+"\\System32;"+os.environ["SystemRoot"]
               subprocess.run([str(install/"runtime"/"python.exe"),"-B","-c",
-                  "import sys,pathlib; from bs_skye_workbench.analysis_entry import APP_VERSION; import bs_skye_workbench.generation_bundle; assert APP_VERSION=='OP9-OPERATIONAL-READINESS-candidate' and sys.flags.isolated and sys.flags.no_site; root=pathlib.Path(sys.executable).resolve().parents[1]; assert all(pathlib.Path(p).resolve().is_relative_to(root) for p in sys.path)"],env=env,check=True)
+                  "import sys,pathlib; from bs_skye_workbench.analysis_entry import APP_VERSION; import bs_skye_workbench.generation_bundle; assert APP_VERSION=='OP10-HOMOLOGATION-PREP-candidate' and sys.flags.isolated and sys.flags.no_site; root=pathlib.Path(sys.executable).resolve().parents[1]; assert all(pathlib.Path(p).resolve().is_relative_to(root) for p in sys.path)"],env=env,check=True)
+              if kind=="INNER":
+                  # Use the already reviewed fixed fixture with the exact installed
+                  # runtime, not the checkout's application or a real workspace.
+                  smoke = """
+          import json,runpy,sys
+          from bs_skye_workbench.web_local import query
+          lab=runpy.run_path(sys.argv[1])
+          with lab["laboratory"]() as (svc,load,expected):
+              before=svc.db.total_changes
+              def q(view,**extra):
+                  return query(svc.ops,svc.catalog,svc,{"view":view,"mode":"CORRELATION","id":load,**extra})
+              e=q("qualification_observations")
+              p=q("construction_plan")
+              assert e["E07"]["status"]=="NOT_PROVEN" and e["E08"]["status"]=="INDETERMINATE"
+              assert e["E08"]["definition_to_sql"]["observed"]==6
+              assert e["E08"]["sql_to_definition"]["status"]=="QUERY_EXHAUSTED"
+              assert p["review_queue"]["plan_sha256"]==p["plan_sha256"]
+              assert len(p["review_queue"]["rows"])==6
+              row=p["review_queue"]["rows"][0]
+              result=q("construction_preview",script=row["item"],line=row["value_line"] or row["line"])
+              assert result["generation"]=="BLOCKED" and result["status"]=="SIMULATION_ONLY"
+              assert svc.db.total_changes==before and not svc.db.in_transaction
+          print("OP10_INSTALLED_QUERY_CHAIN PASS; SYNTHETIC_MEMORY_ONLY; GENERATION BLOCKED")
+          """
+                  subprocess.run([str(install/"runtime"/"python.exe"),"-B","-I","-c",smoke,
+                                  str(root/"scripts"/"gate-op6.py")],env=env,check=True)
               again=stage(path,parent)
               assert again.returncode==2 and json.loads(again.stdout)["code"]=="INSTALL_EXISTS"
-              print("OP9_PINNED_"+kind+"_STAGING PASS; EMBEDDED_ISOLATION PASS; NO_OVERWRITE PASS")
+              print("OP10_PINNED_"+kind+"_STAGING PASS; EMBEDDED_ISOLATION PASS; NO_OVERWRITE PASS")
           print("WORKSPACE_NOT_OPENED; GENERATION BLOCKED")
           '@ | python -
           if ($LASTEXITCODE -ne 0) { throw 'Pinned distribution staging failed' }

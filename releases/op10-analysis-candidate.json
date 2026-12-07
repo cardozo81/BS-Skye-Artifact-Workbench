@@ -1,0 +1,16 @@
+{
+  "kind": "BS_SKYE_OP1_LOCAL_ANALYSIS",
+  "commit": "48f975fb31e6d4cef17a5490e169912cc69ff4e1",
+  "runtime": {
+    "version": "3.13.14",
+    "architecture": "amd64",
+    "source": "https://www.python.org/downloads/release/python-31314/",
+    "sha256": "90b4e5b9898b72d744650524bff92377c367f44bd5fbd09e3148656c080ad907"
+  },
+  "package_sha256": "f0dd2bdc2c6fbaec2b25c7a77d67cdb20fc9fb5315c387187ea4ffc6213b26d0",
+  "inner_name": "OP10-HOMOLOGATION-PREP-candidate.zip",
+  "artifact_id": 16058016704,
+  "run_id": 47816664547,
+  "scope": "ANALYSIS_CANDIDATE_ONLY",
+  "status": "CI_PASS_NOT_OPERATIONAL_ACCEPTANCE"
+}

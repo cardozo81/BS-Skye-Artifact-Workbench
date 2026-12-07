@@ -14,7 +14,8 @@ import zipfile
 
 ROOT=Path(__file__).resolve().parents[1]
 RECORD=ROOT/"releases"/"op8-analysis-candidate.json"
-RECORDS={"op8":RECORD,"op9":ROOT/"releases"/"op9-analysis-candidate.json"}
+RECORDS={"op8":RECORD,"op9":ROOT/"releases"/"op9-analysis-candidate.json",
+         "op10":ROOT/"releases"/"op10-analysis-candidate.json"}
 spec=importlib.util.spec_from_file_location("release_tools",Path(__file__).with_name("release-tools.py"))
 release=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(release)
