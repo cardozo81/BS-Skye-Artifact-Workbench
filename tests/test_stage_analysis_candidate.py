@@ -34,17 +34,18 @@ def fixture():
 
 class TransportTests(unittest.TestCase):
     def test_explicit_trusted_candidate_records(self):
-        self.assertEqual(set(stage.RECORDS),{"op8","op9","op10","op15","uiv2"})
+        self.assertEqual(set(stage.RECORDS),{"op8","op9","op10","op15","uiv2","uiv2r1"})
         self.assertEqual(stage.RECORDS["op8"],stage.RECORD)
         records=[stage.release.parse_json(stage.RECORDS[key].read_bytes())
-                 for key in ("op8","op9","op10","op15","uiv2")]
+                 for key in ("op8","op9","op10","op15","uiv2","uiv2r1")]
         self.assertEqual(records[0]["inner_name"],"OP8-REVIEWED-BUNDLE-candidate.zip")
         self.assertEqual(records[1]["inner_name"],"OP9-OPERATIONAL-READINESS-candidate.zip")
         self.assertEqual(records[2]["inner_name"],"OP10-HOMOLOGATION-PREP-candidate.zip")
         self.assertEqual(records[3]["inner_name"],"OP15-CATALOG-LOT-candidate.zip")
         self.assertEqual(records[4]["inner_name"],"UI-V2-OP15-candidate.zip")
-        self.assertEqual(len({r["commit"] for r in records}),5)
-        self.assertEqual(len({r["package_sha256"] for r in records}),5)
+        self.assertEqual(records[5]["inner_name"],"UI-V2-OP15-candidate.zip")
+        self.assertEqual(len({r["commit"] for r in records}),6)
+        self.assertEqual(len({r["package_sha256"] for r in records}),6)
         for record in records:
             self.assertEqual(record["scope"],"ANALYSIS_CANDIDATE_ONLY")
             self.assertEqual(record["status"],"CI_PASS_NOT_OPERATIONAL_ACCEPTANCE")

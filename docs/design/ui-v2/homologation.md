@@ -83,3 +83,13 @@ py -3.13 -B -I scripts/stage-analysis-candidate.py --candidate uiv2 --package "C
 ```
 
 O parâmetro package pode indicar ZIP interno ou transporte contendo exatamente o membro esperado. Caminhos ilustrativos; destino versionado `BS-Skye-38ad13caaf59`. Não abrir workspace durante staging. Preservar a versão OP15 anterior. Após encerrar sessão anterior e backup privado, abrir a V2 com o launcher ou workspace explícito conforme seção 3. Retorno ao legado no mesmo candidato ou instalação OP15 preservada. A confirmação final visual/funcional Windows e comparação de performance ainda não foram realizadas.
+
+## 6. Aceite declarado e refinamento R1
+
+O proprietário declarou aceite OK da aplicação instalada 38ad13caaf597ad63f10e81a139182fd31003225 e solicitou conferir fluxo, botões, rótulos e orientação. O aceite informado fica registrado; métricas específicas, resoluções e conformidade de acessibilidade não foram individualmente reportadas. A versão anterior permanece aceita por declaração, sem sobrescrita.
+
+CI 47877469062 SUCCESS; aplicação `3cf97b2aa32f0661d4ef659bc53a0751b6fab367`, artefato 16084918514, ZIP interno `UI-V2-OP15-candidate.zip`, SHA-256 `6f8166642d4ce2632e69265db8cec6b78014509a40800efc767a34d9229287fa`, 104 arquivos. 3 testes Python + 7 JS PASS (4 de shell V2 incluindo os novos casos, 3 de lote OP15); build reproduzível, isolamento, staging, no-overwrite e igualdade exata dos 3 ativos legados com o OP15 PASS. Workspace não aberto. Sem teste de renderização real ou medição comparativa de apresentação nesta onda.
+
+[Pacote R1](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/actions/runs/47877469062/artifacts/16084918514) e [pin](../../../releases/ui-v2-r1-analysis-candidate.json). Usar o seletor explícito `uiv2r1` após atualizar o repositório, mesmo se o nome do ZIP baixado coincidir com o da versão anterior. Instalar em novo diretório; verificar o SHA e receipt. Encerrar a sessão, manter backup privado e informar o mesmo workspace autorizado, conforme seção 3. Não é necessário repetir ingestão, criar lotes reais ou revalidar motores.
+
+Aceite focal do refinamento: navegar da Central ao Catálogo, localizar uma versão, revisar seleção, abrir lote existente e acessar revisão SQL existente; conferir que o botão de diagnóstico geral está destacado, inventário e conferência de fontes são distintos, simulação não sugere geração, guias são curtos e expansíveis e o menu sinaliza corretamente importação/histórico/lotes. Conferir fluidez, teclado e comportamento em tela reduzida no ambiente real. Retornar aceite ou problemas sanitizados. Não declarar testes não executados; nenhuma mudança de regra nem liberação de geração.

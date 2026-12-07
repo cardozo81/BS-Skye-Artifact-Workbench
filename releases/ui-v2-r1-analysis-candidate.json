@@ -1,0 +1,16 @@
+{
+  "kind": "BS_SKYE_OP1_LOCAL_ANALYSIS",
+  "commit": "3cf97b2aa32f0661d4ef659bc53a0751b6fab367",
+  "runtime": {
+    "version": "3.13.14",
+    "architecture": "amd64",
+    "source": "https://www.python.org/downloads/release/python-31314/",
+    "sha256": "90b4e5b9898b72d744650524bff92377c367f44bd5fbd09e3148656c080ad907"
+  },
+  "package_sha256": "6f8166642d4ce2632e69265db8cec6b78014509a40800efc767a34d9229287fa",
+  "inner_name": "UI-V2-OP15-candidate.zip",
+  "artifact_id": 16084918514,
+  "run_id": 47877469062,
+  "scope": "ANALYSIS_CANDIDATE_ONLY",
+  "status": "CI_PASS_NOT_OPERATIONAL_ACCEPTANCE"
+}
