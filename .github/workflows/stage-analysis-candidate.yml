@@ -6,6 +6,8 @@ on:
       - '.github/workflows/stage-analysis-candidate.yml'
       - 'scripts/stage-analysis-candidate.py'
       - 'tests/test_stage_analysis_candidate.py'
+      - 'tests/test_release_tools.py'
+      - 'scripts/release-tools.py'
       - 'releases/op8-analysis-candidate.json'
   workflow_dispatch:
 permissions:

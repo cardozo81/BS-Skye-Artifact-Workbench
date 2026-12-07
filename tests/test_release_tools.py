@@ -76,7 +76,18 @@ class PackageTests(unittest.TestCase):
     def test_unsafe_paths(self):
         for name in ("../x", "a/../x", "/x", "C:x", "a\\x", "a/CON.txt", "a./x"):
             with self.subTest(name=name):
-                self.package(extras=[(name, b"x")])
+                if name == "a\\x":
+                    # Windows ZipInfo normalizes backslashes when writing.
+                    # Inject the literal unsafe name in both ZIP headers,
+                    # preserving length and recomputing the external pin.
+                    self.package(extras=[("a/x", b"x")])
+                    raw=self.path.read_bytes()
+                    self.assertEqual(raw.count(b"a/x"),2)
+                    raw=raw.replace(b"a/x",b"a\\x")
+                    self.path.write_bytes(raw)
+                    self.record["package_sha256"]=hashlib.sha256(raw).hexdigest()
+                else:
+                    self.package(extras=[(name, b"x")])
                 self.reject("MEMBER_NAME")
 
     def test_duplicate_json_keys(self):
