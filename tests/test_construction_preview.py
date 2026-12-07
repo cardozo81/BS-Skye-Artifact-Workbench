@@ -108,3 +108,40 @@ class PreviewIntegrationTests(unittest.TestCase):
         self.assertEqual(data["status"],"PREVIEW_INTEGRITY_OR_ENCODING_FAILED")
         self.assertNotIn("lines",data)
         self.assertEqual(data["generation"],"BLOCKED")
+
+    def test_two_distinct_candidates_preserve_all_blocks_and_lines(self):
+        root2 = "55555555-5555-5555-5555-555555555555"
+        attr2 = "66666666-6666-6666-6666-666666666666"
+        p1 = PRODUCT.replace(b" 0 false &amp; ' ", b"  ")
+        p2 = PRODUCT.replace(ROOT.encode(),root2.encode()).replace(ATTRIBUTE.encode(),attr2.encode())
+        value2 = "\u00a0A\\B\u00a0"
+        p2 = p2.replace(b" 0 false &amp; ' ", value2.encode("utf-8"))
+        ids = [self.version("a.zip",p1),self.version("b.zip",p2)]
+        sql = observed_statement(ROOT,ATTRIBUTE)+observed_statement(root2,attr2)+"SELECT 1;\r\n"
+        load = self.review(ids,sql)
+        item = self.q(load,"review_scripts")[0][0]
+        data = self.q(load,"construction_preview",script=item)
+        self.assertEqual(data["status"],"SIMULATION_ONLY")
+        self.assertEqual(data["totals"]["simulated"],2)
+        self.assertEqual(data["totals"]["with_alerts"],2)
+        self.assertEqual(data["totals"]["alerts"]["LEADING_WHITESPACE"],2)
+        self.assertEqual(data["totals"]["alerts"]["TRAILING_WHITESPACE"],2)
+        rendered = "\n".join("".join(part[1] for part in row[1]) for row in data["lines"])
+        self.assertIn( represent(value2).sql, rendered)
+        self.assertIn("SELECT 1;",rendered)
+        original = self.q(load,"construction_preview",script=item,side="original")
+        self.assertEqual(data["line_count"],original["line_count"])
+        self.assertEqual(data["byte_verification"],"PASS")
+
+    def test_batch_reports_unavailable_source_without_false_success(self):
+        from unittest.mock import patch
+        from bs_skye_workbench.sql_static import SqlUnsupported
+        aid = self.version("product.zip")
+        load = self.review([aid], observed_statement(ROOT,ATTRIBUTE))
+        with patch.object(self.svc,"_retained_bytes",side_effect=SqlUnsupported("SQL_RETAINED_INTEGRITY")):
+            data = self.q(load,"construction_batch")
+        self.assertFalse(data["all_sources_previewed"])
+        self.assertEqual(data["totals"]["previewed"],0)
+        self.assertEqual(data["totals"]["simulated"],0)
+        self.assertIsNone(data["scripts"][0]["totals"])
+        self.assertEqual(data["generation"],"BLOCKED")

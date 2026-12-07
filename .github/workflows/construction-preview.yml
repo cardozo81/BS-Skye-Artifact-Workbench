@@ -7,6 +7,7 @@ on:
       - 'src/bs_skye_workbench/construction_preview.py'
       - 'src/bs_skye_workbench/literal_codec.py'
       - 'src/bs_skye_workbench/correlation.py'
+      - 'src/bs_skye_workbench/analysis_entry.py'
       - 'src/bs_skye_workbench/web_local.py'
       - 'src/bs_skye_workbench/web_assets/app.js'
       - 'tests/test_construction_preview.py'
@@ -41,3 +42,50 @@ jobs:
           node --check src/bs_skye_workbench/web_assets/app.js
           if ($LASTEXITCODE -ne 0) { throw 'JavaScript syntax check failed' }
           Write-Host 'CONSTRUCTION_PREVIEW_SYNTHETIC_PASS; GENERATION BLOCKED'
+      - name: Build and verify isolated candidate
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $out=Join-Path $env:RUNNER_TEMP 'construction-package'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $runtime=Join-Path $env:RUNNER_TEMP 'python-3.13.14-embed-amd64.zip'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://www.python.org/ftp/python/3.13.14/python-3.13.14-embed-amd64.zip' -OutFile $runtime
+          if ((Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash.ToLowerInvariant() -ne '90b4e5b9898b72d744650524bff92377c367f44bd5fbd09e3148656c080ad907') { throw 'Runtime integrity failed' }
+          $first=Join-Path $out 'OP5-CONSTRUCTION-PREVIEW-candidate.zip'
+          $second=Join-Path $env:RUNNER_TEMP 'construction-repro.zip'
+          foreach ($target in @($first,$second)) {
+            python scripts/build-op1.py --commit $env:GITHUB_SHA --runtime $runtime --output $target --analysis
+            if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+          }
+          $hash=(Get-FileHash -LiteralPath $first -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne (Get-FileHash -LiteralPath $second -Algorithm SHA256).Hash.ToLowerInvariant()) { throw 'Reproducibility failed' }
+          Write-Host 'PACKAGE_REPRODUCIBLE PASS'
+          $env:PREVIEW_PACKAGE=$first
+          $env:PREVIEW_SHA256=$hash
+          @'
+          import importlib.util,json,os,pathlib
+          spec=importlib.util.spec_from_file_location("release_tools",pathlib.Path("scripts/release-tools.py"))
+          module=importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          record={"kind":"BS_SKYE_OP1_LOCAL_ANALYSIS","commit":os.environ["GITHUB_SHA"],
+                  "runtime":{"version":"3.13.14","architecture":"amd64","source":"https://www.python.org/downloads/release/python-31314/","sha256":"90b4e5b9898b72d744650524bff92377c367f44bd5fbd09e3148656c080ad907"},
+                  "package_sha256":os.environ["PREVIEW_SHA256"]}
+          print(json.dumps(module.verify_package(pathlib.Path(os.environ["PREVIEW_PACKAGE"]),record),sort_keys=True))
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw 'Package integrity failed' }
+          $install=Join-Path $env:RUNNER_TEMP 'construction-installed'
+          Expand-Archive -LiteralPath $first -DestinationPath $install
+          $env:PYTHONPATH=Join-Path $env:RUNNER_TEMP 'nonexistent'
+          $env:PATH="$env:SystemRoot\System32;$env:SystemRoot"
+          & (Join-Path $install 'runtime\python.exe') -B -c "import sys,pathlib,sqlite3; from bs_skye_workbench.analysis_entry import APP_VERSION; import bs_skye_workbench.construction_preview; root=pathlib.Path(sys.executable).resolve().parents[1]; assert sys.version_info[:3]==(3,13,14) and sys.flags.isolated and sys.flags.no_site and APP_VERSION=='OP5-CONSTRUCTION-PREVIEW-candidate'; assert all(pathlib.Path(p).resolve().is_relative_to(root) for p in sys.path); print('EMBEDDED_ISOLATION PASS')"
+          if ($LASTEXITCODE -ne 0) { throw 'Embedded isolation failed' }
+          Set-Content -LiteralPath (Join-Path $out 'SHA256.txt') -Encoding ASCII -Value ($hash+'  OP5-CONSTRUCTION-PREVIEW-candidate.zip')
+          Write-Host ('CANDIDATE_SHA256 '+$hash)
+      - name: Upload synthetic-tested analysis candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: OP5-CONSTRUCTION-PREVIEW-candidate
+          path: ${{ runner.temp }}/construction-package/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30

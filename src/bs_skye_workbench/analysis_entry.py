@@ -7,7 +7,7 @@ from .persistence.storage import _open_candidate
 from .upload_stage import open_stage
 from .windows import WindowsApi, WindowsControlError
 
-APP_VERSION="OP3-PERFORMANCE-candidate"
+APP_VERSION="OP5-CONSTRUCTION-PREVIEW-candidate"
 
 
 def default_workspace():
