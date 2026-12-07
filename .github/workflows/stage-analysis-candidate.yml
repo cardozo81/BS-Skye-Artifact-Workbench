@@ -129,3 +129,6 @@ jobs:
           $Rejected=(& python @Prepare | ConvertFrom-Json)
           if ($LASTEXITCODE -ne 2 -or $Rejected.code -ne 'INSTALL_FILE_SIZE') { throw 'REUSE_TAMPER_NOT_REJECTED' }
           'OP18_NEW_STAGED PASS; EXISTING_VERIFIED PASS; PORTABLE_COPY PASS; EXTRA_AND_TAMPER_REJECTED PASS; WORKSPACE_NOT_OPENED; GENERATION BLOCKED'
+          # The last native process intentionally returned 2; all rejection assertions passed.
+          # Do not let the Actions PowerShell wrapper propagate that expected exit code.
+          exit 0
