@@ -45,6 +45,62 @@ class GenerationLabTests(unittest.TestCase):
             self.assertEqual(data["review_requirements"],{"simulated_without_alert":1,
                 "simulated_with_alert":2,"maintained_observed":3,"human_review_completed":0,"approval":"NOT_AVAILABLE"})
 
+    def test_operational_readiness_is_sanitized_and_never_qualifies(self):
+        with lab.laboratory() as (svc,load,expected):
+            before = svc.db.total_changes
+            data = query(svc.ops,svc.catalog,svc,{"view":"construction_plan","mode":"CORRELATION","id":load})
+            r = data["operational_readiness"]
+            self.assertEqual(r["scope"],"LOCAL_STATIC_OBSERVATIONS_ONLY")
+            self.assertEqual(r["generation"],"BLOCKED")
+            self.assertEqual(r["flow"]["plan"],"FROZEN_CANDIDATE_ONLY")
+            self.assertEqual(r["flow"]["verification"],"STATIC_BYTES_PASS")
+            self.assertEqual(r["flow"]["approval"],"NOT_AVAILABLE")
+            self.assertEqual(r["flow"]["publication"],"BLOCKED")
+            self.assertEqual(r["evidence"]["E07"]["simulated_changes_complete_plan"],3)
+            self.assertEqual(r["evidence"]["E07"]["confirmed_candidates"],0)
+            self.assertTrue(all(x=="NOT_PROVEN" for x in r["evidence"]["E07"]["required"].values()))
+            self.assertEqual(r["evidence"]["E08"]["status"],"INDETERMINATE")
+            self.assertEqual(r["evidence"]["E08"]["scripts_recorded"],8)
+            self.assertTrue(r["evidence"]["E08"]["complete_static_plan"])
+            self.assertGreater(r["history_counts"]["executions"],0)
+            self.assertGreater(r["history_counts"]["audit_events"],0)
+            serialized=json.dumps(r)
+            self.assertNotIn(data["plan_sha256"],serialized)
+            for row in data["scripts"]:
+                self.assertNotIn(row["name"],serialized)
+            self.assertEqual(svc.db.total_changes,before)
+            self.assertFalse(svc.db.in_transaction)
+
+    def test_operational_readiness_unavailable_plan_has_no_false_pass(self):
+        from bs_skye_workbench.sql_static import SqlUnsupported
+        with lab.laboratory() as (svc,load,expected):
+            before=svc.db.total_changes
+            with patch.object(svc,"_retained_bytes",side_effect=SqlUnsupported("SQL_RETAINED_INTEGRITY")):
+                data=query(svc.ops,svc.catalog,svc,{"view":"construction_plan","mode":"CORRELATION","id":load})
+            r=data["operational_readiness"]
+            self.assertEqual(r["flow"]["plan"],"NOT_AVAILABLE")
+            self.assertEqual(r["flow"]["verification"],"NOT_PROVEN")
+            self.assertIsNone(r["evidence"]["E07"]["simulated_changes_complete_plan"])
+            self.assertFalse(r["evidence"]["E08"]["complete_static_plan"])
+            self.assertEqual(r["generation"],"BLOCKED")
+            self.assertEqual(r["evidence"]["E08"]["status"],"INDETERMINATE")
+            self.assertEqual(svc.db.total_changes,before)
+            with patch("bs_skye_workbench.generation_plan.review_scope",return_value={"inventory":"INVALID"}):
+                invalid=query(svc.ops,svc.catalog,svc,{"view":"construction_plan","mode":"CORRELATION","id":load})
+            self.assertEqual(invalid["operational_readiness"]["flow"]["plan"],"NOT_AVAILABLE")
+            self.assertNotIn("plan_sha256",invalid)
+            self.assertFalse(svc.db.in_transaction)
+
+    def test_operational_projection_does_not_copy_unknown_review_labels(self):
+        from bs_skye_workbench.generation_plan import operational_readiness
+        observed={"definitions":{"SUCCEEDED":1},"sql":{"UNSUPPORTED":1},"blocks":2,
+                  "observed_pairs":0,"observed_shape_reviews":{"private-unexpected-label":2}}
+        data=operational_readiness(observed,None,(0,0))
+        self.assertNotIn("private-unexpected-label",json.dumps(data))
+        self.assertEqual(data["evidence"]["E07"]["recorded_review_counts"]["OTHER_RECORDED_STATES"],2)
+        self.assertEqual(data["flow"]["history"],"NO_RECORDS")
+        self.assertEqual(data["flow"]["verification"],"NOT_PROVEN")
+
     def test_plan_invalid_if_scope_or_source_changes(self):
         from bs_skye_workbench.sql_static import SqlUnsupported
         with lab.laboratory() as (svc,load,expected):

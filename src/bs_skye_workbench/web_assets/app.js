@@ -465,9 +465,27 @@ function constructionName(code){return constructionStatus[code]||code||"—";}
 function constructionSummary(t){
   return pairs([["Blocos observados na simulação",t.blocks],["Alterações simuladas",t.simulated],["Blocos mantidos",t.unchanged],["Blocos com alertas",t.with_alerts],...Object.keys(constructionAlerts).map(k=>[constructionAlerts[k],t.alerts[k]||0])]);
 }
+function renderOperationalReadiness(data,id){
+  const c=card("Fluxo operacional e qualificação"), f=data.flow;
+  const stages=[["Carga","load"],["Correlação","correlation"],["Revisão","review"],["Plano","plan"],["Qualificação","qualification"],["Aprovação específica","approval"],["Construção","construction"],["Verificação","verification"],["Publicação","publication"],["Histórico","history"]];
+  const states={RECORDED:"Registrada",INCOMPLETE:"Incompleta",INDETERMINATE:"Indeterminada",OBSERVATIONS_ONLY:"Observações, sem aprovação",FROZEN_CANDIDATE_ONLY:"Candidato congelado",NOT_AVAILABLE:"Indisponível",E07_E08_REQUIRED:"E07/E08 pendentes",SIMULATION_ONLY:"Somente simulação",NOT_COMPLETE:"Prévia completa indisponível",STATIC_BYTES_PASS:"Bytes estáticos verificados",NOT_PROVEN:"Não comprovado",BLOCKED:"Bloqueada",AVAILABLE:"Disponível",NO_RECORDS:"Sem registros"};
+  c.append(el("p","Etapas observadas nesta consulta; não são uma execução de geração nem autorização de SQL.","warning"),
+    pairs(stages.map(([label,key])=>[label,states[f[key]]||"Indeterminado"])));
+  const e=data.evidence, a=e.E07, b=e.E08;
+  const details=el("details");details.append(el("summary","E07/E08 — evidências e requisitos faltantes"),
+    el("p","As contagens vêm da revisão persistida; somente a prévia completa usa o replay atual. Nenhuma delas prova caso real autorizado ou cobertura bidirecional.","muted"),
+    pairs([["E07","Não comprovado"],["Blocos registrados",a.recorded_blocks],["Pares observados",a.observed_pairs],["Candidatos estruturais registrados",a.recorded_structural_candidates],["Alterações simuladas no plano completo",a.simulated_changes_complete_plan],["Candidatos confirmados",a.confirmed_candidates],
+      ["E08","Indeterminado"],["Definitions registradas / concluídas",b.definitions_recorded+" / "+b.definitions_succeeded],["Scripts registrados",b.scripts_recorded],["Escopo aprovado e cobertura bidirecional","Não comprovados"]]),
+    el("p","Retorno sanitizado para revisão técnica: apenas estados e contagens, sem nomes, identificadores, valores, hashes ou caminhos. Não substitui os comprovantes privados.","muted"),
+    el("pre",JSON.stringify(data,null,2)));
+  c.append(details,pairs([["Execuções registradas",data.history_counts.executions],["Eventos de auditoria",data.history_counts.audit_events]]),
+    btn("Ver execuções",()=>openView("executions",id)),btn("Ver auditoria",()=>openView("audit",id)));
+  return c;
+}
 function renderConstructionBatch(data,id){
   title("Simulação de construção do lote","Consulta transitória, sem exportação, aprovação ou liberação de SQL.");
   $("screen").append(nav(),el("div","Geração BLOCKED · Cobertura INDETERMINATE. A simulação não comprova a identidade semântica nem compatibilidade com o banco ou importador de terceiro.","warning"));
+  if(data.operational_readiness)$("screen").append(renderOperationalReadiness(data.operational_readiness,id));
   if(!data.totals){$("screen").append(el("p",constructionName(data.status),"warning"),btn("← Voltar",goBack));return;}
   const c=card("Inventário e contagens de simulação");
   c.append(pairs([["Scripts no inventário",data.totals.scripts],["Scripts com prévia disponível",data.totals.previewed]]),
@@ -479,10 +497,9 @@ function renderConstructionBatch(data,id){
     p.append(el("p","Impressão digital do escopo, insumos, regras e mudanças observadas nesta consulta. Não é aprovação nem cobertura determinada. Nenhum plano é persistido ou exportado.","warning"),
       pairs([["Regra",data.plan_rule],["SHA-256 do plano",data.plan_sha256],["Gate operacional","E07/E08 pendentes"]]),
       table(["Ordem","Comentados originais","Ativos originais","Marcadores indeterminados","Simulados","Comentados mantidos","Simulados com alerta"],data.construction_counts.map(x=>[x.order,x.original?.commented,x.original?.active,x.original?.unknown,x.simulated,x.commented_maintained,x.with_review_alert]),null));
-    const g=card("Condições para geração operacional"),r=data.readiness;
-    g.append(pairs([["Inventário e bytes",r.byte_inventory],["Identidade semântica","Não confirmada"],["Cobertura","Indeterminada"],["Aprovação específica","Indisponível"],["Publicação","Bloqueada"]]),
-      el("p","Integridade de bytes não substitui identidade nem cobertura. Os números abaixo classificam os blocos comentados observados, não o SQL ativo.","warning"),
-      pairs([["Candidatos confirmados",r.confirmed_candidates],["Blocos registrados",r.recorded_blocks],["Simulados",r.simulated],["Ausência legítima/default vazio",r.legitimate_ignored],["Valor existente protegido",r.existing_value_protected],["Expressões para revisão",r.expression_review],["Não resolvidos/demais",r.unresolved_or_other]]),
+    const g=card("Motivos da construção simulada"),r=data.readiness;
+    g.append(el("p","Os números abaixo classificam os blocos comentados observados na prévia completa, não o SQL ativo.","muted"),
+      pairs([["Ausência legítima/default vazio",r.legitimate_ignored],["Valor existente protegido",r.existing_value_protected],["Expressões para revisão",r.expression_review],["Não resolvidos/demais",r.unresolved_or_other]]),
       table(["Motivo","Blocos"],Object.entries(r.reason_counts).map(([k,v])=>[constructionName(k),v]),null));
     const v=card("Revisão necessária"),rr=data.review_requirements;
     v.append(el("p","Classificação das decisões esperadas, ainda sem autorização. Alertas não equivalem a revisão humana concluída.","warning"),

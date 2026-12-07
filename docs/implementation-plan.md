@@ -188,3 +188,17 @@ Implementar journal de publicação privada, persistência de decisão e revalid
 Aceite OP7-R3 recebido. Implementar lote de alto valor independente de evidência real: núcleo de bundle reutilizável, revisão sintética completa e digest específico, manifesto e relatório por bloco, reconciliação entre journal e histórico v7 com reabertura e recibo idempotente, painel de requisitos de revisão e candidato portátil de análise. Nenhuma validação humana intermediária ou alteração do mecanismo de publicação Windows aceito. E07/E08 permanecem gate da geração real, não da implementação sintética. #7/#8 abertas e #9/#10 pendentes. Não inventar aprovação humana a partir de fixtures nem declarar distribuição integral.
 
 OP8 — complemento de distribuição parcial autorizado: fixar registro e preparar versão de código a partir do candidato CI já publicado. Validar consumo de ZIP interno/externo, manifesto, inventário, hashes extraídos e no-overwrite; verificar runtime no caminho novo. Não reabrir #13 nem fechar #9; não modificar versão aceita ou acervo. Nenhum aceite manual intermediário. Após consolidar este lote, a dependência material para qualificar a geração permanece E07/E08, não a instalação ou repetição de testes sintéticos.
+
+## OP9 — integração operacional somente leitura
+
+Base revalidada d8138d2f484205f138c7b11e7202785c99eff152. Executor único ChatGPT, main. Matriz de lacunas e passagem:
+
+| Frente | Existente na base | Entrega OP9 inicial / limite |
+|---|---|---|
+| A/B | Carga, correlação, revisão e plano em runtime; aprovação, bundle, publicação e reconciliação apenas em laboratório | Projeção única de etapas no plano, inclusive indisponibilidade; nenhum caminho de aprovação/exportação real |
+| C | Prévia paginada original/resultado e relatório por ocorrência | Fluxo com estados separados, evidências sob demanda, acesso ao histórico existente |
+| D | SQLite v7, execuções/auditoria; journal separado aceito em OP7-R3 | Consultar contagens no mesmo snapshot e reutilizar telas; sem DDL ou gravação de aprovação/geração |
+| E | Diagnósticos de identidade prévios, gate E07/E08 | Retorno sanitizado de observações persistidas e replay, critérios ainda não provados; sem reingestão |
+| F/G | OP8 parcial reproduzível e staging versionado | Novo candidato de análise, testes focados e integridade; não é distribuição integral ou aceite final |
+
+#7: falta caso real autorizado coerente e cobertura determinada/completa. #8: falta qualificação e integração/autorização específica de geração real; núcleo sintético não basta. #9: falta pacote do escopo integral e verificação de atualização no escopo liberado. #10: falta aceite integrado do escopo final. Não fechar por CI. Preservar OP3 e publicação OP7-R3; não repetir teste humano enquanto mecanismos homologados estiverem inalterados.

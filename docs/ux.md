@@ -131,3 +131,7 @@ Em Conferir plano candidato, painel Condições para geração operacional disti
 ### OP8 — requisitos de revisão no plano
 
 Em Conferir plano candidato, card Revisão necessária separa alterações simuladas sem/com alerta, blocos observados mantidos e revisões humanas concluídas (zero). A classificação não é uma decisão de operador. Nenhum botão de aprovação ou geração real é habilitado. No bundle de laboratório, review.json identifica as decisões sintéticas por ocorrência/bloco e o relatório vincula linhas e motivo.
+
+## OP9 — fluxo e evidências
+
+Em Conferir plano candidato, apresentar fluxo de carga a histórico, inclusive quando plano completo estiver indisponível. Separar verificação estática de qualificação; aprovação indisponível e publicação bloqueada. Detalhes E07/E08 e retorno sanitizado ficam recolhidos; acesso a execuções e auditoria reutiliza consultas existentes. O relatório de motivos da simulação não duplica os estados do fluxo. Nenhuma ação autoriza SQL ou grava decisão real.

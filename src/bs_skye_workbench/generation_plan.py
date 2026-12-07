@@ -133,6 +133,90 @@ def freeze_plan(service, load):
             db.rollback()
 
 
+def operational_readiness(observed, frozen, history):
+    """Sanitized, non-authorizing projection of observations in one snapshot.
+
+    Never accept qualification or approval from callers, infer coverage
+    from successful replay, or expose raw source fields in this projection.
+    """
+    reviews = observed["observed_shape_reviews"]
+    reasons = ("DEFINITION_NOT_OBSERVED", "DEFINITION_AMBIGUOUS",
+               "DEFINITION_IDENTITY_UNCONFIRMED", "ATTRIBUTE_MISSING_OR_AMBIGUOUS",
+               "BRICK_MISSING_OR_AMBIGUOUS", "BRICK_CONTEXT_MISMATCH",
+               "TEXT_ID_MISMATCH", "DEFAULT_NOT_RESOLVED_NONEMPTY",
+               "DEFAULT_ABSENT_IGNORED", "DEFAULT_EMPTY_IGNORED",
+               "SQL_VALUE_NOT_EMPTY_LITERAL", "GENERATOR_UNCONFIRMED",
+               "STRUCTURAL_CANDIDATE_REVIEW_REQUIRED")
+    counted = {code: reviews.get(code, 0) for code in reasons}
+    counted["OTHER_RECORDED_STATES"] = sum(n for code, n in reviews.items()
+                                          if code not in reasons)
+    definitions = sum(observed["definitions"].values())
+    scripts = sum(observed["sql"].values())
+    complete = frozen is not None
+    # Only the server-generated frozen plan is used for the static count.
+    # No partial preview is presented as a completed plan.
+    simulated = sum(s["changes"] for s in json.loads(frozen.document)["scripts"]) if complete else None
+    return {
+        "scope": "LOCAL_STATIC_OBSERVATIONS_ONLY",
+        "generation": "BLOCKED",
+        "flow": {
+            "load": "RECORDED" if definitions and scripts else "INCOMPLETE",
+            "correlation": "INDETERMINATE",
+            "review": "OBSERVATIONS_ONLY",
+            "plan": "FROZEN_CANDIDATE_ONLY" if complete else "NOT_AVAILABLE",
+            "qualification": "E07_E08_REQUIRED",
+            "approval": "NOT_AVAILABLE",
+            "construction": "SIMULATION_ONLY" if complete else "NOT_COMPLETE",
+            "verification": "STATIC_BYTES_PASS" if complete else "NOT_PROVEN",
+            "publication": "BLOCKED",
+            "history": "AVAILABLE" if history[0] or history[1] else "NO_RECORDS",
+        },
+        "evidence": {
+            "E07": {
+                "status": "NOT_PROVEN",
+                "required": {key: "NOT_PROVEN" for key in (
+                    "authorized_real_case", "exact_unique_root",
+                    "exact_unique_attribute", "brick_context", "text_id",
+                    "revision_provenance", "direct_nonempty_default",
+                    "original_sql_eligible")},
+                "recorded_blocks": observed["blocks"],
+                "observed_pairs": observed["observed_pairs"],
+                "recorded_structural_candidates": counted["STRUCTURAL_CANDIDATE_REVIEW_REQUIRED"],
+                "simulated_changes_complete_plan": simulated,
+                "confirmed_candidates": 0,
+                "recorded_review_counts": counted,
+            },
+            "E08": {
+                "status": "INDETERMINATE",
+                "definitions_recorded": definitions,
+                "definitions_succeeded": observed["definitions"].get("SUCCEEDED", 0),
+                "scripts_recorded": scripts,
+                "scripts_with_limited_or_unsupported_analysis": sum(
+                    observed["sql"].get(state, 0) for state in ("INDETERMINATE", "UNSUPPORTED")),
+                "complete_static_plan": complete,
+                "bidirectional_coverage": "NOT_PROVEN",
+                "approved_scope": "NOT_PROVEN",
+            },
+        },
+        "history_counts": {"executions": history[0], "audit_events": history[1]},
+    }
+
+
 def plan_summary(service, load):
-    summary, _ = freeze_plan(service, load)
-    return summary
+    # Keep evidence, plan and history consistent, including an unavailable
+    # plan. This is a query, not a new execution or an approval record.
+    db = service.db
+    owns = not db.in_transaction
+    if owns:
+        db.execute("BEGIN")
+    try:
+        summary, frozen = freeze_plan(service, load)
+        observed = service.summary(load)
+        history = db.execute("""SELECT
+            (SELECT count(*) FROM executions WHERE load_id=?),
+            (SELECT count(*) FROM audit_events WHERE load_id=?)""", (load, load)).fetchone()
+        summary["operational_readiness"] = operational_readiness(observed, frozen, history)
+        return summary
+    finally:
+        if owns:
+            db.rollback()

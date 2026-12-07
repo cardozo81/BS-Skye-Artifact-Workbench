@@ -63,3 +63,7 @@ py -3.13 -B -I scripts/stage-analysis-candidate.py --package "C:\pasta-privada\a
 ```
 
 Caminhos apenas ilustrativos. O destino deve ser pai local existente, separado do repositório e do workspace. A ferramenta aceita ZIP interno pelo hash fixado ou exatamente um membro de nome esperado em ZIP de transporte (metadados externos não autorizam nada), verifica manifesto, inventário e todos os hashes, extrai em staging e publica por rename Windows sem substituição em `BS-Skye-9338e4b6962e`. Não executa aplicativo, abre banco, importa dados, copia backup ou atualiza workspace. Repetir no mesmo destino é recusado; preservar a instalação anterior. Se for necessário abrir a nova versão no acervo real, aplicar o procedimento de backup/encerramento já documentado; o PASS da ferramenta não é aceite funcional. Não há necessidade de executar esta ferramenta agora para continuar o desenvolvimento.
+
+## OP9 — prontidão operacional candidata
+
+A versão OP9-OPERATIONAL-READINESS-candidate apresenta fluxo e observações E07/E08 no plano, inclusive quando indisponível. A consulta não cria execução, grava decisão ou publica SQL; os links de histórico abrem dados existentes. Candidato de análise separado, geração BLOCKED, cobertura INDETERMINATE. Não substituir baseline OP3 nem instalar antes de verificar o pacote e registrar a evidência CI. Nenhuma reimportação necessária para desenvolver.

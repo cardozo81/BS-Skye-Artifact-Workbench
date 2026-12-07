@@ -113,3 +113,7 @@ MySQL 8.0 Reference Manual §§11.1.1, 11.1.4 e 12.3.6, documentação oficial: 
 
 A prévia usa replay das fontes retidas, os mesmos papéis e correlator, e verifica bytes. Candidato estrutural não é confirmação. Geração e cobertura permanecem BLOCKED e INDETERMINATE. Sem novo caso real, não repetir diagnósticos anteriores. E07/E08 permanecem gate humano crítico; incompatibilidade comprovada do fornecedor deve bloquear representação afetada.
 
+
+## OP9 — evidência observacional no runtime
+
+Na revisão persistida, abrir Simular construção do lote > Conferir plano candidato > E07/E08 — evidências e requisitos faltantes. O JSON sanitizado distingue estados registrados, pares observados, candidatos estruturais registrados e alterações simuladas no plano completo (null se indisponível). Os estados do checklist E07 são NOT_PROVEN no runtime atual; E08 permanece INDETERMINATE independentemente da completude do replay. As contagens não representam prova autorizada, não fazem nova busca no acervo e não substituem os comprovantes locais. A saída não inclui identificadores, valores, hashes, nomes ou caminhos; categorias desconhecidas são agregadas. Não qualificar por envio desse JSON.
