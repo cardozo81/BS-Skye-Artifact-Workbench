@@ -38,6 +38,14 @@ class PreparationTests(unittest.TestCase):
         with self.assertRaisesRegex(prep.release.VerificationError, "DOWNLOAD_NO_PIN_MATCH"):
             prep.select_package(self.download, self.record)
 
+    @unittest.skipUnless(os.name == "nt", "Windows local source policy")
+    def test_unc_refused_before_source_access(self):
+        path = Path(r"\\server.invalid\share\candidate.zip")
+        with patch.object(prep, "safe_stat") as probe:
+            with self.assertRaisesRegex(prep.release.VerificationError, "PACKAGE_PATH"):
+                prep.source_file(path)
+            probe.assert_not_called()
+
     def test_no_match_and_bounded_count(self):
         with self.assertRaisesRegex(prep.release.VerificationError, "DOWNLOAD_NOT_FOUND"):
             prep.select_package(self.download, self.record)

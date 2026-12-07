@@ -27,18 +27,26 @@ def safe_stat(path):
     return info
 
 
+def local_absolute(path, code):
+    require(path.is_absolute() and ".." not in path.parts, code)
+    if os.name == "nt":
+        require(re.fullmatch(r"[A-Za-z]:", path.drive) is not None, code)
+        require(stage.ctypes.windll.kernel32.GetDriveTypeW(str(path.anchor)) == 3,
+                "SOURCE_VOLUME")
+
+
 def source_file(path):
-    require(path.is_absolute(), "PACKAGE_PATH")
-    require(stat.S_ISREG(safe_stat(path).st_mode), "PACKAGE_NOT_FILE")
-    for parent in path.parents:
+    local_absolute(path, "PACKAGE_PATH")
+    for parent in reversed(path.parents):
         require(stat.S_ISDIR(safe_stat(parent).st_mode), "PACKAGE_PARENT")
+    require(stat.S_ISREG(safe_stat(path).st_mode), "PACKAGE_NOT_FILE")
     return path
 
 
 def select_package(directory, record):
     """Only the expected browser download names, never recursively search arbitrary ZIPs."""
-    require(directory.is_absolute(), "DOWNLOAD_DIRECTORY")
-    for parent in (directory, *directory.parents):
+    local_absolute(directory, "DOWNLOAD_DIRECTORY")
+    for parent in (*reversed(directory.parents), directory):
         require(stat.S_ISDIR(safe_stat(parent).st_mode), "DOWNLOAD_DIRECTORY")
     stem = PurePosixPath(record["inner_name"]).stem
     pattern = re.compile(re.escape(stem) + r"(?: \([0-9]{1,4}\))?\.zip", re.IGNORECASE)
