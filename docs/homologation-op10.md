@@ -81,3 +81,7 @@ Geração: BLOCKED
 ```
 
 Para cada item E07/E08: PASS/FAIL/UNKNOWN com evidência autorizada local. Números desconhecidos permanecem UNKNOWN; não preencher zeros fictícios. Após retorno, avaliar a evidência efetiva e a decisão do proprietário antes de integrar autoridade operacional. Não publicar dados reais, não executar SQL, não fechar #7/#8/#9/#10 pela simples entrega deste roteiro.
+
+## Evidência da entrega do handoff
+
+[CI 47819741689](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/actions/runs/47819741689) SUCCESS: 6/6 testes focais de orquestração com mocks, sem sessão real, no commit `c168c934829627c2c227e3c64548f5b048068554`. O roteiro e pacote estão disponíveis para homologação parcial, não aceitos. A validação humana agrupada permanece necessária; E07/E08 não foram promovidos. Não repetir testes sintéticos já aprovados.

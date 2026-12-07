@@ -312,3 +312,5 @@ OP10 fechamento do candidato de análise: CI 47817190101 SUCCESS em f58294813a4a
 ## OP11-H — orquestração de entrega
 
 Testar somente o novo handoff: ausência de lançamento implícito, workspace novo, pré-condições de host/argumentos, recusa de pai de instalação existente, recusa de staging/recibo divergente e falha de sessão sem aceite. Mocks isolados para host/staging/processo, sem execução de aplicação ou abertura de workspace real; não substituem a prova CI OP10 já registrada ou a sessão humana. Nenhum novo build, teste de DACL ou benchmark. Roteiro em docs/homologation-op10.md.
+
+OP11-H CI 47819741689 SUCCESS no commit c168c934829627c2c227e3c64548f5b048068554: 6/6 testes focais de orquestração, HANDOFF_ORCHESTRATION PASS; NO_REAL_WORKSPACE; GENERATION BLOCKED. Somados aos 143 testes OP10 já registrados, 149 positivos nas duas entregas; não é nova regressão integral. Host/staging/processo simulados nos seis testes; a sessão humana real permanece pendente. Nenhum novo build, runtime, schema, controle de segurança ou evidência E07/E08.
