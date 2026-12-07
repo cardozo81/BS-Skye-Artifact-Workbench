@@ -60,3 +60,7 @@ O gate OP1 e visual foram aprovados em 27c8588ed3b55eab810438eff416271bc7626c5a.
 ## Fechamento OP2-FINAL
 
 O procedimento `scripts/accept-op1-perf-remaining.ps1` executa exclusivamente a pendência sintética de desempenho/capacidade e a prova de seleção MOTW no navegador. Compara a baseline histórica à versão funcional aceita e usa workspaces temporários dedicados. Não reinstala, não reabre dados reais e não repete a regressão já aceita. Não confundir PASS automático do benchmark com aceite manual de desempenho ou liberação de geração. Ver docs/development.md e docs/decisions.md.
+
+## Candidato de análise OP8
+
+A OP8 consolida núcleo de bundle revisado e reconciliação sintética com histórico v7; geração operacional continua bloqueada. O candidato de análise foi construído no SHA `9338e4b6962e0bb06680d48a911ec34303fa5a48`, CI 47809684319. Consulte `releases/op8-analysis-candidate.json` e o [manual operacional](docs/operational-analysis.md) para consumo offline e versionado. O registro OP3 aceito permanece independente; nenhum upgrade obrigatório, nenhuma qualificação operacional por CI.

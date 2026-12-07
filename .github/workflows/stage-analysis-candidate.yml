@@ -1,0 +1,83 @@
+name: Pinned analysis candidate consumption
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/stage-analysis-candidate.yml'
+      - 'scripts/stage-analysis-candidate.py'
+      - 'tests/test_stage_analysis_candidate.py'
+      - 'releases/op8-analysis-candidate.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  stage:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13.14'
+      - name: Focused offline staging tests
+        shell: powershell
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          python -m unittest discover -s tests -p test_stage_analysis_candidate.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate staging tests failed' }
+          python -m unittest discover -s tests -p test_release_tools.py
+          if ($LASTEXITCODE -ne 0) { throw 'Accepted release tools regression failed' }
+      - name: Retrieve exact prior CI artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: OP8-REVIEWED-BUNDLE-candidate
+          path: ${{ runner.temp }}/op8-pinned-artifact
+          run-id: 47809684319
+          github-token: ${{ github.token }}
+      - name: Stage exact candidate from inner and transport ZIP
+        shell: powershell
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          $ErrorActionPreference='Stop'
+          @'
+          import json,os,pathlib,subprocess,sys,zipfile
+          root=pathlib.Path.cwd()
+          tool=root/"scripts"/"stage-analysis-candidate.py"
+          record=json.loads((root/"releases"/"op8-analysis-candidate.json").read_text("utf-8"))
+          temp=pathlib.Path(os.environ["RUNNER_TEMP"]).resolve()
+          source=temp/"op8-pinned-artifact"/record["inner_name"]
+          base=temp/("OP8 verified code "+chr(231))
+          base.mkdir(exist_ok=False)
+          outer=base/"transport.zip"
+          with zipfile.ZipFile(outer,"x",compression=zipfile.ZIP_STORED) as z:
+              z.write(source,record["inner_name"])
+              z.writestr("SHA256.txt","transport metadata is not the trust anchor")
+          def stage(path,parent):
+              return subprocess.run([sys.executable,"-B","-I",str(tool),"--package",str(path),
+                  "--install-parent",str(parent)],capture_output=True,text=True,check=False)
+          for kind,path in (("INNER",source),("OUTER",outer)):
+              parent=base/kind
+              parent.mkdir()
+              result=stage(path,parent)
+              if result.returncode:
+                  raise RuntimeError(result.stdout)
+              receipt=json.loads(result.stdout)
+              assert receipt["package_sha256"]==record["package_sha256"] and receipt["files"]==95
+              assert receipt["transport"]==kind and receipt["workspace"]=="NOT_OPENED"
+              install=pathlib.Path(receipt["application"])
+              env=os.environ.copy()
+              env["PYTHONPATH"]=str(temp/"missing")
+              env["PATH"]=os.environ["SystemRoot"]+"\\System32;"+os.environ["SystemRoot"]
+              subprocess.run([str(install/"runtime"/"python.exe"),"-B","-c",
+                  "import sys,pathlib; from bs_skye_workbench.analysis_entry import APP_VERSION; import bs_skye_workbench.generation_bundle; assert APP_VERSION=='OP8-REVIEWED-BUNDLE-candidate' and sys.flags.isolated and sys.flags.no_site; root=pathlib.Path(sys.executable).resolve().parents[1]; assert all(pathlib.Path(p).resolve().is_relative_to(root) for p in sys.path)"],env=env,check=True)
+              again=stage(path,parent)
+              assert again.returncode==2 and json.loads(again.stdout)["code"]=="INSTALL_EXISTS"
+              print("OP8_PINNED_"+kind+"_STAGING PASS; EMBEDDED_ISOLATION PASS; NO_OVERWRITE PASS")
+          print("WORKSPACE_NOT_OPENED; GENERATION BLOCKED")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned distribution staging failed' }

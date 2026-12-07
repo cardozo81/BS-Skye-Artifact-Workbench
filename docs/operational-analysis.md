@@ -53,3 +53,13 @@ Candidato OP7-RECOVERABLE-GENERATION-candidate mantém análise v7 e acrescenta 
 ## OP8 — candidato de análise e bundle revisado
 
 OP7-R3: publicação privada isolada homologada localmente. OP8-REVIEWED-BUNDLE-candidate acrescenta classificação dos requisitos de revisão e núcleo interno de bundle; permanece schema v7 e geração BLOCKED. A demonstração separada OP8-SYNTHETIC-REVIEWED-BUNDLE contém somente fixtures artificiais, review.json vinculado ao digest do plano, relatório, manifesto e auditoria; não executar seus SQL nem usar como arquivo de negócio. Nenhuma instalação ou reimportação obrigatória. A versão homologada OP3 é preservada.
+
+### Consumo seguro opcional do candidato OP8
+
+O registro fixo `releases/op8-analysis-candidate.json` identifica exclusivamente o ZIP de análise candidato OP8, SHA de construção `9338e4b6962e0bb06680d48a911ec34303fa5a48`, artefato 16053749672/CI 47809684319, hash interno `c8540ca47cb35a155e557cdda43038d5ca9f8199f676d0b89a7e3f26e1dbe119`. Não é a baseline OP3. A partir do repositório confiável atualizado, em Windows PowerShell não elevado/Python 3.13:
+
+```powershell
+py -3.13 -B -I scripts/stage-analysis-candidate.py --package "C:\pasta-privada\arquivo-baixado.zip" --install-parent "C:\pasta-de-codigo-existente"
+```
+
+Caminhos apenas ilustrativos. O destino deve ser pai local existente, separado do repositório e do workspace. A ferramenta aceita ZIP interno pelo hash fixado ou exatamente um membro de nome esperado em ZIP de transporte (metadados externos não autorizam nada), verifica manifesto, inventário e todos os hashes, extrai em staging e publica por rename Windows sem substituição em `BS-Skye-9338e4b6962e`. Não executa aplicativo, abre banco, importa dados, copia backup ou atualiza workspace. Repetir no mesmo destino é recusado; preservar a instalação anterior. Se for necessário abrir a nova versão no acervo real, aplicar o procedimento de backup/encerramento já documentado; o PASS da ferramenta não é aceite funcional. Não há necessidade de executar esta ferramenta agora para continuar o desenvolvimento.
