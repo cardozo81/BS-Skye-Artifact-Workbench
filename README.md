@@ -4,6 +4,8 @@ Bancada local de engenharia para catalogar Definitions e correlacioná-las estat
 
 ## Estado atual
 
+**OP15 — versão de análise funcional aceita pelo proprietário em 07/12/2026:** `OP15-CATALOG-LOT-candidate`, aplicação `9ef33339fd6fb22f32cecde0799ac225a74b0ce1`. Criação de lote de Definitions confirmada; demais itens OP10 previamente aprovados. Instalação Windows reportada PASS, 97 arquivos, no-overwrite PASS; geração BLOCKED. [Pacote fixado OP15](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/actions/runs/47844226087/artifacts/16070358122), [registro de integridade](releases/op15-analysis-candidate.json), [manual de utilização](docs/operational-analysis.md#op15--utilização-da-versão-de-análise-aceita-07122026) e [aceite parcial](docs/homologation-op10.md). Não reinstalar se já instalado; preservar OP3. Não equivale a aceite integral ou liberação de geração.
+
 **OP3-PERFORMANCE-candidate** (`d3465328b9af9ea409a22d1c60220401692b645c`) é a baseline aceita de análise local Windows: schema v7, desempenho e MOTW aprovados em 06/12/2026. O nome interno do pacote é preservado para não modificar os bytes homologados. Consulte o [manual operacional](docs/operational-analysis.md) para atualização não destrutiva. Geração bloqueada.
 
 **Candidato OP10 para preparação de homologação parcial de análise:** `OP10-HOMOLOGATION-PREP-candidate` (`48f975fb31e6d4cef17a5490e169912cc69ff4e1`), CI 47816664547 SUCCESS; dossiê bidirecional delimitado e fila de conferência. Registro `releases/op10-analysis-candidate.json`. Nenhuma aprovação ou publicação operacional; E07/E08 continuam pendentes. OP3 segue homologada.
@@ -18,7 +20,9 @@ Bancada local de engenharia para catalogar Definitions e correlacioná-las estat
 | #12 | Aceite parcial concluído: funcional, capacidade, desempenho e MOTW |
 | #7 | Construção estática MySQL 8.x candidata; par real coerente, cobertura e qualificação operacional pendentes |
 | #8 | Fundamentos de simulação permitidos; geração operacional bloqueada por #7 |
-| #9 e #10 | Dependem da entrega integral |
+| #9 e #10 | Abertas: distribuição e aceite integrais; escopo de análise OP10+OP15 aceito funcionalmente |
+| #14 | Backlog bloqueado: ativação explícita e maturidade |
+| #15 | Aceite focal declarado; criação de lote de Definitions disponível e funcionando |
 
 Use o [manual operacional](docs/operational-analysis.md) para análise local, e [desenvolvimento e testes](docs/development.md) para os gates. Nenhum SQL é executado, alterado ou gerado; não há confirmação de candidatos reais. Dados privados permanecem exclusivamente locais.
 
