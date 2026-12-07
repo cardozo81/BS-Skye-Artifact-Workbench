@@ -270,6 +270,11 @@ class Session:
                                 result=lots.revise(request.get("id"))
                             else:
                                 raise ValueError("Operação inválida.")
+                        elif request["op"]=="controlled_memory_check":
+                            if not self.released:
+                                raise SelectionError("Conferência controlada indisponível.")
+                            from .controlled_memory import run_controlled_check
+                            result=run_controlled_check(correlation,request)
                         elif request["op"]=="verify_sources":
                             from .source_preflight import run_audited_verification, VerificationCancelled
                             load_id=identifier(request.get("id"))
@@ -551,7 +556,12 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Finalize ou cancele a operação antes de sair.")
                 self.server.closing=True
                 value={"ok":True}
-            elif op in ("ingest","query","lot","reanalyze","verify_sources"):
+            elif op in ("ingest","query","lot","reanalyze","verify_sources","controlled_memory_check"):
+                if op=="controlled_memory_check":
+                    if not getattr(session,"released",False):
+                        raise ValueError("Operação indisponível.")
+                    from .controlled_memory import validate_request
+                    validate_request(req)
                 if op=="verify_sources":
                     identifier(req.get("id"))
                 if op=="reanalyze" and not getattr(session,"released",False):

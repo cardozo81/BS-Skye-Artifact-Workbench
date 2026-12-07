@@ -25,6 +25,7 @@ function harness(){
       closest(s){for(let n=this;n;n=n.parent)if(match(n,s))return n;return null;},
       addEventListener:(k,f)=>handlers[k]=f,focus:()=>calls.push("focus:"+id),
       append(...ns){for(const n of ns){n.detach();n.parent=this;this.nodes.push(n);}},
+      replaceChildren(...ns){for(const n of [...this.nodes])n.detach();this.append(...ns);},
       prepend(...ns){for(const n of ns.reverse()){n.detach();n.parent=this;this.nodes.unshift(n);}},
       detach(){if(this.parent){this.parent.nodes.splice(this.parent.nodes.indexOf(this),1);this.parent=null;}},
       after(n){n.detach();n.parent=this.parent;this.parent.nodes.splice(this.parent.nodes.indexOf(this)+1,0,n);},
@@ -35,7 +36,9 @@ function harness(){
   }
   class Observer{constructor(fn){this.fn=fn;observers.push(this);}observe(){}}
   const ctx=vm.createContext({document:{getElementById:element,createElement:t=>element(null,t,"")},MutationObserver:Observer,
-    busy:false,closed:false,mode:null,area:"home",current:null,catalogFocus:1,
+    busy:false,closed:false,released:false,mode:null,area:"home",current:null,catalogFocus:1,
+    constructionName:x=>x,constructionAlerts:{},
+    btn:(label,fn)=>{const b=element(null,"button",label);b.addEventListener("click",fn);return b;},
     prepare:()=>calls.push("prepare"),catalogHistory:()=>calls.push("catalogHistory"),
     historyView:()=>calls.push("historyView"),fail:e=>{throw e;},
     renderConstructionBatch:()=>calls.push("construction-render"),
@@ -143,4 +146,33 @@ test("OP16 renders sanitized outcome without replacing legacy renderer or promot
   assert.equal(data.construction_outcome.generation,"BLOCKED");
   assert.equal(data.evidence.E08.status,"INDETERMINATE");
   assert.equal(data.private,undefined);
+});
+
+
+test("OP17 requires every explicit acknowledgement, sends bound digest, no generation command",async()=>{
+  const {screen,render,ctx}=harness();
+  ctx.released=true;
+  render("Simulação de construção do lote","Consulta transitória.","module","construction_plan");
+  const requests=[];
+  ctx.job=async req=>{
+    requests.push(req);
+    return {scope:"BS_SKYE_CONTROLLED_MEMORY_CHECK_ONLY",status:"BYTES_VERIFIED_NOT_QUALIFIED",
+      scripts:1,changed_scripts:0,preserved_scripts:1,reviewed_blocks_declared:1,byte_verification:"PASS",
+      E07:"NOT_PROVEN",E08:"INDETERMINATE",approval:"NOT_AVAILABLE",publication:"NOT_ATTEMPTED",generation:"BLOCKED"};
+  };
+  ctx.renderConstructionBatch({construction_outcome:{status:"ZERO_CHANGES_OBSERVED"},plan_status:"FROZEN_CANDIDATE_ONLY",
+    plan_sha256:"a".repeat(64),scripts:[{order:1,name:"fixture.sql"}],
+    review_queue:{rows:[{script_order:1,ordinal:1,line:1,reason:"DEFAULT_EMPTY_IGNORED",review_action:"REVIEW_KEEP",alerts:[]}]}},1);
+  const c=screen.nodes.at(-1);
+  const inputs=c.nodes.flatMap(n=>n.tag==="details"?n.nodes.filter(x=>x.tag==="label").map(x=>x.nodes[0]):n.tag==="label"?[n.nodes[0]]:[]);
+  const button=c.nodes.find(n=>n.tag==="button");
+  assert.equal(inputs.length,3);assert.equal(button.disabled,true);
+  for(const input of inputs.slice(0,2)){input.checked=true;input.handlers.change();}
+  assert.equal(button.disabled,true);
+  await button.handlers.click();assert.equal(requests.length,0);
+  inputs[2].checked=true;inputs[2].handlers.change();assert.equal(button.disabled,false);
+  await button.handlers.click();
+  assert.deepEqual(JSON.parse(JSON.stringify(requests[0])),{op:"controlled_memory_check",id:1,plan_sha256:"a".repeat(64),script_orders:[1],block_orders:[1],confirmed:true});
+  const support=c.nodes.at(-1).nodes[2].nodes[1];
+  assert.equal(JSON.parse(support.textContent).generation,"BLOCKED");
 });

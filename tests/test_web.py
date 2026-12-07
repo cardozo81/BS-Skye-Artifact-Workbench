@@ -186,6 +186,24 @@ class HttpContracts(unittest.TestCase):
         self.assertEqual(json.loads(payload),{"job":7})
         session.submit.assert_called_once_with({"op":"verify_sources","id":1})
 
+    def test_controlled_check_only_released_session_and_strict_request(self):
+        from unittest.mock import Mock
+        session=self.server.session
+        session.submit=Mock(return_value=7)
+        headers={"Content-Type":"application/json","Origin":"http://"+self.server.host,
+                 "Authorization":"Bearer "+self.server.token}
+        req={"op":"controlled_memory_check","id":1,"plan_sha256":"a"*64,
+             "script_orders":[1],"block_orders":[],"confirmed":True}
+        self.assertEqual(self.call("POST","/api",json.dumps(req),headers)[0],400)
+        session.released=True
+        for bad in ({**req,"confirmed":False},{**req,"script_orders":[True]},{**req,"generation":"ALLOWED"}):
+            self.assertEqual(self.call("POST","/api",json.dumps(bad),headers)[0],400)
+        self.assertEqual(self.call("POST","/api",json.dumps(req),{**headers,"Authorization":"Bearer bad"})[0],403)
+        session.submit.assert_not_called()
+        self.assertEqual(self.call("POST","/api",json.dumps(req),headers)[0],200)
+        session.submit.assert_called_once_with(req)
+        self.assertEqual(self.call("POST","/api",json.dumps({"op":"generate"}),headers)[0],400)
+
 
 class FunctionalQueries(unittest.TestCase):
     def setUp(self):

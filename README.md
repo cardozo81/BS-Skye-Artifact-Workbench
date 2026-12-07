@@ -246,3 +246,6 @@ O destino é BS-Skye-0fc8c47cb9a0 sob o pai indicado. Exigir PASS, no_overwrite 
 
 OP16 não libera exportação real. O núcleo do pacote foi testado nos dois cenários, mas E07/E08 e a integração de autoridade de geração real continuam pendentes. Nenhum caso sintético prova a semântica do fornecedor. Preservar R1 e pins anteriores; #7–#10 permanecem abertas.
 
+## OP17 — conferência controlada na aplicação principal
+
+Candidato em qualificação técnica, não substituir OP16/R1 antes de fixação e verificação do pacote. Em UI-V2, abra a revisão SQL já existente → **Conferir plano e qualificação** → **Homologação controlada — conferência integral em memória**. Confira primeiro todos os originais e resultados e os alertas; marque os scripts e blocos efetivamente conferidos e a declaração de escopo. O aplicativo vincula internamente a conferência ao plano, recompõe e verifica o ZIP completo em RAM, sem gravação, acesso ou download de SQL, inclusive com zero ajustes. Se a revisão mudar, reabra o plano. A conclusão BYTES_VERIFIED_NOT_QUALIFIED registra apenas a conferência no histórico; E07 NOT_PROVEN, E08 INDETERMINATE, geração BLOCKED. Não executar SQL. Para suporte, compartilhar apenas o resultado sanitizado, jamais dados/identidades/hashes privados. A autorização real e publicação exigem o gate de evidências. Não repetir o laboratório OP16 já aceito.

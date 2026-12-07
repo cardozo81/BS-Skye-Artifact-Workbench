@@ -1,4 +1,5 @@
-"""Pure, internal reviewed-bundle kernel. OP8 outputs are synthetic only.
+"""Pure reviewed-bundle kernel. Only the synthetic protocol returns archive members.
+The controlled protocol verifies a transient archive and returns counts only.
 
 No authorization endpoint, filesystem operation, SQL execution or claim of
 semantic coverage. The qualification gate is deliberately outside this kernel.
@@ -14,6 +15,7 @@ from .generation_plan import canonical, digest, FrozenPlan
 from .timekeeping import format_utc
 
 KIND = "BS_SKYE_OP6_SYNTHETIC_ONLY"
+CONTROLLED_KIND = "BS_SKYE_CONTROLLED_MEMORY_CHECK_ONLY"
 MAX_ARCHIVE_BYTES = 128 * 1024**2
 
 
@@ -33,8 +35,11 @@ class ReviewedPlan:
         return digest(self.document)
 
 
-def required_decisions(plan):
+def _required_decisions(plan, kind):
     """All recorded blocks, in script/block order; no implicit accept or exclusion."""
+    require(kind in (KIND, CONTROLLED_KIND), "BUNDLE_SCOPE")
+    alert = "ACKNOWLEDGE_ALERT_SYNTHETIC" if kind == KIND else "ACKNOWLEDGE_ALERT_PREVIEW_ONLY"
+    change = "ACCEPT_SIMULATION" if kind == KIND else "REVIEW_SIMULATION_ONLY"
     require(type(plan) is FrozenPlan,"BUNDLE_PLAN_TYPE")
     doc=json.loads(plan.document)
     require(doc["generation"]=="BLOCKED" and doc["coverage"]=="INDETERMINATE","BUNDLE_SCOPE")
@@ -47,39 +52,57 @@ def required_decisions(plan):
             seen.add(key)
             state=block["state"]
             require(state in ("SIMULATED","UNCHANGED"),"BUNDLE_BLOCK_STATE")
-            decision=("ACKNOWLEDGE_ALERT_SYNTHETIC" if block["alerts"] or block.get("lexical_review")
-                      else "ACCEPT_SIMULATION") if state=="SIMULATED" else "KEEP"
+            decision=(alert if block["alerts"] or block.get("lexical_review")
+                      else change) if state=="SIMULATED" else "KEEP"
             rows.append((*key,decision))
     return tuple(rows)
 
 
-def review(plan, decisions):
+def required_decisions(plan):
+    return _required_decisions(plan, KIND)
+
+
+def _review(plan, decisions, kind):
     """Exact decision set; rejection/missing acknowledgement invalidates the whole plan.
 
-    These decisions describe the synthetic proof, never a human authorization.
+    These decisions describe a bounded check, never operational authorization.
     A changed choice requires recomputing a plan, not editing its patch list.
     """
-    require(type(decisions) is tuple and decisions==required_decisions(plan),"BUNDLE_REVIEW_INCOMPLETE")
-    body=canonical({"kind":KIND,"plan_sha256":plan.fingerprint,"decisions":decisions})
+    require(type(decisions) is tuple and decisions==_required_decisions(plan,kind),"BUNDLE_REVIEW_INCOMPLETE")
+    body=canonical({"kind":kind,"plan_sha256":plan.fingerprint,"decisions":decisions})
     return ReviewedPlan(plan.fingerprint,decisions,body)
+
+
+def review(plan, decisions):
+    return _review(plan, decisions, KIND)
 
 
 def build_members(frozen, fresh, reviewed, *, approved_review_sha256, actor, approved_utc, audit):
     """Build complete candidate output only for the isolated synthetic protocol."""
-    require(type(reviewed) is ReviewedPlan and reviewed==review(frozen,reviewed.decisions)
-            and approved_review_sha256==reviewed.fingerprint,"BUNDLE_REVIEW_STALE")
+    return _build_members(frozen, fresh, reviewed, kind=KIND,
+                          review_sha256=approved_review_sha256, actor=actor,
+                          checked_utc=approved_utc, audit=audit)
+
+
+def _build_members(frozen, fresh, reviewed, *, kind, review_sha256, actor, checked_utc, audit):
+    require(type(reviewed) is ReviewedPlan and reviewed==_review(frozen,reviewed.decisions,kind)
+            and review_sha256==reviewed.fingerprint,"BUNDLE_REVIEW_STALE")
     require(type(actor) is str and 0<len(actor)<=1024 and actor.strip(),"BUNDLE_ACTOR")
     # format_utc independently checks UTC and formats São Paulo.
-    approved_local=format_utc(approved_utc)
+    checked_local=format_utc(checked_utc)
+    synthetic = kind == KIND
+    acknowledgement = "approval" if synthetic else "review_acknowledgement"
+    time_key = "approved" if synthetic else "acknowledged"
+    alert_code = "ACKNOWLEDGE_ALERT_SYNTHETIC" if synthetic else "ACKNOWLEDGE_ALERT_PREVIEW_ONLY"
     require(fresh.document==frozen.document and fresh.expected==frozen.expected,"LAB_APPROVAL_STALE")
     receipts=verify_complete_batch(frozen.expected,fresh.candidates)
     doc=json.loads(frozen.document)
     require(len(doc["scripts"])==len(receipts),"LAB_MANIFEST_COUNT")
     decisions={(o,b):d for o,b,d in reviewed.decisions}
-    manifest={"kind":KIND,"operational_generation":"BLOCKED","coverage":"INDETERMINATE",
+    manifest={"kind":kind,"operational_generation":"BLOCKED","coverage":"INDETERMINATE",
               "plan_sha256":frozen.fingerprint,"review_sha256":reviewed.fingerprint,
-              "approval":{"actor":actor,"scope":KIND,"approved_utc":approved_utc,
-                          "approved_sao_paulo":approved_local,"review_sha256":reviewed.fingerprint},
+              acknowledgement:{"actor":actor,"scope":kind,time_key+"_utc":checked_utc,
+                          time_key+"_sao_paulo":checked_local,"review_sha256":reviewed.fingerprint},
               "scripts":[]}
     members={}
     reports=[]
@@ -99,8 +122,9 @@ def build_members(frozen, fresh, reviewed, *, approved_review_sha256, actor, app
             decision=decisions[(occ,block["block"])]
             activated=decision!="KEEP"
             changes+=activated
-            alerts+=activated and decision=="ACKNOWLEDGE_ALERT_SYNTHETIC"
-            blocks.append({**block,"decision":decision,"result":"ACTIVATED_SYNTHETIC" if activated else "UNCHANGED",
+            alerts+=activated and decision==alert_code
+            result = ("ACTIVATED_SYNTHETIC" if synthetic else "SIMULATED_NOT_AUTHORIZED") if activated else "UNCHANGED"
+            blocks.append({**block,"decision":decision,"result":result,
                            "original_line":block["line"],"result_line":block["line"],
                            "original_value_line":block["value_line"],"result_value_line":block["value_line"]})
         counts=script["original_counts"]
@@ -120,7 +144,7 @@ def build_members(frozen, fresh, reviewed, *, approved_review_sha256, actor, app
     manifest["unchanged_scripts"]=len(receipts)-manifest["changed_scripts"]
     members["plan.json"]=frozen.document
     members["review.json"]=reviewed.document
-    members["report.json"]=canonical({"kind":KIND,"scripts":reports,"summary":{
+    members["report.json"]=canonical({"kind":kind,"scripts":reports,"summary":{
         "original_commented":sum(s["original_counts"]["commented"] for s in reports),
         "original_active":sum(s["original_counts"]["active"] for s in reports),
         "activated":sum(s["changes"] for s in reports),
@@ -128,7 +152,8 @@ def build_members(frozen, fresh, reviewed, *, approved_review_sha256, actor, app
         "activated_with_alert":sum(s["review_alert_changes"] for s in reports),
         "human_review_completed":0}})
     members["audit.json"]=canonical(audit)
-    members["LEIA-ME.txt"]=("AMOSTRA EXCLUSIVAMENTE SINTETICA. NAO EXECUTAR SQL.\n"
+    members["LEIA-ME.txt"]=(("AMOSTRA EXCLUSIVAMENTE SINTETICA. NAO EXECUTAR SQL.\n" if synthetic else
+                           "CONFERENCIA EM MEMORIA. NAO EXPORTAR NEM EXECUTAR SQL.\n")+
                           "Geracao operacional BLOCKED; E07/E08 pendentes.\n").encode("ascii")
     manifest["metadata_sha256"]={n:digest(members[n]) for n in
                                 ("plan.json","review.json","report.json","audit.json","LEIA-ME.txt")}
@@ -148,6 +173,12 @@ def encode_zip(members):
 
 
 def verify_zip(raw, members, frozen):
+    return _verify_zip(raw, members, frozen, KIND)
+
+
+def _verify_zip(raw, members, frozen, kind):
+    require(kind in (KIND, CONTROLLED_KIND), "BUNDLE_SCOPE")
+    acknowledgement = "approval" if kind == KIND else "review_acknowledgement"
     require(type(raw) is bytes and len(raw)<=MAX_ARCHIVE_BYTES,"BUNDLE_SIZE")
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
         require(z.namelist()==list(members),"LAB_ZIP_INVENTORY")
@@ -157,12 +188,13 @@ def verify_zip(raw, members, frozen):
         manifest=json.loads(z.read("manifest.json"))
         require(manifest["plan_sha256"]==frozen.fingerprint
                 and z.read("plan.json")==frozen.document,"LAB_ZIP_PLAN")
-        require(manifest["kind"]==KIND and manifest["operational_generation"]=="BLOCKED"
+        require(manifest["kind"]==kind and manifest["operational_generation"]=="BLOCKED"
                 and manifest["coverage"]=="INDETERMINATE","BUNDLE_SCOPE")
         review_doc=json.loads(z.read("review.json"))
-        checked=review(frozen,tuple(tuple(row) for row in review_doc["decisions"]))
+        checked=_review(frozen,tuple(tuple(row) for row in review_doc["decisions"]),kind)
         require(checked.document==z.read("review.json")
-                and checked.fingerprint==manifest["review_sha256"]==manifest["approval"]["review_sha256"],
+                and checked.fingerprint==manifest["review_sha256"]==manifest[acknowledgement]["review_sha256"]
+                and manifest[acknowledgement]["scope"]==kind,
                 "BUNDLE_REVIEW_STALE")
         require(set(manifest["metadata_sha256"])=={"plan.json","review.json","report.json","audit.json","LEIA-ME.txt"}
                 and all(digest(z.read(n))==h for n,h in manifest["metadata_sha256"].items()),"LAB_ZIP_METADATA")
@@ -175,3 +207,23 @@ def verify_zip(raw, members, frozen):
                     and receipt.edit_count==row["byte_edits"]
                     for (occ,receipt),row in zip(receipts,manifest["scripts"],strict=True)),"LAB_MANIFEST_RECEIPT")
     return True
+
+
+def verify_controlled_bundle(plan, *, actor, checked_utc, audit):
+    """Internal memory check. Never return archive bytes, paths or authorization.
+
+    The calling service must validate explicit review and the fresh plan digest.
+    No publication primitive or filesystem is used; this is not a qualification.
+    """
+    reviewed = _review(plan, _required_decisions(plan, CONTROLLED_KIND), CONTROLLED_KIND)
+    members = _build_members(plan, plan, reviewed, kind=CONTROLLED_KIND,
+                             review_sha256=reviewed.fingerprint, actor=actor,
+                             checked_utc=checked_utc, audit=audit)
+    raw = encode_zip(members)
+    _verify_zip(raw, members, plan, CONTROLLED_KIND)
+    manifest = json.loads(members["manifest.json"])
+    return {"scope": CONTROLLED_KIND, "status": "BYTES_VERIFIED_NOT_QUALIFIED",
+            "scripts": manifest["scripts_count"], "changed_scripts": manifest["changed_scripts"],
+            "preserved_scripts": manifest["unchanged_scripts"], "reviewed_blocks_declared": len(reviewed.decisions),
+            "byte_verification": "PASS", "E07": "NOT_PROVEN", "E08": "INDETERMINATE",
+            "approval": "NOT_AVAILABLE", "publication": "NOT_ATTEMPTED", "generation": "BLOCKED"}

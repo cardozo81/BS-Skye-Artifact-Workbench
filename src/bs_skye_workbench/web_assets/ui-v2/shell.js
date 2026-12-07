@@ -1,5 +1,5 @@
 /* UI-V2 R1: presentation only. app.js remains the single functional client.
- * No request, storage, domain classification, eligibility or new operation. */
+ * Delegates OP17 non-authorizing memory check to the shared job client. */
 "use strict";
 (()=>{
   const shell=document.getElementById("uiShell"),collapse=document.getElementById("collapseNav");
@@ -255,6 +255,49 @@
     }
     sync();
   }
+  // OP17: explicit acknowledgement of a frozen preview; never approval or export.
+  function controlledCard(data,id){
+    const c=card("Homologação controlada — conferência integral em memória");
+    c.append(el("p","Confira todos os originais e resultados na fila de conferência antes de marcar. A operação recompõe e verifica o ZIP integral apenas em memória, sem gravar ou liberar SQL. E07/E08 continuam pendentes.","warning"));
+    const makeCheck=(parent,label)=>{
+      const row=el("label",undefined,"field"), input=el("input");input.type="checkbox";
+      row.append(input,el("span",label));parent.append(row);return input;
+    };
+    const scriptList=el("details"),blockList=el("details");
+    scriptList.append(el("summary","Scripts a conferir ("+data.scripts.length+")"));
+    const scriptChecks=data.scripts.map(s=>makeCheck(scriptList,s.order+" · "+s.name+" — original e resultado conferidos"));
+    const rows=data.review_queue.rows;
+    blockList.append(el("summary","Blocos observados a conferir ("+rows.length+")"));
+    const blockChecks=rows.map(b=>makeCheck(blockList,"Script "+b.script_order+" · bloco "+b.ordinal+
+      " · linha "+b.line+" · "+constructionName(b.reason)+" · "+b.review_action+
+      (b.alerts.length?" · "+b.alerts.map(a=>constructionAlerts[a]||a).join("; "):"")));
+    c.append(scriptList,blockList);
+    const confirm=makeCheck(c,"Declaro que conferi o inventário, os resultados e os alertas. Entendo que esta conferência não autoriza geração, publicação ou execução.");
+    const receipt=el("div");receipt.setAttribute("role","status");
+    const run=btn("Conferir pacote completo em memória",async()=>{
+      if(!confirm.checked||!scriptChecks.every(x=>x.checked)||!blockChecks.every(x=>x.checked))return;
+      receipt.replaceChildren(el("p","Conferência em andamento.","muted"));
+      try{
+        const result=await job({op:"controlled_memory_check",id,plan_sha256:data.plan_sha256,
+          script_orders:scriptChecks.map((_,i)=>i+1),block_orders:blockChecks.map((_,i)=>i+1),confirmed:true});
+        receipt.replaceChildren(el("p","Bytes do pacote conferidos em memória. Nenhuma saída publicada; qualificação não comprovada.","warning"),
+          pairs([["SQLs",result.scripts],["Com ajustes simulados",result.changed_scripts],["Preservados",result.preserved_scripts],
+            ["Blocos conferidos declarados",result.reviewed_blocks_declared],["E07",result.E07],["E08",result.E08],["Geração",result.generation]]),
+          el("details"));
+        const support=receipt.children[2];
+        support.append(el("summary","Resultado sanitizado da conferência"),el("pre",JSON.stringify(result,null,2)));
+      }catch(e){
+        receipt.replaceChildren(el("p","Conferência não concluída. Nenhuma saída publicada.","warning"));throw e;
+      }
+    });
+    const refresh=()=>{
+      run.disabled=!(confirm.checked&&scriptChecks.every(x=>x.checked)&&blockChecks.every(x=>x.checked));
+      receipt.replaceChildren();
+    };
+    for(const input of [...scriptChecks,...blockChecks,confirm])input.addEventListener("change",refresh);
+    run.disabled=true;c.append(run,receipt);
+    return c;
+  }
   // OP16: render only the server's sanitized outcome from the existing query.
   // Keep app.js and legacy DOM/behavior intact; no second request or eligibility rule.
   const originalConstructionRender=renderConstructionBatch;
@@ -279,6 +322,9 @@
     c.append(details);
     const anchor=lead()||heading();
     if(anchor)anchor.after(c);else screen.prepend(c);
+    if(data.review_queue&&data.plan_status==="FROZEN_CANDIDATE_ONLY"&&released){
+      screen.append(controlledCard(data,id));
+    }
   };
   new MutationObserver(decorate).observe(screen,{childList:true,subtree:true});
   decorate();

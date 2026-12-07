@@ -1,0 +1,89 @@
+name: OP17 controlled memory review candidate
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/controlled-memory-candidate.yml'
+      - 'src/bs_skye_workbench/controlled_memory.py'
+      - 'src/bs_skye_workbench/generation_bundle.py'
+      - 'src/bs_skye_workbench/web_local.py'
+      - 'src/bs_skye_workbench/web_assets/ui-v2/shell.js'
+      - 'tests/test_controlled_memory.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13.14'
+      - name: Critical controlled review and existing bundle contracts
+        shell: powershell
+        env:
+          PYTHONPATH: src
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          $ErrorActionPreference='Stop'
+          foreach ($test in @('test_controlled_memory.py','test_generation_bundle.py','test_web.py','test_ui_v2.py')) {
+            python -m unittest discover -s tests -p $test
+            if ($LASTEXITCODE -ne 0) { throw ('Focused test failed: '+$test) }
+          }
+          node --check src/bs_skye_workbench/web_assets/ui-v2/shell.js
+          if ($LASTEXITCODE -ne 0) { throw 'JavaScript syntax check failed' }
+          node --test tests/test_ui_v2_shell.js
+          if ($LASTEXITCODE -ne 0) { throw 'UI-V2 shell test failed' }
+      - name: Build and verify portable human test candidate
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $out=Join-Path $env:RUNNER_TEMP 'op17-package'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $runtime=Join-Path $env:RUNNER_TEMP 'python-3.13.14-embed-amd64.zip'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://www.python.org/ftp/python/3.13.14/python-3.13.14-embed-amd64.zip' -OutFile $runtime
+          if ((Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash.ToLowerInvariant() -ne '90b4e5b9898b72d744650524bff92377c367f44bd5fbd09e3148656c080ad907') { throw 'Runtime integrity failed' }
+          $first=Join-Path $out 'OP17-CONTROLLED-REVIEW-candidate.zip'
+          $second=Join-Path $env:RUNNER_TEMP 'op17-repro.zip'
+          foreach ($target in @($first,$second)) {
+            python scripts/build-op1.py --commit $env:GITHUB_SHA --runtime $runtime --output $target --analysis
+            if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+          }
+          $hash=(Get-FileHash -LiteralPath $first -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne (Get-FileHash -LiteralPath $second -Algorithm SHA256).Hash.ToLowerInvariant()) { throw 'Reproducibility failed' }
+          $env:PREVIEW_PACKAGE=$first
+          $env:PREVIEW_SHA256=$hash
+          @'
+          import importlib.util,json,os,pathlib,zipfile
+          spec=importlib.util.spec_from_file_location("release_tools",pathlib.Path("scripts/release-tools.py"))
+          module=importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          record={"kind":"BS_SKYE_OP1_LOCAL_ANALYSIS","commit":os.environ["GITHUB_SHA"],
+                  "runtime":{"version":"3.13.14","architecture":"amd64","source":"https://www.python.org/downloads/release/python-31314/","sha256":"90b4e5b9898b72d744650524bff92377c367f44bd5fbd09e3148656c080ad907"},
+                  "package_sha256":os.environ["PREVIEW_SHA256"]}
+          path=pathlib.Path(os.environ["PREVIEW_PACKAGE"])
+          print(json.dumps(module.verify_package(path,record),sort_keys=True))
+          with zipfile.ZipFile(path) as z:
+              assert {"src/bs_skye_workbench/controlled_memory.py","INICIAR-UI-V2.cmd"} <= set(z.namelist())
+              assert not any(n.startswith("lab/") or n=="TESTAR-GERACAO-SINTETICA.cmd" for n in z.namelist())
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw 'Package integrity failed' }
+          $install=Join-Path $env:RUNNER_TEMP 'op17-installed'
+          Expand-Archive -LiteralPath $first -DestinationPath $install
+          $env:PYTHONPATH=Join-Path $env:RUNNER_TEMP 'nonexistent'
+          $env:PATH="$env:SystemRoot\System32;$env:SystemRoot"
+          & (Join-Path $install 'runtime\python.exe') -B -c "import sys,pathlib; from bs_skye_workbench.controlled_memory import CONTROLLED_KIND; root=pathlib.Path(sys.executable).resolve().parents[1]; assert sys.flags.isolated and sys.flags.no_site and CONTROLLED_KIND=='BS_SKYE_CONTROLLED_MEMORY_CHECK_ONLY'; assert all(pathlib.Path(p).resolve().is_relative_to(root) for p in sys.path); print('EMBEDDED_CONTROLLED_IMPORT PASS')"
+          if ($LASTEXITCODE -ne 0) { throw 'Embedded controlled import failed' }
+          Set-Content -LiteralPath (Join-Path $out 'SHA256.txt') -Encoding ASCII -Value ($hash+'  OP17-CONTROLLED-REVIEW-candidate.zip')
+          Write-Host ('CANDIDATE_SHA256 '+$hash)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: OP17-CONTROLLED-REVIEW-candidate
+          path: ${{ runner.temp }}/op17-package/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
