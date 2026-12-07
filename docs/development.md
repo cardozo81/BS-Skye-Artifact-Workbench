@@ -318,3 +318,5 @@ OP11-H CI 47819741689 SUCCESS no commit c168c934829627c2c227e3c64548f5b048068554
 ## OP15 — teste focal de fluxo de lote
 
 Testes Node executam funções reais de app.js antes da inicialização do navegador, com DOM mínimo e transporte simulado: ação visível, seleção, rascunho, conflitos, consulta de campos, cancelamento, recusa e falha após persistência. Testes LotService existentes verificam persistência, atomicidade, confirmação/reuso. Não equivalem à prova visual real; CI existente de pacote também executa suas verificações automáticas. Nenhuma exigência de repetir aceite OP10 dos demais itens.
+
+OP15 CI 47844226087 SUCCESS no commit 9ef33339fd6fb22f32cecde0799ac225a74b0ce1: seis testes de LotService, três testes JS do fluxo e 120 testes da regressão automática já configurada, total 129/129 focais/automatizados, mais 3 positivos de plataforma e 13 skips no host elevado. Build reproduzível, 97 arquivos, isolamento embarcado PASS. Não declarar novo aceite DACL ou real; os controles e pins anteriores não foram alterados. O consumo do artefato OP15 fixado é validado separadamente pela CI de staging, com smoke específico de lote em memória sintética.
