@@ -68,3 +68,7 @@ O procedimento `scripts/accept-op1-perf-remaining.ps1` executa exclusivamente a 
 ## Candidato de análise OP8
 
 A OP8 consolida núcleo de bundle revisado e reconciliação sintética com histórico v7; geração operacional continua bloqueada. O candidato de análise foi construído no SHA `9338e4b6962e0bb06680d48a911ec34303fa5a48`, CI 47809684319. Consulte `releases/op8-analysis-candidate.json` e o [manual operacional](docs/operational-analysis.md) para consumo offline e versionado. O registro OP3 aceito permanece independente; nenhum upgrade obrigatório, nenhuma qualificação operacional por CI.
+
+## Entrega para homologação parcial OP10
+
+O pacote OP10 fixado e validado em CI pode ser entregue para homologação parcial de análise, sem reconstrução. Consulte o [roteiro único de homologação](docs/homologation-op10.md) e o procedimento opcional `scripts/handoff-op10.py`. Sem geração operacional, sem aceite integral; E07/E08 dependem de evidência real autorizada. OP3 continua homologada no escopo anterior.
