@@ -1,6 +1,9 @@
 """Critical OP16 cases: mixed and zero-change packages, no semantic promotion."""
 import importlib.util
 import json
+import os
+import tempfile
+from unittest.mock import patch
 from pathlib import Path
 import sys
 import unittest
@@ -46,3 +49,26 @@ class CorporateLabTests(unittest.TestCase):
         self.assertEqual(result["status"],"PREVIEW_INCOMPLETE")
         self.assertIsNone(result["changed_scripts"])
         self.assertEqual(result["generation"],"BLOCKED")
+
+    @unittest.skipUnless(os.name=="nt","Windows publication semantics")
+    def test_explicit_human_path_and_rejection(self):
+        from test_publication import open_core
+        from bs_skye_workbench.publication import FINAL
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with patch.object(module.os,"startfile"), patch("builtins.input",return_value=""), \
+                    patch.object(module,"open_publication") as forbidden:
+                self.assertFalse(module.run_case(root,"mixed","synthetic-test",root))
+                forbidden.assert_not_called()
+            self.assertFalse((root/"mixed-publication").exists())
+            with module.lab.laboratory(scenario="unchanged") as (svc,load,expected):
+                plan=module.prepare(svc,load,expected,"unchanged")
+                approved=review(plan,required_decisions(plan)).fingerprint
+            with patch.object(module.os,"startfile"), patch("builtins.input",return_value=approved), \
+                    patch.object(module,"open_publication",side_effect=open_core):
+                self.assertTrue(module.run_case(root,"unchanged","synthetic-test",root))
+            with open_core(root/"unchanged-publication") as store:
+                self.assertEqual(store.row()[4],"COMMITTED")
+                self.assertEqual(store.read_committed(),(root/"unchanged-publication"/FINAL).read_bytes())
+            evidence=json.loads((root/"unchanged-EVIDENCE.json").read_bytes())
+            self.assertEqual((evidence["scripts"],evidence["changed"],evidence["unchanged"]),(5,0,5))

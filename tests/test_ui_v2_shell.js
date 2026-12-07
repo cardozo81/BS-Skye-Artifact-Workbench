@@ -37,7 +37,11 @@ function harness(){
   const ctx=vm.createContext({document:{getElementById:element,createElement:t=>element(null,t,"")},MutationObserver:Observer,
     busy:false,closed:false,mode:null,area:"home",current:null,catalogFocus:1,
     prepare:()=>calls.push("prepare"),catalogHistory:()=>calls.push("catalogHistory"),
-    historyView:()=>calls.push("historyView"),fail:e=>{throw e;}});
+    historyView:()=>calls.push("historyView"),fail:e=>{throw e;},
+    renderConstructionBatch:()=>calls.push("construction-render"),
+    card:title=>{const c=element(null,"section","");c.append(element(null,"h2",title));return c;},
+    el:(tag,value)=>element(null,tag,value),
+    pairs:rows=>element(null,"div",JSON.stringify(rows))});
   vm.runInContext(script,ctx);
   const fire=async(id)=>{element(id).handlers.click();await Promise.resolve();await Promise.resolve();};
   const screen=element("screen"),refresh=()=>observers[1].fn();
@@ -121,4 +125,22 @@ test("destination highlights, lot semantics, and new screen helper",()=>{
   assert.equal(original.textContent,"Original");assert.equal(screen.nodes.filter(x=>x.tag==="details").length,1);
   render("Sessão encerrada","Feche esta aba.","module");ctx.closed=true;refresh();
   assert.equal(screen.nodes.filter(x=>x.tag==="details").length,0);
+});
+
+test("OP16 renders sanitized outcome without replacing legacy renderer or promoting zero",()=>{
+  const {screen,render,ctx,calls}=harness();
+  render("Simulação de construção do lote","Consulta transitória.","module","construction_plan");
+  const outcome={status:"ZERO_WITH_PENDING_REVIEW",scripts:4,changed_scripts:0,preserved_scripts:4,
+    legitimate_no_default_blocks:0,protected_value_blocks:0,expression_review_blocks:0,
+    unresolved_blocks:3,unknown_marker_scripts:0,generation:"BLOCKED"};
+  ctx.renderConstructionBatch({construction_outcome:outcome,private:"not-for-support",
+    operational_readiness:{evidence:{E07:{status:"NOT_PROVEN"},E08:{status:"INDETERMINATE"}}}},1);
+  assert.deepEqual(calls,["construction-render"]);
+  const c=screen.nodes.find(x=>x.tag==="section");
+  assert.match(c.nodes[1].textContent,/Zero alterações simuladas, com pendências/);
+  const data=JSON.parse(c.nodes.find(x=>x.tag==="details").nodes[1].textContent);
+  assert.equal(data.construction_outcome.changed_scripts,0);
+  assert.equal(data.construction_outcome.generation,"BLOCKED");
+  assert.equal(data.evidence.E08.status,"INDETERMINATE");
+  assert.equal(data.private,undefined);
 });

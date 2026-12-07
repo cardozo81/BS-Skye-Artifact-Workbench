@@ -255,6 +255,31 @@
     }
     sync();
   }
+  // OP16: render only the server's sanitized outcome from the existing query.
+  // Keep app.js and legacy DOM/behavior intact; no second request or eligibility rule.
+  const originalConstructionRender=renderConstructionBatch;
+  renderConstructionBatch=function(data,id){
+    originalConstructionRender(data,id);
+    if(!data.construction_outcome)return;
+    const o=data.construction_outcome,c=card("Resultado da construção — alterações e preservação");
+    const labels={PREVIEW_INCOMPLETE:"Prévia incompleta — não é possível contar todos os scripts",
+      ZERO_WITH_PENDING_REVIEW:"Zero alterações simuladas, com pendências de revisão",
+      ZERO_CHANGES_OBSERVED:"Zero alterações observadas — não é conclusão de cobertura",
+      CHANGES_WITH_PENDING_REVIEW:"Alterações simuladas, com pendências de revisão",
+      CHANGES_OBSERVED:"Alterações observadas — ainda não qualificadas"};
+    c.append(el("p",labels[o.status]||"Estado não reconhecido","warning"),
+      pairs([["SQLs no plano completo",o.scripts],["SQLs com ajustes simulados",o.changed_scripts],
+        ["SQLs preservados na prévia",o.preserved_scripts],["Blocos com ausência/default vazio",o.legitimate_no_default_blocks],
+        ["Blocos com valor existente protegido",o.protected_value_blocks],["Expressões para revisão",o.expression_review_blocks],
+        ["Blocos não resolvidos/outros",o.unresolved_blocks],["Scripts com marcador indeterminado",o.unknown_marker_scripts]]),
+      el("p","O pacote final deverá conter todos os scripts, mesmo quando nenhum exigir alteração. A exportação real permanece bloqueada; zero alterações não prova ausência de defaults.","muted"));
+    const details=el("details");
+    details.append(el("summary","Resultado sanitizado para suporte (somente estados e contagens)"),
+      el("pre",JSON.stringify({construction_outcome:o,evidence:data.operational_readiness?.evidence},null,2)));
+    c.append(details);
+    const anchor=lead()||heading();
+    if(anchor)anchor.after(c);else screen.prepend(c);
+  };
   new MutationObserver(decorate).observe(screen,{childList:true,subtree:true});
   decorate();
 })();

@@ -27,12 +27,14 @@ jobs:
           PYTHONDONTWRITEBYTECODE: '1'
         run: |
           $ErrorActionPreference='Stop'
-          foreach ($test in @('test_corporate_lab.py','test_generation_lab.py','test_generation_bundle.py','test_web.py')) {
+          foreach ($test in @('test_corporate_lab.py','test_generation_lab.py','test_generation_bundle.py','test_web.py','test_ui_v2.py')) {
             python -m unittest discover -s tests -p $test
             if ($LASTEXITCODE -ne 0) { throw ('Focused test failed: '+$test) }
           }
           node --check src/bs_skye_workbench/web_assets/app.js
           if ($LASTEXITCODE -ne 0) { throw 'JavaScript syntax check failed' }
+          node --test tests/test_ui_v2_shell.js
+          if ($LASTEXITCODE -ne 0) { throw 'UI-V2 shell test failed' }
       - name: Build and verify portable human test candidate
         shell: powershell
         run: |
