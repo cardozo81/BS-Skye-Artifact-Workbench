@@ -5,6 +5,9 @@ on:
     paths:
       - '.github/workflows/stage-analysis-candidate.yml'
       - 'scripts/stage-analysis-candidate.py'
+      - 'scripts/prepare-analysis-candidate.py'
+      - 'scripts/verify-portable-copy.ps1'
+      - 'tests/test_prepare_analysis_candidate.py'
       - 'tests/test_stage_analysis_candidate.py'
       - 'tests/test_release_tools.py'
       - 'scripts/release-tools.py'
@@ -36,6 +39,8 @@ jobs:
         run: |
           python -m unittest discover -s tests -p test_stage_analysis_candidate.py -v
           if ($LASTEXITCODE -ne 0) { throw 'Candidate staging tests failed' }
+          python -m unittest discover -s tests -p test_prepare_analysis_candidate.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Preparation tests failed' }
           python -m unittest discover -s tests -p test_release_tools.py
           if ($LASTEXITCODE -ne 0) { throw 'Accepted release tools regression failed' }
       - name: Retrieve exact prior CI artifact
@@ -88,3 +93,39 @@ jobs:
           print("WORKSPACE_NOT_OPENED; GENERATION BLOCKED")
           '@ | python -
           if ($LASTEXITCODE -ne 0) { throw 'Pinned distribution staging failed' }
+
+      - name: Prepare and reuse pinned code; verify copy using Windows PowerShell
+        shell: powershell
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          $ErrorActionPreference='Stop'
+          $Downloads=Join-Path $env:RUNNER_TEMP 'op17-pinned-artifact'
+          $Parent=Join-Path $env:RUNNER_TEMP 'OP18-prepared-code'
+          New-Item -ItemType Directory -Path $Parent | Out-Null
+          $Prepare=@('-B','-I','scripts/prepare-analysis-candidate.py','--candidate','op17','--download-dir',$Downloads,'--install-parent',$Parent)
+          $First=(& python @Prepare | ConvertFrom-Json)
+          if ($LASTEXITCODE -ne 0 -or $First.installation -ne 'NEW_STAGED') { throw 'NEW_STAGING' }
+          $Again=(& python @Prepare | ConvertFrom-Json)
+          if ($LASTEXITCODE -ne 0 -or $Again.installation -ne 'EXISTING_VERIFIED' -or
+              $Again.manifest_sha256 -ne $First.manifest_sha256 -or $Again.files -ne 105) { throw 'VERIFIED_REUSE' }
+          $CopyParent=Join-Path $env:RUNNER_TEMP 'OP18-transfer-copy'
+          New-Item -ItemType Directory -Path $CopyParent | Out-Null
+          Copy-Item -LiteralPath $First.application -Destination $CopyParent -Recurse
+          $Copy=Join-Path $CopyParent (Split-Path -Leaf $First.application)
+          $Verify=@('-NoProfile','-NonInteractive','-File',(Join-Path $PWD 'scripts/verify-portable-copy.ps1'),
+              '-Application',$Copy,'-ExpectedCommit',$First.commit,'-ExpectedManifestSha256',$First.manifest_sha256,
+              '-ExpectedFiles',$First.files)
+          $Receipt=(& powershell.exe @Verify | ConvertFrom-Json)
+          if ($LASTEXITCODE -ne 0 -or $Receipt.copy_bytes -ne 'PASS') { throw 'PORTABLE_COPY' }
+          New-Item -ItemType Directory -Path (Join-Path $Copy 'unexpected') | Out-Null
+          $Rejected=(& powershell.exe @Verify | ConvertFrom-Json)
+          if ($LASTEXITCODE -ne 2 -or $Rejected.code -ne 'INSTALL_INVENTORY') { throw 'EXTRA_DIRECTORY_NOT_REJECTED' }
+          Remove-Item -LiteralPath (Join-Path $Copy 'unexpected')
+          Add-Content -LiteralPath (Join-Path $Copy 'README.md') -Value 'synthetic tamper'
+          $Rejected=(& powershell.exe @Verify | ConvertFrom-Json)
+          if ($LASTEXITCODE -ne 2 -or $Rejected.code -ne 'INSTALL_FILE_HASH') { throw 'TAMPER_NOT_REJECTED' }
+          Add-Content -LiteralPath (Join-Path $First.application 'README.md') -Value 'synthetic tamper'
+          $Rejected=(& python @Prepare | ConvertFrom-Json)
+          if ($LASTEXITCODE -ne 2 -or $Rejected.code -ne 'INSTALL_FILE_SIZE') { throw 'REUSE_TAMPER_NOT_REJECTED' }
+          'OP18_NEW_STAGED PASS; EXISTING_VERIFIED PASS; PORTABLE_COPY PASS; EXTRA_AND_TAMPER_REJECTED PASS; WORKSPACE_NOT_OPENED; GENERATION BLOCKED'

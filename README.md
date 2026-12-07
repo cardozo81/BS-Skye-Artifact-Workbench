@@ -264,3 +264,18 @@ if ($LASTEXITCODE -ne 0) { throw 'Staging recusado. Preserve a instalacao existe
 ```
 
 Destino BS-Skye-7b336ea0cfc1. Exigir PASS, no_overwrite PASS, workspace NOT_OPENED e 105 arquivos mais manifesto. Para transferência autorizada de código, usar procedimento de conferência de manifesto da seção inicial com o commit e contagem OP17. Encerrar sessão anterior, preservar backup privado e abrir INICIAR-UI-V2.cmd no novo diretório. Não copiar dados de outra estação nem reimportar revisão existente. Teste focal: usar somente o workspace autorizado, conferir a revisão existente, declarar apenas o efetivamente inspecionado e executar a conferência em memória. Se plano incompleto, não forçar; retornar apenas estados/contagens sanitizados. Se houver evidência externa autorizada de E07/E08, registrar conclusão sanitizada segundo docs/sql-evidence-gate.md. Não executar SQL, não exportar bytes reais; aprovação e publicação continuam bloqueadas. Sem obrigação de repetir ensaio sintético OP16.
+
+## OP18 — preparação e transporte verificáveis (escopo de análise)
+
+O candidato OP17 não mudou. Na máquina de preparação Windows com clone confiável e Python 3.13, com a sessão encerrada e o ZIP oficial baixado em Downloads:
+
+```powershell
+py -3.13 -B -I scripts/prepare-analysis-candidate.py --candidate op17 --download-dir "$env:USERPROFILE\Downloads" --install-parent 'C:\IA-PROJETOS\work'
+if ($LASTEXITCODE -ne 0) { throw 'Preparacao recusada; preserve o codigo existente.' }
+```
+
+O pai de código deve existir, ser local e separado do workspace/repositório. A busca é não recursiva, aceita o nome fixado e sufixo de duplicação do navegador (até 16 candidatos), e seleciona somente bytes correspondentes ao pin, não a data ou o nome isolado. Alternativamente, use `--package` com o caminho absoluto do ZIP. O resultado NEW_STAGED cria a pasta versionada sem sobrescrever; EXISTING_VERIFIED verifica a instalação existente contra o ZIP fixado, sem reextrair ou modificar. Exigir PASS, installed_bytes PASS, workspace NOT_OPENED. Divergência recusa a reutilização e não repara, remove ou substitui arquivos. O recibo inclui commit, files e manifest_sha256 para conferência de transporte; application contém caminho local, não publique o recibo bruto.
+
+Na transferência autorizada, copie somente a pasta de código versionada para pai local privado, sem mesclar, com a sessão encerrada. Copie também o script confiável `scripts/verify-portable-copy.ps1` **fora** da pasta versionada. Por canal independente e confiável, preserve commit, files e manifest_sha256 do recibo de origem; não calcule o hash esperado a partir da cópia que está sendo verificada. No PowerShell 5.1 da estação de destino, sem Python/Git global, invoque o script confiável informando os quatro parâmetros: Application (pasta copiada), ExpectedCommit, ExpectedManifestSha256 (hash do manifesto, não do ZIP) e ExpectedFiles. Exigir copy_bytes PASS. Não contornar política de execução, não alterar ACL/MOTW, não executar código se recusado. A conferência é de bytes do fluxo principal dos arquivos, inventário e caminhos sem reparse; o verificador PowerShell não certifica hardlinks, ADS, ACL, condições de corrida ou origem por assinatura digital. Usar diretório privado, sem escritores concorrentes. A preparação Python rejeita hardlinks. Nenhum verificador inicia aplicação ou toca o workspace. O procedimento anterior permanece disponível.
+
+OP18 não é pacote de geração ou homologação integral. A execução real de transferência na estação corporativa permanece não comprovada; E07/E08 e geração operacional continuam bloqueados. Não repetir laboratório OP16 nem reconstruir OP17.

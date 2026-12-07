@@ -55,10 +55,15 @@ def safe_member(name):
 
 def verify_package(path, record):
     """Read one pinned package, never extract or execute its members."""
-    require(hex_digest(record["package_sha256"], 64) and hex_digest(record["commit"], 40), "RECORD_FORMAT")
     with path.open("rb") as stream:
         # Bound the entire archive before parsing and use the very same bytes for all checks.
         raw = stream.read(MAX_PACKAGE + 1)
+    return verify_package_bytes(raw, record)
+
+
+def verify_package_bytes(raw, record):
+    """Same trust anchor and checks for already bounded immutable transport bytes."""
+    require(hex_digest(record["package_sha256"], 64) and hex_digest(record["commit"], 40), "RECORD_FORMAT")
     require(len(raw) <= MAX_PACKAGE, "PACKAGE_LIMIT")
     require(hashlib.sha256(raw).hexdigest() == record["package_sha256"], "PACKAGE_HASH")
     import io
