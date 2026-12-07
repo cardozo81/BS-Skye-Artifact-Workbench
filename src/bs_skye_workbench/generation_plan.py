@@ -120,6 +120,10 @@ def freeze_plan(service, load):
         plan = FrozenPlan(document,tuple(expected),tuple(candidates))
         batch.update(plan_status="FROZEN_CANDIDATE_ONLY",plan_sha256=plan.fingerprint,
                      plan_rule=RULE,qualification="E07_E08_REQUIRED",readiness=readiness,
+                     review_requirements={"simulated_without_alert":sum(s["changes"]-s["review_alert_changes"] for s in scripts),
+                         "simulated_with_alert":sum(s["review_alert_changes"] for s in scripts),
+                         "maintained_observed":sum(b["state"]=="UNCHANGED" for s in scripts for b in s["blocks"]),
+                         "human_review_completed":0,"approval":"NOT_AVAILABLE"},
                      construction_counts=[{"order":s["order"],"original":s["original_counts"],
                          "simulated":s["changes"],"commented_maintained":s["commented_maintained"],
                          "with_review_alert":s["review_alert_changes"]} for s in scripts])

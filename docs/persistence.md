@@ -109,3 +109,7 @@ Uma importação repetida conserva nova ocorrência e novo snapshot. Compartilha
 ## OP7 — journal experimental isolado
 
 O schema operacional continua v7; não há migração. `publication.sqlite3` separado, application_id 0x42535037/user_version 1, por operação sintética: registro único com hash do plano, operador, hash/tamanho do pacote quando preparado, estado APPROVED/PREPARED/COMMITTED/ABORTED; eventos append-only com UTC, restrições de transição e recuperação no open exclusivo. Estado terminal não é reaproveitável. Não armazenar segundo payload no banco; arquivo verificado fica em área privada. O timestamp de aprovação é o evento APPROVED. Não expor arquivo pelo estado do filesystem isoladamente. A integração definitiva com a carga/auditoria do workspace permanece condicionada a qualificação operacional.
+
+## OP8 — reconciliação sintética do histórico v7
+
+Sem DDL novo, ensaio com banco v7 em disco descartável e journal de operação separado. Os eventos existentes da execução sintética fornecem o recorte pré-publicação; o digest de review.json no journal vincula decisões ao plano. Reconstituição integral do pacote e auditoria vinculada a carga/execução precedem evento LAB_PUBLICATION_RECONCILED. O recibo é idempotente; não reescreve INTERRUPTED nem trata journal ABORTED como sucesso. O histórico operacional real não é modificado por este ensaio. Integração definitiva de autorização real continua condicionada a E07/E08.

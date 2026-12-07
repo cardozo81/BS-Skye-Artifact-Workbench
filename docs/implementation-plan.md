@@ -182,3 +182,7 @@ OP5: proprietário reportou hash e extração PASS, baseline preservada; sem hom
 ### OP7 — continuidade de #8 sem intervenções intermediárias
 
 Implementar journal de publicação privada, persistência de decisão e revalidação/recovery, painel de prontidão, teste integrado de estado no Windows e candidato de análise. Prova de DACL/lock/owner no Windows não elevado permanece gate focal crítico se a CI elevada recusar o host; registrar separadamente. A aprovação e publicação são provadas com dados artificiais, nunca expostas operacionalmente. Manter schema v7 e baseline OP3. E07/E08 são o limite de autorização real: não encerrar #7/#8 nem chamar distribuição parcial de #9 concluída. Não pedir reexecução manual de pacote já verificado para provar incremento sintético.
+
+### OP8 — consolidação de revisão, bundle e histórico
+
+Aceite OP7-R3 recebido. Implementar lote de alto valor independente de evidência real: núcleo de bundle reutilizável, revisão sintética completa e digest específico, manifesto e relatório por bloco, reconciliação entre journal e histórico v7 com reabertura e recibo idempotente, painel de requisitos de revisão e candidato portátil de análise. Nenhuma validação humana intermediária ou alteração do mecanismo de publicação Windows aceito. E07/E08 permanecem gate da geração real, não da implementação sintética. #7/#8 abertas e #9/#10 pendentes. Não inventar aprovação humana a partir de fixtures nem declarar distribuição integral.

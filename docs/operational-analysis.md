@@ -49,3 +49,7 @@ OP5 teve integridade e extração confirmadas pelo proprietário, não aceite fu
 ## OP7 — prontidão e recuperação candidata
 
 Candidato OP7-RECOVERABLE-GENERATION-candidate mantém análise v7 e acrescenta painel de prontidão no plano. O journal privado e recuperação foram projetados para geração futura e exercitados no laboratório de fixtures; a prova de DACL/lock/owner exige Windows não elevado e não pode ser substituída por teste de estado em CI; não há rota de aprovação/exportação operacional. Evidência de CI OP7-RECOVERY-EVIDENCE.json é sanitizada; não contém banco, SID, paths ou dados de negócio. Sem obrigação de atualizar OP3 para desenvolvimento.
+
+## OP8 — candidato de análise e bundle revisado
+
+OP7-R3: publicação privada isolada homologada localmente. OP8-REVIEWED-BUNDLE-candidate acrescenta classificação dos requisitos de revisão e núcleo interno de bundle; permanece schema v7 e geração BLOCKED. A demonstração separada OP8-SYNTHETIC-REVIEWED-BUNDLE contém somente fixtures artificiais, review.json vinculado ao digest do plano, relatório, manifesto e auditoria; não executar seus SQL nem usar como arquivo de negócio. Nenhuma instalação ou reimportação obrigatória. A versão homologada OP3 é preservada.

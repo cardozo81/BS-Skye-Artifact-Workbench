@@ -16,13 +16,13 @@ from bs_skye_workbench.domain.contracts import Environment, LoadContext, LoadMod
 from bs_skye_workbench.gate_o1 import PRODUCT, ROOT, ATTRIBUTE
 from bs_skye_workbench.gate_o2 import observed_statement
 from bs_skye_workbench.generation_plan import canonical, digest, freeze_plan
+from bs_skye_workbench.generation_bundle import KIND, review, required_decisions, build_members, encode_zip, verify_zip
 from bs_skye_workbench.literal_codec import represent
 from bs_skye_workbench.operational import OperationalService, ExecutionState
 from bs_skye_workbench.persistence.schema import migrate
 from bs_skye_workbench.timekeeping import utc_now, format_utc
 
 ACTOR = "synthetic-ci"
-KIND = "BS_SKYE_OP6_SYNTHETIC_ONLY"
 FILENAME = "OP6-SYNTHETIC-GENERATION.zip"
 
 
@@ -77,9 +77,13 @@ def fixture_inputs():
 
 
 @contextmanager
-def laboratory():
+def laboratory(*, database=None):
     data, definitions, scripts, expected = fixture_inputs()
-    db = sqlite3.connect(":memory:")
+    # Internal test hook only. The CLI never accepts a database or source path.
+    if database is not None:
+        with Path(database).open("xb"):
+            pass
+    db = sqlite3.connect(":memory:" if database is None else database)
     try:
         migrate(db)
         ops = OperationalService(db,actor=ACTOR,app_version="OP6-GENERATION-LAB")
@@ -117,75 +121,24 @@ class LabApproval:
     plan_sha256: str
     actor: str
     approved_utc: str
+    reviewed: object
+    review_sha256: str
     scope: str = KIND
 
 
 def approve(plan, explicit_digest):
-    """An explicit test decision for one synthetic plan; never an operational approval."""
+    """Test fixture decisions only; no human review is claimed."""
     require(explicit_digest == plan.fingerprint,"LAB_APPROVAL_DIGEST")
-    return LabApproval(explicit_digest,ACTOR,utc_now())
+    reviewed=review(plan,required_decisions(plan))
+    return LabApproval(explicit_digest,ACTOR,utc_now(),reviewed,reviewed.fingerprint)
 
 
 def verified_members(frozen, fresh, approval, audit):
-    """Pure construction, using independently replayed plan and complete byte receipts."""
     require(type(approval) is LabApproval and approval.actor==ACTOR and approval.scope==KIND
             and approval.plan_sha256==frozen.fingerprint,"LAB_APPROVAL_REQUIRED")
-    require(fresh.document==frozen.document and fresh.expected==frozen.expected,"LAB_APPROVAL_STALE")
-    receipts = verify_complete_batch(frozen.expected,fresh.candidates)
-    doc = json.loads(frozen.document)
-    require(len(doc["scripts"])==len(receipts),"LAB_MANIFEST_COUNT")
-    manifest = {"kind":KIND,"operational_generation":"BLOCKED","coverage":"INDETERMINATE",
-                "plan_sha256":frozen.fingerprint,"approval":{"actor":approval.actor,"scope":approval.scope,
-                "approved_utc":approval.approved_utc,"approved_sao_paulo":format_utc(approval.approved_utc)},
-                "scripts":[]}
-    members = {}
-    for (occ,receipt),candidate,script in zip(receipts,fresh.candidates,doc["scripts"],strict=True):
-        require(occ==script["occurrence"] and receipt.revised_sha256==script["result_sha256"]
-                and receipt.original_sha256==script["original_sha256"],"LAB_MANIFEST_RECEIPT")
-        name = f"sql/{script['order']:04d}-occurrence-{occ}.sql"
-        require(name not in members,"LAB_DUPLICATE_MEMBER")
-        members[name] = candidate.revised
-        manifest["scripts"].append({"order":script["order"],"occurrence":occ,"original_name":script["name"],
-            "member":name,"original_sha256":receipt.original_sha256,"result_sha256":receipt.revised_sha256,
-            "original_size":receipt.original_size,"result_size":receipt.revised_size,
-            "changes":script["changes"],"byte_edits":receipt.edit_count})
-    manifest["scripts_count"]=len(receipts)
-    manifest["changed_scripts"]=sum(s["changes"]>0 for s in manifest["scripts"])
-    manifest["unchanged_scripts"]=len(receipts)-manifest["changed_scripts"]
-    members["plan.json"]=frozen.document
-    members["report.json"]=canonical({"kind":KIND,"scripts":doc["scripts"],"summary":{
-        "original_commented":sum(s["original_counts"]["commented"] for s in doc["scripts"]),
-        "original_active":sum(s["original_counts"]["active"] for s in doc["scripts"]),
-        "activated":sum(s["changes"] for s in doc["scripts"]),
-        "commented_maintained":sum(s["commented_maintained"] for s in doc["scripts"]),
-        "activated_with_alert":sum(s["review_alert_changes"] for s in doc["scripts"])}})
-    members["audit.json"]=canonical(audit)
-    manifest["metadata_sha256"]={n:digest(members[n]) for n in ("plan.json","report.json","audit.json")}
-    members["manifest.json"]=canonical(manifest)
-    members["LEIA-ME.txt"]=("AMOSTRA EXCLUSIVAMENTE SINTETICA. NAO EXECUTAR SQL.\n"
-                          "Geracao operacional BLOCKED; E07/E08 pendentes.\n").encode("ascii")
-    return members
-
-
-def encode_zip(members):
-    output = io.BytesIO()
-    with zipfile.ZipFile(output,"w",compression=zipfile.ZIP_STORED) as z:
-        for name,raw in members.items():
-            z.writestr(zipfile.ZipInfo(name),raw)
-    return output.getvalue()
-
-
-def verify_zip(raw, members, frozen):
-    with zipfile.ZipFile(io.BytesIO(raw)) as z:
-        require(z.namelist()==list(members),"LAB_ZIP_INVENTORY")
-        require(all(z.read(n)==payload for n,payload in members.items()),"LAB_ZIP_BYTES")
-        manifest = json.loads(z.read("manifest.json"))
-        require(manifest["plan_sha256"]==frozen.fingerprint,"LAB_ZIP_PLAN")
-        require(all(digest(z.read(n))==h for n,h in manifest["metadata_sha256"].items()),"LAB_ZIP_METADATA")
-        pairs = tuple(CandidateBytes(row["occurrence"],candidate.original,z.read(row["member"]))
-                      for row,candidate in zip(manifest["scripts"],frozen.candidates,strict=True))
-        verify_complete_batch(frozen.expected,pairs)
-    return True
+    return build_members(frozen,fresh,approval.reviewed,
+        approved_review_sha256=approval.review_sha256,actor=approval.actor,
+        approved_utc=approval.approved_utc,audit=audit)
 
 
 def publish_synthetic(directory, members, frozen):

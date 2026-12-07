@@ -484,7 +484,11 @@ function renderConstructionBatch(data,id){
       el("p","Integridade de bytes não substitui identidade nem cobertura. Os números abaixo classificam os blocos comentados observados, não o SQL ativo.","warning"),
       pairs([["Candidatos confirmados",r.confirmed_candidates],["Blocos registrados",r.recorded_blocks],["Simulados",r.simulated],["Ausência legítima/default vazio",r.legitimate_ignored],["Valor existente protegido",r.existing_value_protected],["Expressões para revisão",r.expression_review],["Não resolvidos/demais",r.unresolved_or_other]]),
       table(["Motivo","Blocos"],Object.entries(r.reason_counts).map(([k,v])=>[constructionName(k),v]),null));
-    $("screen").append(c,p,g,btn("← Voltar",goBack));return;
+    const v=card("Revisão necessária"),rr=data.review_requirements;
+    v.append(el("p","Classificação das decisões esperadas, ainda sem autorização. Alertas não equivalem a revisão humana concluída.","warning"),
+      pairs([["Alterações simuladas sem alerta",rr.simulated_without_alert],["Alterações simuladas com alerta",rr.simulated_with_alert],
+        ["Blocos observados mantidos",rr.maintained_observed],["Revisões humanas concluídas",rr.human_review_completed],["Aprovação","Indisponível"]]));
+    $("screen").append(c,p,g,v,btn("← Voltar",goBack));return;
   }
   if(data.plan_status)c.append(el("p","Plano completo indisponível: "+data.plan_status,"warning"));
   $("screen").append(c,btn("Conferir plano candidato",()=>openView("construction_plan",id)),btn("← Voltar",goBack));

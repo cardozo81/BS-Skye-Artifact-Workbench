@@ -127,3 +127,7 @@ Na simulação do lote, "Conferir plano candidato" mostra regra e SHA-256 do rec
 ### OP7 — prontidão do plano
 
 Em Conferir plano candidato, painel Condições para geração operacional distingue PASS do inventário de bytes, identidade não confirmada, cobertura indeterminada, aprovação indisponível e publicação bloqueada. Motivos agregados e contagens de default ausente/vazio, valores protegidos, expressões e não resolvidos referem-se aos blocos comentados observados; não inferir cobertura a partir de total de scripts com prévia. Sem botão de aprovação ou publicação antes de qualificação.
+
+### OP8 — requisitos de revisão no plano
+
+Em Conferir plano candidato, card Revisão necessária separa alterações simuladas sem/com alerta, blocos observados mantidos e revisões humanas concluídas (zero). A classificação não é uma decisão de operador. Nenhum botão de aprovação ou geração real é habilitado. No bundle de laboratório, review.json identifica as decisões sintéticas por ocorrência/bloco e o relatório vincula linhas e motivo.

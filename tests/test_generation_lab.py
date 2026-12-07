@@ -42,6 +42,8 @@ class GenerationLabTests(unittest.TestCase):
             self.assertEqual(data["readiness"]["expression_review"],1)
             self.assertEqual(data["readiness"]["approval"],"NOT_AVAILABLE")
             self.assertEqual(data["readiness"]["publication"],"BLOCKED")
+            self.assertEqual(data["review_requirements"],{"simulated_without_alert":1,
+                "simulated_with_alert":2,"maintained_observed":3,"human_review_completed":0,"approval":"NOT_AVAILABLE"})
 
     def test_plan_invalid_if_scope_or_source_changes(self):
         from bs_skye_workbench.sql_static import SqlUnsupported

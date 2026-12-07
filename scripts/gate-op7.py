@@ -29,7 +29,7 @@ def run_protocol(root, *, open_store, actor):
         frozen=lab.prepare(svc,load,expected)
         approval=lab.approve(frozen,frozen.fingerprint)
         with open_store(operation,repository_root=repository) as store:
-            store.approve(plan_hash=frozen.fingerprint,explicit_hash=approval.plan_sha256,actor=actor)
+            store.approve(plan_hash=approval.reviewed.fingerprint,explicit_hash=approval.review_sha256,actor=actor)
         # Persist approval across a full SQLite close/reopen, then revalidate.
         fresh=lab.prepare(svc,load,expected)
         members=lab.verified_members(frozen,fresh,approval,{"scope":lab.KIND,"stage":"PRE_PUBLICATION",
@@ -41,7 +41,7 @@ def run_protocol(root, *, open_store, actor):
                 raise SyntheticInterruption()
         with open_store(operation,repository_root=repository) as store:
             try:
-                store.publish(raw,plan_hash=fresh.fingerprint,approved_hash=approval.plan_sha256,actor=actor,checkpoint=interrupt)
+                store.publish(raw,plan_hash=lab.review(fresh,approval.reviewed.decisions).fingerprint,approved_hash=approval.review_sha256,actor=actor,checkpoint=interrupt)
             except SyntheticInterruption:
                 lab.require(store.row()[4]=="PREPARED","OP7_PREPARED")
             else:
@@ -55,7 +55,7 @@ def run_protocol(root, *, open_store, actor):
         manifest=json.loads(members["manifest.json"])
         result={"status":"PASS","scope":"OP7_SYNTHETIC_DURABLE_PUBLICATION",
                 "generation":"BLOCKED","coverage":"INDETERMINATE","approval":"PERSISTED",
-                "replay":"PASS","recovery":"COMMITTED",
+                "replay":"PASS","recovery":"COMMITTED","review_sha256":approval.review_sha256,
                 "scripts":manifest["scripts_count"],"changed":manifest["changed_scripts"],
                 "unchanged":manifest["unchanged_scripts"],"sha256":digest(recovered),"events":events}
         return result
