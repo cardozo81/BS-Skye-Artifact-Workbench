@@ -91,3 +91,5 @@ py -3.13 -B -I scripts/stage-analysis-candidate.py --candidate op10 --package "C
 ```
 
 Caminhos ilustrativos; destino novo BS-Skye-48f975fb31e6. A preparação não exige executar agora, não abre banco nem substitui OP3. A prova de consumo usa ZIP direto e de transporte, e smoke das consultas no Python embarcado com fixture existente em SQLite exclusivamente em memória. A homologação parcial, quando convocada, segue o roteiro acima e não libera geração; a homologação integral depende dos gates críticos #7/#8/#9/#10.
+
+CI de consumo 47817190101 SUCCESS: staging de ambos os formatos, 96 arquivos, isolamento e não sobrescrita; OP10_INSTALLED_QUERY_CHAIN PASS, sem abertura de workspace real. Candidato tecnicamente preparado para homologação parcial de análise, não para homologação de geração integral. A convocação da validação humana deve concentrar-se em evidência autorizada de E07/E08 e critérios reais, não em repetição dos testes de pacote. Não substituir OP3 nem iniciar versão no acervo real sem procedimento de preservação e autorização local.
