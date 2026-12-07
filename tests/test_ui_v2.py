@@ -22,7 +22,8 @@ class UiV2Tests(unittest.TestCase):
                   "style.css":"0f58072e8a0e1db568d7b5d2c9670b246356be7e",
                   "app.js":"5a764711cac2b1487e651090e594d91b15cfdd1b"}
         for name,sha in expected.items():
-            data=(ASSET_ROOT/name).read_bytes()
+            # Git checkout on Windows can use CRLF; package bytes use git archive.
+            data=(ASSET_ROOT/name).read_bytes().replace(b"\r\n",b"\n")
             self.assertEqual(hashlib.sha1(f"blob {len(data)}\0".encode("ascii")+data,
                                           usedforsecurity=False).hexdigest(),sha)
         original=(ASSET_ROOT/"index.html").read_text("utf-8")
@@ -33,6 +34,7 @@ class UiV2Tests(unittest.TestCase):
         self.assertIn('src="/app.js" defer',v2)
         self.assertIn('src="/ui-v2.js" defer',v2)
         self.assertNotIn("Demonstração sintética",v2)
+        self.assertNotIn('href="#',v2)  # Fragment carries the session token on initial load.
         self.assertEqual(set(ASSETS),{"/","/app.js","/style.css"})
         self.assertEqual(set(UI_V2_ASSETS),set(ASSETS)|{"/ui-v2.css","/ui-v2.js"})
         self.assertEqual(UI_V2_ASSETS["/app.js"],ASSETS["/app.js"])

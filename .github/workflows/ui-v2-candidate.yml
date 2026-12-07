@@ -83,6 +83,10 @@ jobs:
               raise AssertionError("Overwrite allowed")
           assert b"--ui v2" in (install/"INICIAR-UI-V2.cmd").read_bytes()
           assert b"--ui" not in (install/"INICIAR.cmd").read_bytes()
+          import hashlib
+          for name,sha in {"index.html":"72aee962243222ef94fcaf9f07aafd6621249d23","style.css":"0f58072e8a0e1db568d7b5d2c9670b246356be7e","app.js":"5a764711cac2b1487e651090e594d91b15cfdd1b"}.items():
+              data=(install/"src"/"bs_skye_workbench"/"web_assets"/name).read_bytes()
+              assert hashlib.sha1(f"blob {len(data)}\0".encode("ascii")+data,usedforsecurity=False).hexdigest()==sha
           env=os.environ.copy()
           env["PYTHONPATH"]=str(parent/"missing")
           env["PATH"]=os.environ["SystemRoot"]+"\\System32;"+os.environ["SystemRoot"]

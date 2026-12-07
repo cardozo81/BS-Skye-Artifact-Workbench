@@ -56,7 +56,7 @@
 .ui-v2 .value,.ui-v2 .sql-code{background:#F4F6F9;font-size:12px}
 .ui-v2 .tablewrap:focus-visible,.ui-v2 button:focus-visible,.ui-v2 input:focus-visible,.ui-v2 select:focus-visible,.ui-v2 textarea:focus-visible,.ui-v2 summary:focus-visible,.ui-v2 a:focus-visible{outline:3px solid #AD7227;outline-offset:2px}
 .ui-v2 .skip-link{position:absolute;left:12px;top:-100px;padding:12px;background:#FFF;color:#254C80;z-index:9}
-.ui-v2 .skip-link:focus{top:12px}
+.ui-v2 .skip-link:focus{top:12px;position:fixed}
 .ui-v2 footer{background:transparent;border-top:1px solid var(--line);padding:12px 25px}
 .ui-v2 .compact .brandtext,.ui-v2 .compact .sidebar .eyebrow,.ui-v2 .compact .sidebar .notice,.ui-v2 .compact .nav-foot,.ui-v2 .compact .nav-copy,.ui-v2 .compact .navtext,.ui-v2 .compact .nav>span:not(.mini-icon){display:none}
 .ui-v2 .compact .sidebar{padding:16px 8px}.ui-v2 .compact .brand{margin-left:0;justify-content:center}

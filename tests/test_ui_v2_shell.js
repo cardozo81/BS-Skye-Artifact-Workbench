@@ -12,7 +12,7 @@ test("V2 shell delegates shortcuts, respects busy/closed, and only decorates pre
       classList:{toggle(k){if(classes.has(k)){classes.delete(k);return false;}classes.add(k);return true;},contains:k=>classes.has(k)},
       setAttribute:(k,v)=>attrs.set(k,v),hasAttribute:k=>attrs.has(k),removeAttribute:k=>attrs.delete(k),
       querySelector:s=>s===".navtext"?element("navtext"):null,querySelectorAll:()=>[],
-      addEventListener:(k,f)=>handlers[k]=f};
+      addEventListener:(k,f)=>handlers[k]=f,focus:()=>calls.push("focus:"+id)};
     elements.set(id,e);return e;
   }
   class Observer{constructor(fn){this.fn=fn;observers.push(this);}observe(){}}
@@ -24,6 +24,7 @@ test("V2 shell delegates shortcuts, respects busy/closed, and only decorates pre
   const fire=async(id)=>{element(id).handlers.click();await Promise.resolve();await Promise.resolve();};
   element("home").classes.add("active");observers[0].fn();
   assert.equal(element("home").attrs.get("aria-current"),"page");
+  await fire("skipWorkspace");assert.equal(calls.pop(),"focus:workspace");
   await fire("collapseNav");assert.equal(element("collapseNav").attrs.get("aria-expanded"),"false");
   await fire("importCatalog");assert.equal(ctx.mode,"CATALOG");assert.equal(ctx.catalogFocus,null);
   await fire("historyCatalog");await fire("historySql");assert.equal(ctx.mode,"CORRELATION");

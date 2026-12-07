@@ -5,6 +5,7 @@
   const shell=document.getElementById("uiShell"),collapse=document.getElementById("collapseNav");
   const homeNode=document.getElementById("home"),screen=document.getElementById("screen");
   const extra=[document.getElementById("importCatalog"),document.getElementById("historyCatalog"),document.getElementById("historySql")];
+  document.getElementById("skipWorkspace").addEventListener("click",()=>document.getElementById("workspace").focus());
   const shortcuts=[
     ()=>{mode="CATALOG";catalogFocus=null;prepare();},
     ()=>catalogHistory(),
@@ -36,11 +37,12 @@
   for(const b of contextual)navObserver.observe(b,{childList:true,subtree:true,characterData:true});
   function decorate(){
     // Keep generated controls and values untouched; add table scroll affordance and semantics.
-    for(const wrap of screen.querySelectorAll(".tablewrap")){
+    for(const wrap of screen.querySelectorAll(".tablewrap:not([data-v2-ready])")){
       if(!wrap.hasAttribute("tabindex"))wrap.setAttribute("tabindex","0");
       if(!wrap.hasAttribute("role"))wrap.setAttribute("role","region");
       if(!wrap.hasAttribute("aria-label"))wrap.setAttribute("aria-label","Tabela de resultados com rolagem");
       for(const th of wrap.querySelectorAll("thead th"))th.setAttribute("scope","col");
+      wrap.setAttribute("data-v2-ready","");
     }
     sync();
   }
