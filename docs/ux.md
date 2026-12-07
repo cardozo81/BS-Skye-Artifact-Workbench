@@ -141,3 +141,7 @@ OP9 refinamento: acesso direto a Conferir plano e qualificação a partir do inv
 ## OP10 — preparação de conferência e qualificação
 
 Evidências de qualificação no inventário SQL e no fluxo mostra recortes bidirecionais, contagens e limites explícitos, com links às consultas existentes. O retorno sanitizado fica recolhido. No plano completo, fila de conferência filtrável por alterações com/sem alerta e mantidos, com salto à linha do valor na prévia. A lista não equivale a decisões ou aprovação; abrir trecho é nova consulta. Sem redesenho global (#14), exportação de SQL ou persistência de decisão.
+
+## OP15 — criação de lote no Catálogo
+
+Caixa Selecionar com rótulo, ação Criar lote de Definitions diretamente no acervo e na revisão da seleção. Orientação indica composição ainda incompatível (quantidade, origem, identidade ou UUID raiz repetido) ou pronta para rascunho. Consulta de campos continua independente. Serviço de lotes mantém validação autoritativa, confirmação explícita e imutabilidade. Após criação confirmada pelo serviço e falha ao consultar detalhe, orientar abertura da revisão já salva em Lotes de Definitions, sem repetir gravação. Não é geração SQL nem UI-V2.

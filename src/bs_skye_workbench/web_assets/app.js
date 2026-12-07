@@ -739,6 +739,19 @@ async function globalAudit(scope="ALL",after=0){
   })));
   const pages=el("div",undefined,"actions");if(after)pages.append(btn("Primeira página",()=>globalAudit(scope)));if(data.length>=40)pages.append(btn("Próxima página",()=>globalAudit(scope,data.at(-1)[0])));$("screen").append(pages);
 }
+// A selection can be useful for field inspection even when it cannot form a lot.
+function lotSelectionIssue(selected){
+  if(!selected.length||selected.length>32)return "Selecione de 1 a 32 versões.";
+  if(selected.some(r=>!r[3]))return "Selecione versões com identidade de Definition disponível.";
+  if(new Set(selected.map(r=>r[5])).size!==1)return "Todas as versões devem ter a mesma origem. Remova as versões de outro ambiente.";
+  if(new Set(selected.map(r=>r[3])).size!==selected.length)return "Selecione somente uma versão por UUID raiz. Remova as versões repetidas da mesma Definition.";
+  return "";
+}
+function lotSelectionFeedback(button,notice){
+  const selected=[...catalogSelection.values()],issue=lotSelectionIssue(selected);
+  button.disabled=!!issue;
+  notice.textContent=issue||"Seleção pronta para salvar como rascunho. Confirme e congele o lote para reutilizá-lo na Revisão SQL.";
+}
 async function catalogBrowse(filters={},after=0){
   const data=await job({op:"query",view:"catalog_versions",after,...filters});
   catalogFilters={...filters};catalogAfter=after;catalogFocus=null;mode="CATALOG";area="catalog";load=null;stack=[];current=null;
@@ -748,9 +761,13 @@ async function catalogBrowse(filters={},after=0){
   const search=input("Arquivo ou UUID raiz","search",filters.search),root=input("UUID raiz exato","search",filters.root),day=input("Dia de importação (São Paulo)","date",filters.day),version=input("Versão da série","number",filters.version);version.min="1";version.step="1";
   const [ol,origin]=envSelect("Origem");origin.options[0].textContent="Todas as origens";origin.value=filters.origin||"";bar.append(ol);
   bar.append(btn("Aplicar filtros",()=>{if(version.value&&(!Number.isSafeInteger(Number(version.value))||Number(version.value)<1))throw Error("Informe uma versão inteira positiva.");return catalogBrowse({search:search.value||null,root:root.value||null,origin:origin.value||null,day:day.value||null,version:version.value?Number(version.value):null});},"primary"),btn("Limpar filtros",()=>catalogBrowse()));controls.append(bar,btn("Salvar filtro aplicado",saveCatalogFilter),btn("Filtros salvos",()=>savedFilters()));$("screen").append(controls);
-  const actions=el("div",undefined,"actions"),count=el("strong");function update(){count.textContent=catalogSelection.size+" versão(ões) selecionada(s)";}update();actions.append(count,btn("Consultar campos selecionados",catalogSelectedFields,"primary"),btn("Revisar seleção",catalogReview),btn("Limpar seleção",()=>{catalogSelection.clear();return catalogBrowse(filters,after);}),btn("Importar Definitions",prepare,"primary"),btn("Lotes de Definitions",()=>lotList()));if(editingLot)actions.append(el("span","Editando rascunho "+editingLot,"badge warning"),btn("Cancelar edição",()=>{editingLot=null;catalogSelection.clear();return catalogBrowse(filters,after);}));$("screen").append(actions);
+  const actions=el("div",undefined,"actions"),count=el("strong");
+  const lotButton=btn(editingLot?"Salvar rascunho":"Criar lote de Definitions",createLot,"primary"),notice=el("p",undefined,"muted");
+  notice.setAttribute("role","status");
+  function update(){count.textContent=catalogSelection.size+" versão(ões) selecionada(s)";lotSelectionFeedback(lotButton,notice);}
+  update();actions.append(count,lotButton,btn("Revisar seleção",catalogReview),btn("Consultar campos selecionados",catalogSelectedFields),btn("Limpar seleção",()=>{catalogSelection.clear();return catalogBrowse(filters,after);}),btn("Importar Definitions",prepare,"primary"),btn("Lotes de Definitions",()=>lotList()));if(editingLot)actions.append(el("span","Editando rascunho "+editingLot,"badge warning"),btn("Cancelar edição",()=>{editingLot=null;catalogSelection.clear();return catalogBrowse(filters,after);}));$("screen").append(actions,notice);
   const rows=data.map(r=>[r[0],r[1],"v"+r[2],r[3],r[5],r[6],r[12]]);
-  $("screen").append(table(["Versão ID","Arquivo","Série","UUID raiz","Origem","Importação (São Paulo)","Estado"],rows,r=>{const orig=data.find(x=>x[0]===r[0]),box=el("div",undefined,"actions"),select=el("input");select.type="checkbox";select.checked=catalogSelection.has(r[0]);select.setAttribute("aria-label","Selecionar versão "+r[0]+" de "+r[1]);select.onchange=()=>{if(select.checked){if(catalogSelection.size>=32){select.checked=false;fail(Error("Limite de 32 versões por lote."));return;}catalogSelection.set(r[0],orig);}else catalogSelection.delete(r[0]);update();};box.append(select,btn("Abrir",()=>catalogOpen(orig)));return box;},[6]));
+  $("screen").append(table(["Versão ID","Arquivo","Série","UUID raiz","Origem","Importação (São Paulo)","Estado"],rows,r=>{const orig=data.find(x=>x[0]===r[0]),box=el("div",undefined,"actions"),select=el("input");select.type="checkbox";select.checked=catalogSelection.has(r[0]);select.setAttribute("aria-label","Selecionar versão "+r[0]+" de "+r[1]);select.onchange=()=>{if(select.checked){if(catalogSelection.size>=32){select.checked=false;fail(Error("Limite de 32 versões por lote."));return;}catalogSelection.set(r[0],orig);}else catalogSelection.delete(r[0]);update();};const selectionLabel=el("label","Selecionar");selectionLabel.prepend(select);box.append(selectionLabel,btn("Abrir",()=>catalogOpen(orig)));return box;},[6]));
   const pages=el("div",undefined,"actions");if(after)pages.append(btn("Primeira página",()=>catalogBrowse(filters)));if(data.length>=40)pages.append(btn("Próxima página",()=>catalogBrowse(filters,data.at(-1)[0])));pages.append(el("span",data.length+" registro(s) nesta página","muted"));$("screen").append(pages);
 }
 async function catalogSelectedFields(){
@@ -762,7 +779,9 @@ async function catalogSelectedFields(){
 function catalogReview(){
   area="catalog";mode="CATALOG";catalogFocus=null;load=null;current=null;stack=[];title("Seleção de Definitions","Confira as versões explícitas desta sessão. Consulte os campos sem criar lote, ou salve como rascunho para revisão SQL.");
   const rows=[...catalogSelection.values()].map(r=>[r[0],r[1],r[2]===null?"—":"v"+r[2],r[3],r[5],r[6]]);
-  $("screen").append(table(["Versão ID","Arquivo","Série","UUID raiz","Origem","Importação"],rows,r=>btn("Remover",()=>{catalogSelection.delete(r[0]);catalogReview();})),btn("Limpar seleção",()=>{catalogSelection.clear();catalogReview();}),btn("← Voltar ao acervo",()=>catalogBrowse(catalogFilters,catalogAfter)),btn("Consultar campos selecionados",catalogSelectedFields),btn(editingLot?"Salvar rascunho":"Criar lote de Definitions",createLot,"primary"));if(editingLot)$("screen").append(btn("Cancelar edição do lote",()=>{editingLot=null;catalogSelection.clear();return lotList();}));
+  const lotButton=btn(editingLot?"Salvar rascunho":"Criar lote de Definitions",createLot,"primary"),notice=el("p",undefined,"muted");
+  notice.setAttribute("role","status");lotSelectionFeedback(lotButton,notice);
+  $("screen").append(table(["Versão ID","Arquivo","Série","UUID raiz","Origem","Importação"],rows,r=>btn("Remover",()=>{catalogSelection.delete(r[0]);catalogReview();})),notice,lotButton,btn("Limpar seleção",()=>{catalogSelection.clear();catalogReview();}),btn("← Voltar ao acervo",()=>catalogBrowse(catalogFilters,catalogAfter)),btn("Consultar campos selecionados",catalogSelectedFields));if(editingLot)$("screen").append(btn("Cancelar edição do lote",()=>{editingLot=null;catalogSelection.clear();return lotList();}));
 }
 function textDialog(titleText,description,includeDescription=false){
   return new Promise(resolve=>{
@@ -791,16 +810,16 @@ async function savedFilters(after=0){
 }
 async function createLot(){
   const selected=[...catalogSelection.values()];
-  if(!selected.length||selected.length>32)throw Error("Selecione de 1 a 32 versões.");
-  if(new Set(selected.map(r=>r[5])).size!==1)throw Error("Todas as versões devem ter a mesma origem.");
-  if(new Set(selected.map(r=>r[3])).size!==selected.length)throw Error("Selecione somente uma versão por UUID raiz.");
+  const issue=lotSelectionIssue(selected);if(issue)throw Error(issue);
   let id;
   if(editingLot)id=await job({op:"lot",action:"edit",id:editingLot,ids:selected.map(r=>r[0])});
   else{
     const values=await textDialog("Criar lote de Definitions",selected.length+" versões · origem "+selected[0][5]+". O lote inicia como rascunho.",true);if(!values)return;
     id=await job({op:"lot",action:"create",...values,origin:selected[0][5],ids:selected.map(r=>r[0])});
   }
-  editingLot=null;catalogSelection.clear();await lotDetail(id);
+  editingLot=null;catalogSelection.clear();
+  try{await lotDetail(id);}
+  catch(e){throw Error("Rascunho salvo. Abra Lotes de Definitions e localize a revisão "+id+" antes de repetir. "+e.message);}
 }
 async function lotList(after=0,confirmed=false){
   const rows=await job({op:"query",view:"lot_list",after,confirmed});
@@ -812,7 +831,7 @@ async function lotList(after=0,confirmed=false){
 async function lotDetail(id){
   const detail=await job({op:"query",view:"lot_detail",id}),r=detail.revision;
   mode="CATALOG";area="catalog";catalogFocus=null;load=null;current=null;stack=[];
-  title(r[2]+" · revisão "+r[5],r[6]==="CONFIRMED"?"Composição congelada. Para alterar, crie nova revisão.":"Rascunho: confira as versões antes de congelar a composição.");
+  title(r[2]+" · revisão "+r[5],r[6]==="CONFIRMED"?"Composição congelada. Para alterar, crie nova revisão.":"Rascunho salvo. Confira as versões e clique em Confirmar e congelar para disponibilizar o lote na Revisão SQL.");
   const c=card("Identificação");c.append(pairs([["Revisão ID",r[0]],["Origem",r[4]],["Estado",r[6]],["Descrição",r[3]],["Criação",r[7]],["Operador",r[8]],["Confirmação",r[9]],["Confirmado por",r[10]]]));$("screen").append(c,table(["Versão ID","Arquivo","UUID raiz","Snapshot","Ordem"],detail.members,null));
   const actions=el("div",undefined,"actions");
   if(r[6]==="DRAFT"){

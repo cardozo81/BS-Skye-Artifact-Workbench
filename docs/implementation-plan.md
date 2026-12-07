@@ -210,3 +210,7 @@ Base 39be89384eb501c7db2b959eb6ba27ca6a614631. Sequência: (1) dossiê delimitad
 ## OP11-H — entrega formal para homologação parcial
 
 Base 6aed881f7a09acc6a6acc87d8a38e6892e502830. Após OP11 BLOCKED_EXTERNAL_EVIDENCE, entregar o candidato OP10 existente sem reconstrução: `docs/homologation-op10.md` é o roteiro único, `scripts/handoff-op10.py` apenas encadeia o staging fixado e, por opção explícita, entrada de análise em workspace novo. Testar exclusivamente a nova orquestração, sem regressão/build redundantes. Uma sessão local pode concentrar aceite parcial e coleta E07/E08 quando houver evidência autorizada; jamais inferir qualificação por checklist, saída de processo ou recorte observacional. Após E07/E08 efetivamente resolvidos, integrar aprovação específica e geração real (#8), distribuição integral (#9), homologação final (#10). Sem antecipar #14.
+
+## OP15 — pendência focal de homologação (#15)
+
+Base af7f4b69dacb722ce8cd89160f452ac0d557bd73. Executor único ChatGPT. Ação direta Criar lote de Definitions no Catálogo, estado explícito da seleção e recuperação orientada de rascunho persistido quando detalhe falha. Validar JS e serviço de lotes, build candidato versionado; preservar pins anteriores. Aceite focal no mesmo acervo autorizado, sem reimportar. Não declarar causa raiz do relato sem evidência; #15 permanece aberta até verificação. #14 somente após gate de maturidade.
