@@ -76,3 +76,25 @@
   .ui-v2 .layout.compact .sidebar nav{grid-template-columns:repeat(auto-fit,minmax(42px,1fr))}
 }
 @media print{.ui-v2 .sidebar,.ui-v2 .topbar,.ui-v2 .skip-link{display:none!important}.ui-v2 .layout{display:block}.ui-v2 .tablewrap{max-height:none;overflow:visible}}
+
+/* UX-V2-R1: visible context, restrained emphasis and keyboard-readable actions. */
+.ui-v2 .sidebar button.active:not([aria-current=page]){background:transparent;border-color:transparent;color:#E0E7EE}
+.ui-v2 .sidebar button.active:not([aria-current=page]):hover:not(:disabled){background:#334459;color:white}
+.ui-v2 .compact .sidebar .nav-icon{display:block}
+.ui-v2 .sidebar .nav[aria-current=page],.ui-v2 .sidebar .module[aria-current=page]{box-shadow:inset 3px 0 #B8D1EE}
+.ui-v2 .v2-guide{max-width:100%;border:1px solid #C7D5E6;border-left:3px solid var(--brand);border-radius:var(--radius-sm);background:#F1F5FA;color:#334A63;margin:0 0 16px;padding:9px 13px;font-size:12px}
+.ui-v2 .v2-guide summary{cursor:pointer;font-weight:650;line-height:1.5;padding:2px 0}
+.ui-v2 .v2-guide summary::after{content:" · Como usar";font-weight:400;color:#52677E}
+.ui-v2 .v2-guide[open] summary::after{content:" · Recolher ajuda"}
+.ui-v2 .v2-guide p{margin:8px 0 2px;max-width:100ch;color:#40546B}
+.ui-v2 #screen>button{margin:4px 8px 6px 0;vertical-align:middle}
+.ui-v2 #screen>button.primary{margin-right:10px}
+.ui-v2 button.primary[data-v2-tone=secondary]{background:var(--surface);border-color:var(--line-strong);color:var(--brand)}
+.ui-v2 button.primary[data-v2-tone=secondary]:hover:not(:disabled){background:var(--brand-soft)}
+.ui-v2 .v2-main-actions,.ui-v2 .v2-selection-actions{padding:10px 12px;border:1px solid var(--line);background:#FFF;border-radius:var(--radius-sm);align-items:center}
+.ui-v2 .v2-selection-actions>strong{flex-basis:100%;background:transparent;padding:0 0 4px;color:var(--ink)}
+.ui-v2 .v2-selection-actions+ [role=status]{margin:4px 0 12px}
+.ui-v2 .tablewrap td button{white-space:normal;overflow-wrap:normal;min-width:84px;max-width:190px}
+.ui-v2 td .actions{flex-wrap:wrap}
+.ui-v2 .subnav button.active{box-shadow:inset 0 -2px var(--brand)}
+@media(max-width:760px){.ui-v2 .v2-main-actions,.ui-v2 .v2-selection-actions{align-items:stretch}.ui-v2 .v2-selection-actions>button{flex:1 1 150px}}

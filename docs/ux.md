@@ -145,3 +145,7 @@ Evidências de qualificação no inventário SQL e no fluxo mostra recortes bidi
 ## OP15 — criação de lote no Catálogo
 
 Caixa Selecionar com rótulo, ação Criar lote de Definitions diretamente no acervo e na revisão da seleção. Orientação indica composição ainda incompatível (quantidade, origem, identidade ou UUID raiz repetido) ou pronta para rascunho. Consulta de campos continua independente. Serviço de lotes mantém validação autoritativa, confirmação explícita e imutabilidade. Após criação confirmada pelo serviço e falha ao consultar detalhe, orientar abertura da revisão já salva em Lotes de Definitions, sem repetir gravação. Não é geração SQL nem UI-V2.
+
+## UI-V2-R1 — ações e orientação contextual
+
+A nomenclatura deve distinguir consulta (Abrir/Consultar), preparação (Escolher/Preparar), execução local (Importar/Analisar/Verificar) e gravação de composição (Criar/Salvar/Confirmar). Não apresentar uma consulta de inventário como verificação executada, uma prévia como geração ou uma revisão como aprovação. Um destaque principal por objetivo da tela, ações secundárias próximas, retorno explícito, rótulos de linha com objeto. Guias contextuais curtos e expansíveis explicam próximo passo, pré-condições e efeito; títulos auxiliares complementam, mas não substituem a orientação visível, mensagens de estado ou rótulos acessíveis. O shell V2 usa exclusivamente ações e estados já implementados, sem reproduzir regras de negócio; preservar origem/destino, seleção, revisão congelada, estados, original e bloqueios. Ver docs/design/ui-v2/README.md.

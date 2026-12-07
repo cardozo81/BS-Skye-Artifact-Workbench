@@ -13,20 +13,23 @@
   <div class="brand"><span class="mark" aria-hidden="true">BS</span><div class="brandtext"><strong>Skye Workbench</strong><small>Central de análise</small></div></div>
   <button id="collapseNav" type="button" class="nav collapse-nav" aria-label="Recolher menu" aria-expanded="true"><span class="mini-icon" aria-hidden="true">≡</span><span class="navtext">Recolher menu</span></button>
   <nav aria-label="Áreas de trabalho">
-    <p class="eyebrow">Visão operacional</p>
+    <p class="eyebrow">Início</p>
     <button id="home" class="nav" aria-label="Visão geral">Visão geral</button>
-    <button id="importCatalog" class="nav extra-nav" type="button" aria-label="Importar Definitions"><span class="mini-icon" aria-hidden="true">IM</span><span class="navtext">Importar Definitions</span></button>
-    <p class="eyebrow">Acervo e análise</p>
+    <p class="eyebrow">Definitions e SQL</p>
     <div id="modules"></div>
+    <button id="importCatalog" class="nav extra-nav" type="button" aria-label="Importar Definitions"><span class="mini-icon" aria-hidden="true">IM</span><span class="navtext">Importar Definitions</span></button>
     <button id="lotsNav" class="nav" aria-label="Lotes de Definitions">Lotes de Definitions</button>
     <button id="versions" class="nav" aria-label="Versões importadas">Versões importadas</button>
     <p class="eyebrow">Rastreabilidade</p>
     <button id="historyCatalog" class="nav extra-nav" type="button" aria-label="Histórico de importações"><span class="mini-icon" aria-hidden="true">HI</span><span class="navtext">Histórico de importações</span></button>
     <button id="historySql" class="nav extra-nav" type="button" aria-label="Histórico de revisões SQL"><span class="mini-icon" aria-hidden="true">HS</span><span class="navtext">Histórico de revisões SQL</span></button>
     <button id="auditAll" class="nav" aria-label="Auditoria geral">Auditoria geral</button>
-    <p class="eyebrow">Contexto da sessão</p>
-    <button id="new" class="nav contextual" hidden>Nova carga</button>
-    <button id="history" class="nav contextual" hidden>Histórico de cargas</button>
+    <!-- The original client requires these IDs. Their destinations are already
+         reachable via the explicit V2 import/review/history navigation. -->
+    <div hidden aria-hidden="true">
+      <button id="new" class="nav contextual" hidden>Nova carga</button>
+      <button id="history" class="nav contextual" hidden>Histórico de cargas</button>
+    </div>
   </nav>
   <div class="notice"><strong id="sessionTitle">Ambiente de validação</strong><p id="sessionNotice">Somente arquivos sintéticos autorizados. Nenhuma conexão com bancos de origem.</p></div>
   <div class="nav-foot"><strong>UI-V2 · OP15</strong><br>Processamento local<br>Uma sessão exclusiva</div>

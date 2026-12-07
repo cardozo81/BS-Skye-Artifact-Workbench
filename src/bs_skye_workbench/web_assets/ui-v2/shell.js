@@ -1,5 +1,5 @@
-/* Presentation-only: shared app.js remains the single functional client.
- * Loaded after app.js on the V2 shell only. No API, storage or domain logic. */
+/* UI-V2 R1: presentation only. app.js remains the single functional client.
+ * No request, storage, domain classification, eligibility or new operation. */
 "use strict";
 (()=>{
   const shell=document.getElementById("uiShell"),collapse=document.getElementById("collapseNav");
@@ -16,27 +16,236 @@
     Promise.resolve().then(shortcuts[i]).catch(fail);
   }));
   collapse.addEventListener("click",()=>{
-    const compact=shell.classList.toggle("compact");
+    const compact=shell.classList.toggle("compact"),label=compact?"Expandir menu":"Recolher menu";
     collapse.setAttribute("aria-expanded",String(!compact));
-    collapse.setAttribute("aria-label",compact?"Expandir menu":"Recolher menu");
-    collapse.querySelector(".navtext").textContent=compact?"Expandir menu":"Recolher menu";
+    collapse.setAttribute("aria-label",label);
+    collapse.setAttribute("title",label);
+    collapse.querySelector(".navtext").textContent=label;
   });
   const navigation=[homeNode,document.getElementById("catalog"),document.getElementById("correlation"),
-    document.getElementById("lotsNav"),document.getElementById("versions"),document.getElementById("auditAll")];
-  for(const b of navigation){if(!b.hasAttribute("aria-label"))b.setAttribute("aria-label",b.querySelector("strong")?.textContent||b.textContent);}
+    document.getElementById("lotsNav"),document.getElementById("versions"),document.getElementById("auditAll"),...extra];
+  const menuHints=[
+    "Escolha a atividade que deseja iniciar.",
+    "Consulte as Definitions já importadas e selecione versões.",
+    "Prepare ou consulte uma análise SQL, sem execução ou geração.",
+    "Consulte rascunhos e revisões confirmadas de lotes de Definitions.",
+    "Consulte cada ocorrência importada de ZIP e SQL.",
+    "Consulte eventos e execuções já registrados.",
+    "Adicione ZIPs autorizados ao Catálogo, sem scripts SQL.",
+    "Consulte importações de ZIP, inclusive tentativas com falha.",
+    "Reabra uma revisão SQL existente, sem reanálise."
+  ];
+  for(const [i,b] of navigation.entries()){
+    const label=b.getAttribute("aria-label")||b.querySelector("strong")?.textContent||b.textContent;
+    b.setAttribute("aria-label",label);
+    b.setAttribute("title",label+" — "+menuHints[i]);
+  }
+  collapse.setAttribute("title","Recolher menu");
+  document.getElementById("exit").setAttribute("title","Encerra a sessão local; os registros persistidos permanecem.");
   const contextual=[document.getElementById("new"),document.getElementById("history")];
+  const heading=()=>screen.querySelector("h1");
+  const lead=()=>screen.querySelector(".lead");
+  const textOf=n=>n?.textContent?.trim()||"";
+  // Classify presentation destinations using the already-rendered navigation
+  // state, not data values or eligibility calculations.
+  function page(){
+    const t=textOf(heading()),d=textOf(lead());
+    if(!t)return "";
+    if(t==="Sessão encerrada")return "closed";
+    if(area==="catalog"&&!current&&(d.startsWith("Rascunho salvo.")||d.startsWith("Composição congelada.")))return "lot_detail";
+    if(area==="catalog"&&!current&&catalogFocus)return "catalog_version";
+    if(area==="versions"&&!current&&d.startsWith("Registro da ocorrência importada."))return "version_detail";
+    if(current?.view)return current.view;
+    const names={
+      "Central de trabalho":"home","Importar Definitions":"import_catalog","Analisar Definitions e scripts SQL":"import_combined",
+      "Catálogo de Definitions":"catalog","Seleção de Definitions":"selection","Filtros salvos":"saved_filters",
+      "Lotes de Definitions":"lots","Escolher lote confirmado":"choose_lot","Revisão de scripts SQL":"review_home",
+      "Nova revisão SQL":"review_lot","Histórico de importações de Definitions":"history_catalog",
+      "Histórico de revisões SQL":"history_sql","Versões importadas":"versions","Auditoria geral":"audit_overview",
+      "Auditoria de filtros e lotes":"workspace_events"
+    };
+    if(area==="catalog"&&d.startsWith("Resultado dos arquivos ZIP,"))return "history_attempt";
+    return Object.hasOwn(names,t)?names[t]:"";
+  }
   function sync(){
     for(const b of extra)b.disabled=homeNode.disabled;
-    const active=navigation.filter(b=>b.classList.contains("active"));
-    const current=active.includes(navigation[3])?navigation[3]:active[0];
-    for(const b of navigation){if(b===current)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");}
+    const p=page(),preferred={import_catalog:extra[0],history_catalog:extra[1],history_attempt:extra[1],history_sql:extra[2],lot_detail:navigation[3],lots:navigation[3],choose_lot:navigation[2],review_lot:navigation[2],import_combined:navigation[2]}[p];
+    const active=navigation.slice(0,6).filter(b=>b.classList.contains("active"));
+    const selected=p==="closed"?null:(preferred||(active.includes(navigation[3])?navigation[3]:active[0]));
+    for(const b of navigation){
+      if(b===selected)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");
+    }
     for(const b of contextual)b.setAttribute("aria-label",b.textContent);
   }
   const navObserver=new MutationObserver(sync);
-  for(const b of navigation)navObserver.observe(b,{attributes:true,attributeFilter:["class","disabled"]});
+  for(const b of navigation.slice(0,6))navObserver.observe(b,{attributes:true,attributeFilter:["class","disabled"]});
   for(const b of contextual)navObserver.observe(b,{childList:true,subtree:true,characterData:true});
+
+  // A visible next step plus optional context. Copy describes existing actions,
+  // never substitutes for the client's live disabled states or result messages.
+  const guides={
+    home:["Escolha a atividade pelo seu objetivo.","Catálogo consulta versões e campos. Importar Definitions adiciona ZIPs. Revisão SQL cruza versões com scripts. Lotes e histórico permitem reutilizar o trabalho já registrado."],
+    import_catalog:["Escolha a origem e adicione os ZIPs autorizados; depois revise e processe.","A seleção de arquivos ainda não importa nada. Cada importação processada registra uma nova ocorrência. Use o Catálogo se a Definition já estiver disponível."],
+    import_combined:["Informe origem, destino e os dois conjuntos de arquivos; depois revise e processe.","Para Definitions já catalogadas, prefira um lote confirmado na Revisão SQL. Esta carga combina nova importação de ZIPs e análise estática de scripts; não executa SQL."],
+    catalog:["Filtre o acervo, marque as versões desejadas e escolha a ação da seleção.","Abrir versão consulta uma ocorrência. Consultar campos não cria lote. Criar lote salva rascunho; confirme depois para congelar a composição. Filtro e seleção são independentes, inclusive entre páginas. A mensagem de seleção informa os requisitos do lote."],
+    selection:["Confira as versões selecionadas antes de criar o lote ou consultar os campos.","Remover ou limpar seleção não exclui arquivos do acervo. Use Voltar ao acervo para incluir outras versões. A consulta de campos independe da elegibilidade para criar lote."],
+    saved_filters:["Aplique um filtro salvo para voltar ao Catálogo com seus critérios.","Um filtro é uma consulta dinâmica: não seleciona versões nem congela composição. Para gravar versões específicas, utilize um lote."],
+    catalog_version:["Abra Campos para consultar propriedades e defaults ou Documentos para a estrutura XML.","Você está em uma versão específica. Voltar ao acervo permite selecionar outras ocorrências sem importar novamente."],
+    lots:["Abra um lote para conferir sua composição e estado.","Rascunho pode ser editado; confirmado tem versões congeladas e pode ser usado em revisão SQL. Uma mudança em lote confirmado exige criar nova revisão."],
+    choose_lot:["Escolha a revisão confirmada que deve servir de origem para a análise SQL.","Confira origem e número da revisão. Na próxima tela, informe somente destino e scripts; os ZIPs não serão processados de novo."],
+    lot_detail:["Confira a identificação e as versões que compõem esta revisão.","Se houver Confirmar e congelar, o rascunho pode ser disponibilizado para uso. Se houver Preparar revisão SQL, a composição já está congelada. Criar revisão do lote grava um novo rascunho, preservando o anterior."],
+    review_home:["Prefira reutilizar um lote confirmado quando as Definitions já estiverem disponíveis.","Importar ZIP e SQL inicia nova carga combinada. Abrir Catálogo permite preparar um lote a partir de versões existentes. Nenhuma opção executa ou gera SQL."],
+    review_lot:["Informe o destino e selecione os scripts SQL; depois analise usando o lote escolhido.","A origem e as versões vêm do lote congelado. Escolher outro lote volta à lista antes de processar. Os originais não serão modificados."],
+    report:["Comece pelo diagnóstico da correlação para entender os motivos registrados.","Diagnóstico de atributos detalha as identidades. Inventário SQL mostra scripts e permite verificar fontes sob demanda. As comparações nas duas direções têm escopo limitado; cobertura indeterminada não confirma ausência ou correspondência."],
+    review_reasons:["Abra os blocos de um motivo ou consulte o diagnóstico por script.","Os motivos são observações registradas. Uma investigação não confirma candidato nem autoriza alteração. Preparar reanálise abre a escolha de outro lote, sem novo upload."],
+    review_scripts:["Escolha um script e consulte seus blocos registrados.","Scripts sem blocos reconhecidos permanecem no inventário; isso não prova ausência de conteúdo relevante."],
+    review_blocks:["Filtre os blocos por motivo ou script e abra um diagnóstico individual.","Leia as evidências e a ação sugerida no escopo original. O resultado continua somente para análise."],
+    review_block_detail:["Compare as identidades observadas e os indícios apresentados.","Sugestões de catálogo servem para investigação, não são confirmação de vínculo nem substituição automática."],
+    attribute_diagnosis:["Examine as causas registradas e abra os blocos afetados.","Contagens de diagnóstico não confirmam equivalência semântica; consulte os detalhes antes de concluir."],
+    sql_coverage:["Leia cada vínculo observado do script para a Definition.","A cobertura é delimitada pela revisão. Ausência ou ambiguidade não equivale a autorização de correção."],
+    definition_coverage:["Leia quais campos têm pares observados nos scripts.","A ausência de par no recorte não prova divergência. Consulte as evidências e os limites da revisão."],
+    batch:["Abra um script para consultar o código, seus blocos ou a simulação.","Verificar fontes armazenadas executa uma conferência dos bytes e registros retidos, com histórico. Atualizar inventário apenas relê resultados. A conferência não libera geração."],
+    reuse_options:["Escolha um lote confirmado do mesmo ambiente para preparar a reanálise.","Reanalisar com este lote inicia uma nova revisão com fontes retidas, sem novo upload. A revisão anterior permanece disponível."],
+    comparison_options:["Escolha uma revisão existente para comparar com a atual.","A consulta não inicia reanálise nem modifica qualquer revisão."],
+    compare_reviews:["Confira diferenças entre a revisão anterior e a atual.","Use os links para abrir a revisão correspondente. Diferença de diagnóstico não representa SQL gerado."],
+    sql_source:["Navegue por script, página ou número de linha.","A fonte original é somente leitura. Alertas destacam trechos para revisão; simulação é uma consulta distinta."],
+    construction_batch:["Abra a simulação de um script para comparar os trechos.","O resultado simulado é transitório, não um arquivo de saída. Nenhuma aprovação ou publicação está disponível."],
+    construction_plan:["Consulte requisitos, bloqueios e a fila de conferência.","Abra um trecho simulado ou as evidências. Não há ação de aprovar ou gerar neste escopo."],
+    construction_preview:["Alterne entre Original e Resultado simulado; use Ir à linha para localizar o trecho.","A simulação não altera a fonte nem cria um arquivo de saída. Os estados e alertas permanecem vinculados ao bloco."],
+    qualification_observations:["Consulte as duas direções de evidência e seus limites.","Observação delimitada não comprova E07/E08. Ausência de evidência não é ausência comprovada no domínio."],
+    history_catalog:["Abra uma importação para consultar arquivos processados, falhas e cancelamentos.","Histórico registra tentativas, enquanto o Catálogo apresenta versões consultáveis. Abrir uma tentativa não importa novamente."],
+    history_attempt:["Abra uma versão processada ou consulte os registros de execução.","Falhas e cancelamentos permanecem no histórico; não são versões válidas para formar lote."],
+    history_sql:["Abra o resultado da revisão desejada.","A consulta reutiliza dados registrados. Para reanalisar fontes, use a ação específica no resultado."],
+    versions:["Filtre por tipo, nome exato ou UUID raiz e abra uma versão.","Cada ocorrência tem sua própria identidade. Consulte a carga de origem sem importar novamente."],
+    version_detail:["Confira a proveniência ou abra a ocorrência na carga.","Versões deste nome seguem a série de arquivo; versões desta Definition seguem a identidade raiz observada."],
+    audit_overview:["Filtre por módulo e abra a carga relacionada ao evento.","Eventos de filtros e lotes são consultados separadamente. Abrir a carga não inicia processamento."],
+    workspace_events:["Consulte eventos de criação, edição e confirmação de lotes e filtros.","A auditoria é histórica e somente leitura. Volte à auditoria geral para eventos de cargas."],
+    fields:["Use os filtros de default e tipo para localizar campos; abra os detalhes.","A classificação e o default original permanecem distintos. Limpar filtros não altera os campos."],
+    catalog_fields:["Use os filtros para localizar campos da versão; abra os detalhes.","A consulta não cria lote nem reprocessa arquivos."],
+    catalog_selection_fields:["Consulte os campos de todas as versões selecionadas.","Use Revisar seleção para conferir a composição antes de salvar um lote. A consulta não grava lote."],
+    field_detail:["Confira identidade, propriedades e o valor default direto.","Os valores originais são preservados; ausência, vazio e zero não são equivalentes."],
+    items:["Abra um ZIP processado para consultar documentos e campos.","O estado de falha ou cancelamento permanece registrado. Consulte o histórico para identificar a tentativa."],
+    snapshots:["Abra o documento que deseja inspecionar.","Definition atual, History e Comments têm papéis distintos; a consulta não altera XML."],
+    nodes:["Abra um elemento para aprofundar suas propriedades.","Use Voltar ou a navegação da revisão para retornar ao contexto disponível."],
+    properties:["Consulte filhos, atributos, valores e relações do elemento.","Os valores e relações são observações do XML persistido, não inferências por nome."],
+    relations:["Abra um destino quando estiver disponível.","Referências não resolvidas ou ambíguas permanecem identificadas."],
+    scripts:["Abra o código SQL original do script desejado.","A fonte é somente leitura; consulte blocos e diagnóstico pelos caminhos disponíveis."],
+    executions:["Consulte início, término, duração e estado das execuções.","Abrir histórico não inicia outra execução."],
+    audit:["Consulte os eventos registrados para esta carga.","A auditoria preserva os registros; nenhuma operação é executada ao consultar."]
+  };
+  const actionCopy={
+    "← Acervo":["← Voltar ao Catálogo","Retorna ao acervo de Definitions."],
+    "← Voltar ao acervo":["← Voltar ao Catálogo","Retorna ao acervo, mantendo a seleção existente."],
+    "← Lotes":["← Voltar aos lotes","Retorna à lista de revisões de lotes."],
+    "← Revisão SQL":["← Voltar à Revisão SQL","Retorna às opções de preparação da revisão."],
+    "← Voltar":["← Voltar","Retorna à consulta anterior disponível neste fluxo."],
+    "Aplicar":["Aplicar filtros","Aplica os critérios desta consulta; não seleciona versões."],
+    "Filtrar":["Aplicar filtros","Atualiza a lista conforme os critérios informados."],
+    "Limpar":["Limpar filtros","Remove os critérios da consulta."],
+    "Limpar filtros":["Limpar filtros","Mostra novamente os registros sem os filtros desta consulta."],
+    "Salvar filtro aplicado":["Salvar filtro atual","Salva os critérios já aplicados, não as versões selecionadas."],
+    "Filtros salvos":["Consultar filtros salvos","Abre a lista de filtros reutilizáveis."],
+    "Revisar seleção":["Revisar seleção","Confere as versões marcadas, sem criar ou modificar lote."],
+    "Consultar campos selecionados":["Consultar campos selecionados","Consulta campos das versões marcadas, sem salvar lote."],
+    "Limpar seleção":["Limpar seleção","Desmarca todas as versões desta sessão; não exclui dados importados."],
+    "Criar lote de Definitions":["Criar lote de Definitions","Abre o formulário e salva um rascunho quando confirmado pelo operador."],
+    "Salvar rascunho":["Salvar rascunho","Grava a composição escolhida no rascunho em edição."],
+    "Editar seleção":["Editar composição","Abre o Catálogo com as versões do rascunho para edição."],
+    "Confirmar e congelar":["Confirmar e congelar lote","Após confirmação, torna a composição imutável e disponível para revisão SQL."],
+    "Nova revisão":["Criar revisão do lote","Cria imediatamente um novo rascunho a partir da revisão confirmada; preserva a anterior."],
+    "Revisar scripts SQL":["Preparar revisão SQL","Abre a seleção de destino e scripts para esta composição confirmada."],
+    "Usar lote":["Usar nesta revisão","Seleciona esta revisão confirmada e abre a preparação dos scripts."],
+    "Escolher lote confirmado":["Escolher lote confirmado","Abre os lotes confirmados para reutilizar suas Definitions."],
+    "Nova carga combinada":["Importar ZIP e SQL","Abre o formulário de nova carga, com Definitions e scripts."],
+    "Revisar e processar":["Revisar e processar","Confirma o conjunto de arquivos e inicia a importação/análise local."],
+    "Analisar scripts":["Analisar scripts SQL","Confirma a seleção e inicia análise estática com o lote congelado."],
+    "Diagnosticar correspondências":["Consultar diagnóstico da correlação","Abre os motivos registrados para investigar os blocos."],
+    "Diagnóstico de atributos":["Diagnóstico de atributos","Consulta as causas de identidade registradas para os atributos."],
+    "Reanalisar SQLs armazenados":["Preparar reanálise SQL","Abre a escolha do lote antes de iniciar nova análise das fontes retidas."],
+    "Reanalisar":["Reanalisar com este lote","Após confirmação, inicia nova revisão usando os scripts retidos."],
+    "Revisar lote .sql":["Inventário SQL","Abre a lista de scripts e as verificações disponíveis."],
+    "Revisar lote e verificar fontes":["Abrir inventário SQL","Abre o inventário; a verificação de fontes tem ação própria."],
+    "Verificar fontes armazenadas":["Verificar fontes armazenadas","Inicia a conferência dos bytes e registros retidos, com histórico e sem geração."],
+    "Atualizar inventário e histórico":["Atualizar inventário e histórico","Relê as informações registradas, sem iniciar nova verificação."],
+    "Simular construção do lote":["Consultar simulação do lote","Abre uma simulação transitória, sem exportar ou gerar arquivos."],
+    "Simular construção":["Consultar simulação SQL","Abre uma simulação do script, sem alterar a fonte."],
+    "Conferir plano e qualificação":["Abrir plano e requisitos","Consulta bloqueios, requisitos e evidências; não libera geração."],
+    "Conferir plano e bytes":["Abrir plano e requisitos","Consulta os requisitos e verificações do plano candidato."],
+    "Conferir plano candidato":["Abrir plano candidato","Consulta a proposta e seus limites; não aprova nem gera SQL."],
+    "Conferir trecho":["Ver trecho simulado","Abre o trecho correspondente à linha do bloco."],
+    "Ver código SQL":["Ver código SQL original","Abre a fonte retida, somente leitura."],
+    "Original":["Original","Exibe o código original sem alteração."],
+    "Resultado simulado":["Resultado simulado","Exibe a proposta transitória; não corresponde a arquivo gerado."],
+    "Ir à linha":["Ir à linha","Localiza a linha indicada no visualizador."],
+    "Comparar com revisão existente":["Comparar revisões existentes","Abre a escolha de uma revisão para comparação; não reanalisa."],
+    "Abrir resultado":["Abrir resultado da análise","Consulta o resultado persistido desta revisão."],
+    "Ver versão":["Abrir versão","Consulta os detalhes da ocorrência importada."],
+    "Abrir importação":["Abrir importação","Consulta os arquivos e execuções desta tentativa."],
+    "Remover":["Remover","Remove apenas este item da seleção atual; não exclui o original."],
+    "Próxima página":["Próxima página","Consulta a próxima página disponível."],
+    "Primeira página":["Primeira página","Retorna ao início da lista com o contexto disponível."]
+  };
+  function rule(b,p){
+    const name=textOf(b),cardTitle=textOf(b.closest(".card")?.querySelector("h2"));
+    if(name==="Abrir módulo"&&cardTitle==="Catálogo de Definitions")return ["Abrir Catálogo","Consulta as Definitions já importadas."];
+    if(name==="Abrir módulo"&&cardTitle==="Revisão de scripts SQL")return ["Preparar revisão SQL","Abre as opções para selecionar um lote ou importar ZIP e SQL."];
+    if(name==="Abrir"&&p==="catalog")return ["Abrir versão","Consulta os campos e documentos desta versão."];
+    if(name==="Abrir"&&p==="lots")return ["Abrir lote","Consulta a composição e as ações desta revisão."];
+    if(name==="Abrir"&&p==="lot_detail")return ["Abrir revisão SQL","Consulta a carga SQL que utilizou este lote."];
+    if(name==="Aplicar"&&p==="saved_filters")return ["Aplicar filtro","Volta ao Catálogo com os critérios salvos."];
+    if(name==="Remover"&&b.closest(".file-row"))return ["Remover arquivo","Retira este arquivo da seleção antes do processamento."];
+    if(name==="Revisar e processar"&&p==="import_catalog")return ["Revisar e importar ZIPs","Confirma a seleção e inicia a importação das Definitions."];
+    if(name==="Revisar e processar"&&p==="import_combined")return ["Revisar e analisar ZIP e SQL","Confirma os arquivos e inicia a análise combinada."];
+    return Object.hasOwn(actionCopy,name)?actionCopy[name]:null;
+  }
+  let previousHeading=null;
+  function addGuide(p,h){
+    const copy=Object.hasOwn(guides,p)?guides[p]:(current?.view?["Use os controles da consulta para aprofundar os dados.","Os resultados pertencem ao contexto indicado no topo. Use Voltar quando disponível; consulte os detalhes antes de interpretar estados indeterminados."]:null);
+    if(!copy||!h||p==="closed")return;
+    const d=document.createElement("details");d.className="v2-guide";
+    const s=document.createElement("summary");s.textContent=copy[0];
+    const body=document.createElement("p");body.textContent=copy[1];
+    d.append(s,body);
+    (lead()||h).after(d);
+  }
+  function organize(p){
+    // Relocate the original nodes (and their original handlers), once per screen.
+    // No new commands or business state; document order matches visual order.
+    if(p==="report"){
+      const primary=[...screen.querySelectorAll("button")].find(b=>textOf(b)==="Diagnosticar correspondências");
+      const group=[...screen.querySelectorAll(".actions")].find(a=>[...a.children].some(b=>textOf(b)==="Diagnóstico de atributos"));
+      if(primary&&group){group.prepend(primary);group.classList.add("v2-main-actions");
+        for(const b of group.querySelectorAll("button"))if(b!==primary)b.setAttribute("data-v2-tone","secondary");
+      }
+    }
+    if(p==="catalog"){
+      const group=[...screen.querySelectorAll(".actions")].find(a=>[...a.children].some(b=>textOf(b)==="Criar lote de Definitions"||textOf(b)==="Salvar rascunho"));
+      if(group){group.classList.add("v2-selection-actions");
+        for(const b of group.querySelectorAll("button"))if(textOf(b)==="Importar Definitions")b.setAttribute("data-v2-tone","secondary");
+      }
+    }
+    if(p==="lot_detail"){
+      const use=[...screen.querySelectorAll(".card")].find(c=>textOf(c.querySelector("h2")).startsWith("Utilização em revisões SQL"));
+      const actions=[...screen.querySelectorAll(".actions")].find(a=>[...a.children].some(b=>textOf(b)==="Revisar scripts SQL"));
+      if(use&&actions)use.before(actions);
+    }
+  }
   function decorate(){
-    // Keep generated controls and values untouched; add table scroll affordance and semantics.
+    const h=heading(),p=page();
+    if(h!==previousHeading){
+      previousHeading=h;
+      if(h){organize(p);addGuide(p,h);}
+    }
+    for(const b of screen.querySelectorAll("button:not([data-v2-action])")){
+      b.setAttribute("data-v2-action","");
+      const copy=rule(b,p);
+      if(copy){b.textContent=copy[0];b.setAttribute("title",copy[1]);}
+      // The original status text is the authority on lot eligibility.
+      if((textOf(b)==="Criar lote de Definitions"||textOf(b)==="Salvar rascunho")&&(p==="catalog"||p==="selection")){
+        const notice=screen.querySelector('[role="status"]');
+        if(notice){notice.id="v2-selection-feedback";b.setAttribute("aria-describedby",notice.id);}
+      }
+    }
     for(const wrap of screen.querySelectorAll(".tablewrap:not([data-v2-ready])")){
       if(!wrap.hasAttribute("tabindex"))wrap.setAttribute("tabindex","0");
       if(!wrap.hasAttribute("role"))wrap.setAttribute("role","region");
