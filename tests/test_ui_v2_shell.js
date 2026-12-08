@@ -197,3 +197,34 @@ test("OP19 exposes local case navigation without disclosing target in support da
     ["construction_preview",7,0,{script:123456789,side:"original",line:45}],
     ["qualification_observations",7]]);
 });
+
+
+test("OP20 retains only item checks for the exact plan, not final declaration or failed checks",async()=>{
+  const {screen,render,ctx}=harness();
+  ctx.released=true;
+  const data={construction_outcome:{status:"CHANGES_WITH_PENDING_REVIEW"},
+    plan_status:"FROZEN_CANDIDATE_ONLY",plan_sha256:"a".repeat(64),scripts:[{order:1,name:"fixture.sql"}],
+    review_queue:{rows:[{script_order:1,ordinal:1,line:1,reason:"STRUCTURAL_ONLY",review_action:"REVIEW_SIMULATION",alerts:[]}]}};
+  function show(d=data,id=7){
+    render("Simulação de construção do lote","Consulta transitória.","module","construction_plan");
+    ctx.renderConstructionBatch(d,id);
+    const c=screen.nodes.at(-1);
+    return {inputs:c.nodes.flatMap(n=>n.tag==="details"?n.nodes.filter(x=>x.tag==="label").map(x=>x.nodes[0]):n.tag==="label"?[n.nodes[0]]:[]),
+      button:c.nodes.find(n=>n.tag==="button")};
+  }
+  let v=show();
+  for(const input of v.inputs){input.checked=true;input.handlers.change();}
+  assert.equal(v.button.disabled,false);
+  v=show();
+  assert.equal(v.inputs[0].checked,true);assert.equal(v.inputs[1].checked,true);
+  assert.notEqual(v.inputs[2].checked,true);assert.equal(v.button.disabled,true);
+  v=show({...data,plan_sha256:"b".repeat(64)});
+  assert.ok(v.inputs.every(x=>!x.checked));
+  v=show(data,8);
+  assert.ok(v.inputs.every(x=>!x.checked));
+  for(const input of v.inputs){input.checked=true;input.handlers.change();}
+  ctx.job=async()=>{throw new Error("stale");};
+  await assert.rejects(v.button.handlers.click(),/stale/);
+  assert.ok(v.inputs.every(x=>!x.checked));assert.equal(v.button.disabled,true);
+  v=show(data,8);assert.ok(v.inputs.every(x=>!x.checked));
+});

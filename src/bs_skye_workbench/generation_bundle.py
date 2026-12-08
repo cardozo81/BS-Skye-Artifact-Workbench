@@ -172,11 +172,26 @@ def encode_zip(members):
     return raw
 
 
-def verify_zip(raw, members, frozen):
-    return _verify_zip(raw, members, frozen, KIND)
+def verify_zip(raw, members, frozen, *, context=None):
+    """Synthetic verification; optional independent (actor, UTC, audit bytes).
+    
+    Without context, the synthetic envelope is self-consistency only, not
+    evidence of who approved it. No real authorization is accepted here.
+    """
+    return _verify_zip(raw, members, frozen, KIND, context=context)
 
 
-def _verify_zip(raw, members, frozen, kind):
+def _verify_zip(raw, members, frozen, kind, *, context=None):
+    try:
+        return _verify_archive(raw, members, frozen, kind, context=context)
+    except IntegrityError:
+        raise
+    except (KeyError, TypeError, ValueError, AttributeError, IndexError,
+            RuntimeError, OverflowError, zipfile.BadZipFile, NotImplementedError):
+        raise IntegrityError("BUNDLE_METADATA_FORMAT") from None
+
+
+def _verify_archive(raw, members, frozen, kind, *, context):
     require(kind in (KIND, CONTROLLED_KIND), "BUNDLE_SCOPE")
     acknowledgement = "approval" if kind == KIND else "review_acknowledgement"
     require(type(raw) is bytes and len(raw)<=MAX_ARCHIVE_BYTES,"BUNDLE_SIZE")
@@ -206,6 +221,28 @@ def _verify_zip(raw, members, frozen, kind):
                     and receipt.original_size==row["original_size"] and receipt.revised_size==row["result_size"]
                     and receipt.edit_count==row["byte_edits"]
                     for (occ,receipt),row in zip(receipts,manifest["scripts"],strict=True)),"LAB_MANIFEST_RECEIPT")
+        # Do not rely on the hashes of caller-supplied metadata. Recompose
+        # the entire canonical inventory from the already verified plan and
+        # exact review, and compare names, order, report, manifest and notice.
+        # Controlled checks MUST bind their independent server-side context.
+        require(context is not None or kind == KIND, "BUNDLE_CONTEXT_REQUIRED")
+        time_key = "approved_utc" if kind == KIND else "acknowledged_utc"
+        if context is None:
+            actor = manifest[acknowledgement]["actor"]
+            checked_utc = manifest[acknowledgement][time_key]
+            audit_bytes = z.read("audit.json")
+        else:
+            actor, checked_utc, audit_bytes = context
+            require(type(audit_bytes) is bytes
+                    and z.read("audit.json") == audit_bytes, "BUNDLE_AUDIT_BINDING")
+        audit = json.loads(audit_bytes)
+        require(canonical(audit) == audit_bytes, "BUNDLE_AUDIT_BINDING")
+        expected = _build_members(frozen, frozen, checked, kind=kind,
+                                  review_sha256=checked.fingerprint, actor=actor,
+                                  checked_utc=checked_utc, audit=audit)
+        require(list(expected) == z.namelist()
+                and all(expected[name] == members[name] for name in expected),
+                "BUNDLE_CANONICAL_MISMATCH")
     return True
 
 
@@ -216,11 +253,13 @@ def verify_controlled_bundle(plan, *, actor, checked_utc, audit):
     No publication primitive or filesystem is used; this is not a qualification.
     """
     reviewed = _review(plan, _required_decisions(plan, CONTROLLED_KIND), CONTROLLED_KIND)
+    audit_bytes = canonical(audit)
     members = _build_members(plan, plan, reviewed, kind=CONTROLLED_KIND,
                              review_sha256=reviewed.fingerprint, actor=actor,
-                             checked_utc=checked_utc, audit=audit)
+                             checked_utc=checked_utc, audit=json.loads(audit_bytes))
     raw = encode_zip(members)
-    _verify_zip(raw, members, plan, CONTROLLED_KIND)
+    _verify_zip(raw, members, plan, CONTROLLED_KIND,
+                context=(actor, checked_utc, audit_bytes))
     manifest = json.loads(members["manifest.json"])
     return {"scope": CONTROLLED_KIND, "status": "BYTES_VERIFIED_NOT_QUALIFIED",
             "scripts": manifest["scripts_count"], "changed_scripts": manifest["changed_scripts"],

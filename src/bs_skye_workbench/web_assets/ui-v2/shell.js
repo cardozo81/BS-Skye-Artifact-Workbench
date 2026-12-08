@@ -255,8 +255,17 @@
     }
     sync();
   }
+  // OP20: one volatile checklist bound to the exact load and plan fingerprint.
+  // Never retain the final declaration, persist a choice, or grant authority.
+  let reviewDraft=null;
   // OP17: explicit acknowledgement of a frozen preview; never approval or export.
   function controlledCard(data,id){
+    const rows=data.review_queue.rows;
+    if(!reviewDraft||reviewDraft.id!==id||reviewDraft.sha!==data.plan_sha256||
+       reviewDraft.scripts.length!==data.scripts.length||reviewDraft.blocks.length!==rows.length){
+      reviewDraft={id,sha:data.plan_sha256,scripts:data.scripts.map(()=>false),blocks:rows.map(()=>false)};
+    }
+    const draft=reviewDraft;
     const c=card("Homologação controlada — conferência integral em memória");
     c.append(el("p","Confira todos os originais e resultados na fila de conferência antes de marcar. A operação recompõe e verifica o ZIP integral apenas em memória, sem gravar ou liberar SQL. E07/E08 continuam pendentes.","warning"));
     const makeCheck=(parent,label)=>{
@@ -266,12 +275,13 @@
     const scriptList=el("details"),blockList=el("details");
     scriptList.append(el("summary","Scripts a conferir ("+data.scripts.length+")"));
     const scriptChecks=data.scripts.map(s=>makeCheck(scriptList,s.order+" · "+s.name+" — original e resultado conferidos"));
-    const rows=data.review_queue.rows;
     blockList.append(el("summary","Blocos observados a conferir ("+rows.length+")"));
     const blockChecks=rows.map(b=>makeCheck(blockList,"Script "+b.script_order+" · bloco "+b.ordinal+
       " · linha "+b.line+" · "+constructionName(b.reason)+" · "+b.review_action+
       (b.alerts.length?" · "+b.alerts.map(a=>constructionAlerts[a]||a).join("; "):"")));
-    c.append(scriptList,blockList);
+    scriptChecks.forEach((input,i)=>{input.checked=draft.scripts[i];});
+    blockChecks.forEach((input,i)=>{input.checked=draft.blocks[i];});
+    c.append(scriptList,blockList,el("p","Marcações ficam somente nesta sessão de navegador e neste plano. Ao retornar de um trecho, confira novamente a declaração final. Mudança de plano ou falha elimina as marcações.","muted"));
     const confirm=makeCheck(c,"Declaro que conferi o inventário, os resultados e os alertas. Entendo que esta conferência não autoriza geração, publicação ou execução.");
     const receipt=el("div");receipt.setAttribute("role","status");
     const run=btn("Conferir pacote completo em memória",async()=>{
@@ -286,11 +296,22 @@
           el("details"));
         const support=receipt.children[2];
         support.append(el("summary","Resultado sanitizado da conferência"),el("pre",JSON.stringify(result,null,2)));
+        resetDraft();
       }catch(e){
+        resetDraft();
         receipt.replaceChildren(el("p","Conferência não concluída. Nenhuma saída publicada.","warning"));throw e;
       }
     });
+    const resetDraft=()=>{
+      reviewDraft=null;
+      draft.scripts.fill(false);draft.blocks.fill(false);
+      for(const input of [...scriptChecks,...blockChecks,confirm])input.checked=false;
+      run.disabled=true;
+    };
     const refresh=()=>{
+      reviewDraft=draft;
+      draft.scripts=scriptChecks.map(x=>x.checked);
+      draft.blocks=blockChecks.map(x=>x.checked);
       run.disabled=!(confirm.checked&&scriptChecks.every(x=>x.checked)&&blockChecks.every(x=>x.checked));
       receipt.replaceChildren();
     };
@@ -323,6 +344,7 @@
   const originalConstructionRender=renderConstructionBatch;
   renderConstructionBatch=function(data,id){
     originalConstructionRender(data,id);
+    if(data.plan_status!=="FROZEN_CANDIDATE_ONLY"||!data.review_queue||!released)reviewDraft=null;
     if(!data.construction_outcome)return;
     const o=data.construction_outcome,c=card("Resultado da construção — alterações e preservação");
     const labels={PREVIEW_INCOMPLETE:"Prévia incompleta — não é possível contar todos os scripts",
