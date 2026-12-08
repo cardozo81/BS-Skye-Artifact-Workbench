@@ -264,3 +264,49 @@ test("OP23 requires local dossier and separate approval before publishing",async
   assert.equal(calls.length,3);assert.equal(calls[2].op,"generation_publish");
   assert.equal(result.nodes.find(n=>n.tag==="pre").textContent,"private-fixture.zip");
 });
+
+
+test("R1 local blocker is explicit and prevents dossier submission",()=>{
+  const {screen,render,ctx,element}=harness();
+  ctx.released=true;
+  render("Simulação de construção do lote","Consulta transitória.","module","construction_plan");
+  ctx.renderConstructionBatch({construction_outcome:{status:"ZERO_WITH_PENDING_REVIEW"},
+    plan_status:"FROZEN_CANDIDATE_ONLY",plan_sha256:"a".repeat(64),scripts:[{order:1,name:"fixture.sql"}],
+    generation_workflow:{rows:[],more:false},
+    local_generation_readiness:{status:"LOCAL_BLOCKED",code:"GEN_UNRESOLVED_BLOCK"},
+    review_queue:{rows:[{script_order:1,ordinal:1,line:1,reason:"ATTRIBUTE_MISSING_OR_AMBIGUOUS",review_action:"REVIEW_KEEP",decision_code:"K",alerts:[]}]}},1);
+  assert.equal(element("generationGate").textContent,"Geração SQL bloqueada nesta revisão");
+  assert.ok(screen.nodes.some(x=>x.nodes?.some(y=>y.textContent?.includes("GEN_UNRESOLVED_BLOCK"))));
+  assert.ok(!screen.nodes.at(-1).nodes.some(x=>x.nodes?.some(y=>y.textContent==="Preparar geração SQL para homologação")));
+});
+
+test("R1 reset clears qualification readiness and history requires fresh verification",async()=>{
+  const {screen,render,ctx,element}=harness();
+  ctx.released=true;ctx.window={confirm:()=>true};
+  const calls=[];
+  ctx.job=async req=>{calls.push(req);return {status:"APPROVAL_STALE",can_revoke:true};};
+  render("Simulação de construção do lote","Consulta transitória.","module","construction_plan");
+  ctx.renderConstructionBatch({construction_outcome:{status:"CHANGES_OBSERVED"},
+    plan_status:"FROZEN_CANDIDATE_ONLY",plan_sha256:"a".repeat(64),scripts:[{order:1,name:"fixture.sql"}],
+    generation_workflow:{rows:[{operation:"d".repeat(32),approval_execution:"SUCCEEDED"}],more:false},
+    local_generation_readiness:{status:"AWAITING_EVIDENCE",code:"LOCAL_PREFLIGHT_PASS"},
+    review_queue:{rows:[{script_order:1,ordinal:1,line:1,reason:"STRUCTURAL_ONLY",review_action:"REVIEW_SIMULATION",decision_code:"S",alerts:[]}]}},1);
+  const c=screen.nodes.at(-1),area=c.nodes.at(-1),picker=area.nodes.find(n=>n.tag==="input"),prepare=area.nodes.find(n=>n.tag==="button");
+  const checks=c.nodes.flatMap(n=>n.tag==="details"?n.nodes.filter(x=>x.tag==="label").map(x=>x.nodes[0]):n.tag==="label"?[n.nodes[0]]:[]);
+  for(const input of checks){input.checked=true;input.handlers.change();}
+  picker.files=[{size:2,text:async()=>"{}"}];picker.handlers.change();
+  assert.equal(prepare.disabled,false);
+  const discard=c.nodes.find(n=>n.tag==="button"&&n.textContent.startsWith("Rejeitar"));
+  await discard.handlers.click();
+  assert.equal(prepare.disabled,true);
+  assert.ok(checks.every(n=>!n.checked));
+  const history=screen.nodes.find(n=>n.nodes?.[0]?.textContent==="Gerações SQL — histórico e recuperação");
+  const row=history.nodes.find(n=>n.tag==="section");
+  assert.equal(row.nodes.filter(n=>n.tag==="button").length,1);
+  await row.nodes.find(n=>n.tag==="button").handlers.click();
+  assert.equal(calls[0].op,"generation_verify");
+  const result=row.nodes.at(-1);
+  assert.ok(result.nodes.some(n=>n.textContent==="Revogar aprovação"));
+  assert.ok(!result.nodes.some(n=>n.textContent==="Gerar SQL"));
+  assert.equal(element("generationGate").textContent,"Aprovação desatualizada");
+});

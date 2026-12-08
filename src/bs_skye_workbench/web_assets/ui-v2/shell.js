@@ -488,8 +488,8 @@
     if(data.plan_status!=="FROZEN_CANDIDATE_ONLY"||!data.review_queue||!released)reviewDraft=null;
     if(!data.construction_outcome)return;
     // Update immediately after original rendering; the mutation observer must not reset this state.
-    previousHeading=heading();
     if(released&&data.local_generation_readiness){
+      previousHeading=heading();
       const local=data.local_generation_readiness, box=card("Disponibilidade de geração SQL nesta revisão");
       const blocked=local.status!=="AWAITING_EVIDENCE";
       gateStatus(blocked?"Geração SQL bloqueada nesta revisão":"Aguardando qualificação");

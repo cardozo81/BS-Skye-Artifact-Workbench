@@ -154,3 +154,23 @@ class WorkflowTests(unittest.TestCase):
             with open_analysis_workspace(workspace,ROOT,released=True) as root:
                 result=GenerationWorkflow(svc,root,ROOT).run(action(VERIFY,req,p))
                 self.assertEqual(result["status"],"COMMITTED_VERIFIED")
+
+
+    def test_historical_approval_requires_current_version_and_recheck(self):
+        with evidence_fixture() as (svc,req,doc,_), tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with patch("bs_skye_workbench.generation_workflow.require_space"):
+                flow=core(svc,root)
+                prepared=flow.run(prepare_request(req,doc))
+                flow.run(approval(prepared))
+                verified=flow.run(action(VERIFY,req,prepared))
+                self.assertTrue(verified["can_publish"])
+                self.assertTrue(verified["can_revoke"])
+                svc.ops._app_version="d"*40
+                stale=flow.run(action(VERIFY,req,prepared))
+                self.assertEqual(stale["status"],"APPROVAL_STALE")
+                self.assertNotIn("can_publish",stale)
+                self.assertTrue(stale["can_revoke"])
+                with self.assertRaisesRegex(IntegrityError,"GEN_VERSION_MISMATCH"):
+                    flow.run(action(PUBLISH,req,prepared))
+                self.assertEqual(flow.run(action(REVOKE,req,prepared))["status"],"ABORTED")

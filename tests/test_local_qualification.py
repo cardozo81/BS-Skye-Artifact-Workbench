@@ -111,3 +111,30 @@ class LocalQualificationTests(unittest.TestCase):
             parse_evidence('{"approved":true}')
         with self.assertRaisesRegex(IntegrityError,"EVIDENCE_SIZE"):
             parse_evidence("x"*(512*1024+1))
+
+
+    def test_local_preflight_is_not_qualification(self):
+        from bs_skye_workbench.local_qualification import local_readiness
+        with evidence_fixture() as (svc,req,doc,_):
+            _,plan=freeze_plan(svc,req.load)
+            result=local_readiness(svc,plan)
+            self.assertEqual(result["status"],"AWAITING_EVIDENCE")
+            self.assertEqual(result["external_evidence"],"REQUIRED")
+            self.assertNotIn("plan_sha256",result)
+            self.assertEqual(local_readiness(svc,None)["status"],"PLAN_UNAVAILABLE")
+
+    def test_missing_exact_attribute_is_reported_not_approved(self):
+        from bs_skye_workbench.local_qualification import local_readiness
+        from bs_skye_workbench.reporting import report_rows
+        data,definitions,scripts,expected=lab.fixture_inputs()
+        data["script-01.sql"]=data["script-01.sql"].replace(pair(1)[1].encode(),pair(99)[1].encode())
+        with patch.object(lab,"fixture_inputs",return_value=(data,definitions,scripts,expected)):
+            with lab.laboratory() as (svc,load,_):
+                _,plan=freeze_plan(svc,load)
+                self.assertIsNotNone(plan)
+                result=local_readiness(svc,plan)
+                self.assertEqual(result["status"],"LOCAL_BLOCKED")
+                self.assertEqual(result["code"],"GEN_UNRESOLVED_BLOCK")
+                rows=dict(report_rows(svc.summary(load),generation_available=True))
+                self.assertEqual(rows["Motivo registrado — Atributo ausente ou ambíguo [ATTRIBUTE_MISSING_OR_AMBIGUOUS]"],1)
+                self.assertIn("CONDICIONADA",rows["Geração .sql"])
