@@ -228,3 +228,39 @@ test("OP20 retains only item checks for the exact plan, not final declaration or
   assert.ok(v.inputs.every(x=>!x.checked));assert.equal(v.button.disabled,true);
   v=show(data,8);assert.ok(v.inputs.every(x=>!x.checked));
 });
+
+
+test("OP23 requires local dossier and separate approval before publishing",async()=>{
+  const {screen,render,ctx}=harness();
+  ctx.released=true;ctx.window={confirm:()=>true};
+  const calls=[];
+  ctx.job=async req=>{
+    calls.push(req);
+    if(req.op==="generation_prepare")return {status:"EVIDENCE_MATCHED_APPROVAL_REQUIRED",operation:"d".repeat(32),intent_sha256:"e".repeat(64),scripts:1,blocks:1,changed_blocks:1};
+    if(req.op==="generation_approve")return {status:"APPROVED",operation:"d".repeat(32)};
+    return {status:"COMMITTED",scripts:1,changed_scripts:1,preserved_scripts:0,package_path:"private-fixture.zip"};
+  };
+  render("Simulação de construção do lote","Consulta transitória.","module","construction_plan");
+  ctx.renderConstructionBatch({construction_outcome:{status:"CHANGES_OBSERVED"},
+    plan_status:"FROZEN_CANDIDATE_ONLY",plan_sha256:"a".repeat(64),scripts:[{order:1,name:"fixture.sql"}],
+    generation_workflow:{rows:[],more:false},
+    review_queue:{rows:[{script_order:1,ordinal:1,line:1,reason:"STRUCTURAL_ONLY",review_action:"REVIEW_SIMULATION",decision_code:"S",alerts:[]}]}},1);
+  const c=screen.nodes.at(-1),area=c.nodes.at(-1),picker=area.nodes.find(n=>n.tag==="input"),
+    prepare=area.nodes.find(n=>n.tag==="button"),result=area.nodes.at(-1);
+  assert.equal(prepare.disabled,true);
+  const checks=c.nodes.flatMap(n=>n.tag==="details"?n.nodes.filter(x=>x.tag==="label").map(x=>x.nodes[0]):n.tag==="label"?[n.nodes[0]]:[]);
+  for(const input of checks){input.checked=true;input.handlers.change();}
+  assert.equal(prepare.disabled,true);
+  picker.files=[{size:2,text:async()=>"{}"}];picker.handlers.change();
+  assert.equal(prepare.disabled,false);
+  await prepare.handlers.click();assert.equal(calls.length,1);
+  assert.equal(calls[0].op,"generation_prepare");
+  const ack=result.nodes.find(n=>n.tag==="label").nodes[0],approve=result.nodes.find(n=>n.tag==="button");
+  assert.equal(approve.disabled,true);await approve.handlers.click();assert.equal(calls.length,1);
+  ack.checked=true;ack.handlers.change();await approve.handlers.click();
+  assert.equal(calls.length,2);assert.equal(calls[1].op,"generation_approve");
+  assert.equal(result.nodes.find(n=>n.tag==="button").textContent,"Gerar SQL");
+  await result.nodes.find(n=>n.tag==="button").handlers.click();
+  assert.equal(calls.length,3);assert.equal(calls[2].op,"generation_publish");
+  assert.equal(result.nodes.find(n=>n.tag==="pre").textContent,"private-fixture.zip");
+});

@@ -1,7 +1,7 @@
 """Internal conditional generation orchestration; no HTTP/CLI entry point.
 
 Trust boundary: a server-composed authority must independently verify authorized
-E07 and E08 evidence. No adapter is configured in the released analysis runtime.
+E07 and E08 evidence. The released workflow composes the local dossier verifier.
 A record or digest alone is not evidence. Never adapt browser flags or the
 synthetic lab into this authority. Same-SID arbitrary code is outside the threat
 model. The caller must hold the exclusive workspace and private publication

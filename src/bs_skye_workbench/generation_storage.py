@@ -1,6 +1,7 @@
 """Private operation registry in the released workspace. No arbitrary paths."""
 from contextlib import contextmanager, ExitStack
 import os
+import ctypes
 from pathlib import Path
 import re
 
@@ -37,6 +38,9 @@ def open_operation(workspace, repository_root, operation, *, create=False):
     root = Path(local_path(Path(workspace)/ROOT_NAME))
     require(Settings.from_path(root,repository_root=repository_root).data_dir == root,"GEN_LOCATION")
     api = WindowsApi()
+    if ctypes.windll.shell32.IsUserAnAdmin():
+        from .windows import WindowsControlError
+        raise WindowsControlError("Execute sem privilégios administrativos.")
     actor = api.actor()
     api.check_volume(root.drive)
     with ExitStack() as stack:

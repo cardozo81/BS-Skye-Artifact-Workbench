@@ -105,6 +105,25 @@ class HttpContracts(unittest.TestCase):
         self.assertEqual(self.call("POST","/api",body.encode()+b" "*MAX_REQUEST,headers)[0],400)
         self.assertEqual(self.call("POST","/api",json.dumps({"op":"generate"}),headers)[0],400)
 
+    def test_generation_channel_requires_released_session_and_exact_request(self):
+        from bs_skye_workbench.web_local import MAX_QUAL_REQUEST
+        headers={"Content-Type":"application/json","Origin":"http://"+self.server.host,
+                 "Authorization":"Bearer "+self.server.token}
+        req={"op":"generation_prepare","id":1,"plan_sha256":"a"*64,"script_orders":[1],
+             "block_decisions":"K","confirmed":True,"evidence":"{}"}
+        self.assertEqual(self.call("POST","/qualification",json.dumps(req),headers)[0],400)
+        self.server.session.released=True
+        received=[]
+        self.server.session.submit=lambda body: received.append(body) or 17
+        self.assertEqual(self.call("POST","/api",json.dumps(req),headers)[0],400)
+        self.assertEqual(self.call("POST","/qualification",json.dumps(req),{**headers,"Authorization":"Bearer bad"})[0],403)
+        self.assertEqual(self.call("POST","/qualification",json.dumps({"op":"status"}),headers)[0],400)
+        self.assertEqual(self.call("POST","/qualification",json.dumps({**req,"approved":True}),headers)[0],400)
+        self.assertEqual(self.call("POST","/qualification",json.dumps(req),headers)[0],200)
+        self.assertEqual(received,[req])
+        self.assertEqual(self.call("POST","/api",json.dumps({"op":"generation_publish","id":1,"operation":"../x","confirmed":True}),headers)[0],400)
+        self.assertEqual(self.call("POST","/api",json.dumps({"op":"generation_publish","id":1,"operation":"d"*32,"confirmed":True}),headers)[0],200)
+
     def test_upload_checks_exact_bytes_and_authorization(self):
         raw=b"synthetic test"
         self.server.approved["sample-a.zip"]=(len(raw),hashlib.sha256(raw).hexdigest())

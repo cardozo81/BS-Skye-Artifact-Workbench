@@ -267,7 +267,7 @@
     }
     const draft=reviewDraft;
     const c=card("Homologação controlada — conferência integral em memória");
-    c.append(el("p","Confira todos os originais e resultados na fila de conferência antes de marcar. A operação recompõe e verifica o ZIP integral apenas em memória, sem gravar ou liberar SQL. E07/E08 continuam pendentes.","warning"));
+    c.append(el("p","Confira todos os originais e resultados na fila de conferência antes de marcar. A operação recompõe e verifica o ZIP integral apenas em memória, sem gravar ou liberar SQL. A qualificação técnica é separada e necessária para a geração.","warning"));
     const makeCheck=(parent,label)=>{
       const row=el("label",undefined,"field"), input=el("input");input.type="checkbox";
       row.append(input,el("span",label));parent.append(row);return input;
@@ -443,7 +443,7 @@
         ["Blocos com valor existente protegido",o.protected_value_blocks],["Expressões para revisão",o.expression_review_blocks],
         ["Blocos não resolvidos/outros",o.unresolved_blocks],["Scripts com marcador indeterminado",o.unknown_marker_scripts],
         ["Scripts com replay limitado",o.limited_replay_scripts],["Blocos com divergência entre registro e replay",o.review_record_divergences]]),
-      el("p","O pacote final deverá conter todos os scripts, mesmo quando nenhum exigir alteração. A exportação real permanece bloqueada; zero alterações não prova ausência de defaults.","muted"));
+      el("p","O pacote final contém todos os scripts, mesmo quando nenhum exigir alteração. Esta prévia não autoriza exportação; zero alterações não prova ausência de defaults.","muted"));
     const details=el("details");
     details.append(el("summary","Resultado sanitizado para suporte (somente estados e contagens)"),
       el("pre",JSON.stringify({construction_outcome:o,evidence:data.operational_readiness?.evidence,
