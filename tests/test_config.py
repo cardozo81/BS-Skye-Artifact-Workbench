@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from bs_skye_workbench.config import Settings
+from bs_skye_workbench.config import Settings, IngestLimits
 
 
 class ConfigTests(unittest.TestCase):
@@ -25,3 +25,10 @@ class ConfigTests(unittest.TestCase):
             for target in [Path("relative"), repo, repo / "data", base, file, file / "child", base / "repo" / ".." / "repo"]:
                 with self.subTest(target=target), self.assertRaises(ValueError):
                     Settings.from_path(target, repository_root=repo)
+
+
+    def test_historical_budget_bounded_and_current_unchanged(self):
+        self.assertEqual(IngestLimits().max_history_token_bytes,4*1024**2)
+        self.assertEqual(IngestLimits().max_token_bytes,1024**2)
+        with self.assertRaises(ValueError):
+            IngestLimits(max_history_token_bytes=4*1024**2+1)

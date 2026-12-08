@@ -176,3 +176,20 @@ class CatalogTests(unittest.TestCase):
         rows = self.db.execute("SELECT kind,relation_node_id FROM definition_relations ORDER BY id").fetchall()
         self.assertEqual([kind for kind, _ in rows], ["DefinitionValueRelation"]*521+["ProductTextRelation"]*2)
         self.assertEqual(rows, sorted(rows))
+
+
+    def test_large_historical_attribute_roundtrip_and_rollback(self):
+        value = "x"*(3*1024**2)
+        self.data["history.zip"] = '<History><Entry payload="'+value+'"/></History>'
+        result = self.load("history.zip")
+        self.assertEqual(result.succeeded,1)
+        row = self.db.execute("""SELECT a.value,n.section,n.end_seq FROM xml_attributes a
+            JOIN xml_nodes n ON n.id=a.node_id WHERE a.name='payload'""").fetchone()
+        self.assertEqual(row[0],value)
+        self.assertEqual(row[1],"HISTORY")
+        self.assertIsNotNone(row[2])
+        before = self.db.execute("SELECT count(*) FROM xml_nodes").fetchone()
+        self.data["oversized.zip"] = '<History><Entry payload="'+("x"*(4*1024**2+1))+'"/></History>'
+        self.assertEqual(self.load("oversized.zip").failed,1)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM xml_nodes").fetchone(),before)
+        self.assertEqual(self.db.execute("PRAGMA foreign_key_check").fetchall(),[])

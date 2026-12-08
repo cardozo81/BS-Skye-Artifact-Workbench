@@ -129,9 +129,47 @@ class IngestionTests(unittest.TestCase):
             close=root.split()[0]
             with self.subTest(root=root),self.assertRaises(IngestError):
                 self.inspect([("any.log",f"<{root}>{body}</{close}>")])
-        too_large=base64.b64encode(random.Random(20).randbytes(1700000)).decode("ascii")
+        too_large=base64.b64encode(random.Random(20).randbytes(3300000)).decode("ascii")
         with self.assertRaises(IngestError):
             self.inspect([("history.log",'<History><Entry payload="'+too_large+'"/></History>')])
         with self.assertRaises(IngestError):
             self.inspect([("history.log","<History><!--"+("x"*8192)+"--></History>")],
                          replace(IngestLimits(),max_history_token_bytes=1024,chunk_bytes=512,max_ratio=1000))
+
+
+    def test_large_history_event_preserves_all_attributes(self):
+        # Synthetic 3 Mi-character aggregate, deliberately above the old 2 Mi limit.
+        value = "x" * (3 * 1024**2)
+        attrs = ' payload="' + value + '"' + ''.join(f' a{i}="v"' for i in range(6))
+        xml = "<History><Entry" + attrs + "/></History>"
+        for encoding in ("utf-8", "utf-16"):
+            with self.subTest(encoding=encoding):
+                events = []
+                result = inspect_archive(fixture([("history.log", xml.encode(encoding))],
+                    zipfile.ZIP_STORED), events.append, budget=BatchBudget(IngestLimits()))
+                self.assertEqual(result.xml_members, 1)
+                actual = next(e.attributes for e in events if e.name == "Entry" and e.kind == "start")
+                self.assertEqual(dict(actual), {"payload":value, **{f"a{i}":"v" for i in range(6)}})
+        for root, close in (("Product","Product"), ("Product><History","History></Product"),
+                            ('History xmlns="urn:test"',"History")):
+            with self.subTest(root=root), self.assertRaises(IngestError):
+                inspect_archive(fixture([("history.log", "<"+root+"><Entry"+attrs+"/></"+close+">")],
+                    zipfile.ZIP_STORED), lambda e:None, budget=BatchBudget(IngestLimits()))
+
+    def test_history_character_limit_exact_boundary_and_pending_guard(self):
+        limit = IngestLimits().max_history_token_bytes
+        # start event counts element name plus attribute name and value.
+        for length, accepted in ((limit-len("Entry")-len("payload"),True),
+                                 (limit-len("Entry")-len("payload")+1,False)):
+            xml = '<History><Entry payload="' + ("x"*length) + '"/></History>'
+            raw = fixture([("history.log",xml)],zipfile.ZIP_STORED)
+            if accepted:
+                self.assertEqual(inspect_archive(raw,lambda e:None,budget=BatchBudget(IngestLimits())).xml_members,1)
+            else:
+                with self.assertRaisesRegex(IngestError,"^XML_TOKEN_LIMIT$"):
+                    inspect_archive(raw,lambda e:None,budget=BatchBudget(IngestLimits()))
+        # An unterminated token cannot grow indefinitely.
+        xml = '<History><Entry payload="' + ("x"*(9*1024**2))
+        with self.assertRaisesRegex(IngestError,"^XML_PENDING_TOKEN_LIMIT$"):
+            inspect_archive(fixture([("history.log",xml)],zipfile.ZIP_STORED),
+                            lambda e:None,budget=BatchBudget(IngestLimits()))
