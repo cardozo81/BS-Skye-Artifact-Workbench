@@ -1,0 +1,38 @@
+name: OP22 qualified generation core
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/op22-qualified-generation.yml'
+      - 'src/bs_skye_workbench/qualified_generation.py'
+      - 'src/bs_skye_workbench/generation_bundle.py'
+      - 'tests/test_qualified_generation.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13.14'
+      - name: Critical controlled review and existing bundle contracts
+        shell: powershell
+        env:
+          PYTHONPATH: src
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          $ErrorActionPreference='Stop'
+          foreach ($test in @('test_qualified_generation.py','test_generation_bundle.py','test_controlled_memory.py','test_generation_reconciliation.py','test_publication.py','test_generation_lab.py','test_web.py')) {
+            python -m unittest discover -s tests -p $test
+            if ($LASTEXITCODE -ne 0) { throw ('Focused test failed: '+$test) }
+          }
+          node --check src/bs_skye_workbench/web_assets/ui-v2/shell.js
+          if ($LASTEXITCODE -ne 0) { throw 'JavaScript syntax check failed' }
+          node --test tests/test_ui_v2_shell.js
+          if ($LASTEXITCODE -ne 0) { throw 'UI-V2 shell test failed' }

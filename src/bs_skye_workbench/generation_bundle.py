@@ -1,4 +1,4 @@
-"""Pure reviewed-bundle kernel. Only the synthetic protocol returns archive members.
+"""Pure reviewed-bundle kernel. Internal qualified generation requires an independently verified intent.
 The controlled protocol verifies a transient archive and returns counts only.
 
 No authorization endpoint, filesystem operation, SQL execution or claim of
@@ -16,6 +16,7 @@ from .timekeeping import format_utc
 
 KIND = "BS_SKYE_OP6_SYNTHETIC_ONLY"
 CONTROLLED_KIND = "BS_SKYE_CONTROLLED_MEMORY_CHECK_ONLY"
+QUALIFIED_KIND = "BS_SKYE_QUALIFIED_STATIC_GENERATION_V1"
 MAX_ARCHIVE_BYTES = 128 * 1024**2
 
 
@@ -37,9 +38,11 @@ class ReviewedPlan:
 
 def _required_decisions(plan, kind):
     """All recorded blocks, in script/block order; no implicit accept or exclusion."""
-    require(kind in (KIND, CONTROLLED_KIND), "BUNDLE_SCOPE")
+    require(kind in (KIND, CONTROLLED_KIND, QUALIFIED_KIND), "BUNDLE_SCOPE")
     alert = "ACKNOWLEDGE_ALERT_SYNTHETIC" if kind == KIND else "ACKNOWLEDGE_ALERT_PREVIEW_ONLY"
     change = "ACCEPT_SIMULATION" if kind == KIND else "REVIEW_SIMULATION_ONLY"
+    if kind == QUALIFIED_KIND:
+        alert, change = "APPROVE_CHANGE_WITH_ALERT", "APPROVE_CHANGE"
     require(type(plan) is FrozenPlan,"BUNDLE_PLAN_TYPE")
     doc=json.loads(plan.document)
     require(doc["generation"]=="BLOCKED" and doc["coverage"]=="INDETERMINATE","BUNDLE_SCOPE")
@@ -91,16 +94,25 @@ def build_members(frozen, fresh, reviewed, *, approved_review_sha256, actor, app
                           checked_utc=approved_utc, audit=audit)
 
 
-def _build_members(frozen, fresh, reviewed, *, kind, review_sha256, actor, checked_utc, audit):
+def _build_members(frozen, fresh, reviewed, *, kind, review_sha256, actor, checked_utc, audit, qualification=None):
     require(type(reviewed) is ReviewedPlan and reviewed==_review(frozen,reviewed.decisions,kind)
             and review_sha256==reviewed.fingerprint,"BUNDLE_REVIEW_STALE")
     require(type(actor) is str and 0<len(actor)<=1024 and actor.strip(),"BUNDLE_ACTOR")
     # format_utc independently checks UTC and formats São Paulo.
     checked_local=format_utc(checked_utc)
     synthetic = kind == KIND
-    acknowledgement = "approval" if synthetic else "review_acknowledgement"
-    time_key = "approved" if synthetic else "acknowledged"
+    qualified = kind == QUALIFIED_KIND
+    require((qualification is not None) == qualified, "BUNDLE_QUALIFICATION_REQUIRED")
+    if qualified:
+        require(type(qualification) is dict and qualification.get("kind") == QUALIFIED_KIND
+                and qualification.get("plan_sha256") == frozen.fingerprint
+                and qualification.get("review_sha256") == reviewed.fingerprint
+                and qualification.get("actor") == actor, "BUNDLE_QUALIFICATION_BINDING")
+    acknowledgement = "approval" if synthetic or qualified else "review_acknowledgement"
+    time_key = "approved" if synthetic or qualified else "acknowledged"
     alert_code = "ACKNOWLEDGE_ALERT_SYNTHETIC" if synthetic else "ACKNOWLEDGE_ALERT_PREVIEW_ONLY"
+    if qualified:
+        alert_code = "APPROVE_CHANGE_WITH_ALERT"
     require(fresh.document==frozen.document and fresh.expected==frozen.expected,"LAB_APPROVAL_STALE")
     receipts=verify_complete_batch(frozen.expected,fresh.candidates)
     doc=json.loads(frozen.document)
@@ -111,6 +123,9 @@ def _build_members(frozen, fresh, reviewed, *, kind, review_sha256, actor, check
               acknowledgement:{"actor":actor,"scope":kind,time_key+"_utc":checked_utc,
                           time_key+"_sao_paulo":checked_local,"review_sha256":reviewed.fingerprint},
               "scripts":[]}
+    if qualified:
+        manifest.update(operational_generation="AUTHORIZED_STATIC_ONLY", coverage="COMPLETE_AUTHORIZED_SCOPE")
+        manifest["approval"]["intent_sha256"] = digest(canonical(qualification))
     members={}
     reports=[]
     for order,((occ,receipt),source,candidate,script) in enumerate(
@@ -130,7 +145,8 @@ def _build_members(frozen, fresh, reviewed, *, kind, review_sha256, actor, check
             activated=decision!="KEEP"
             changes+=activated
             alerts+=activated and decision==alert_code
-            result = ("ACTIVATED_SYNTHETIC" if synthetic else "SIMULATED_NOT_AUTHORIZED") if activated else "UNCHANGED"
+            result = ("ACTIVATED_QUALIFIED_STATIC" if qualified else
+                      "ACTIVATED_SYNTHETIC" if synthetic else "SIMULATED_NOT_AUTHORIZED") if activated else "UNCHANGED"
             blocks.append({**block,"decision":decision,"result":result,
                            "original_line":block["line"],"result_line":block["line"],
                            "original_value_line":block["value_line"],"result_value_line":block["value_line"]})
@@ -162,8 +178,17 @@ def _build_members(frozen, fresh, reviewed, *, kind, review_sha256, actor, check
     members["LEIA-ME.txt"]=(("AMOSTRA EXCLUSIVAMENTE SINTETICA. NAO EXECUTAR SQL.\n" if synthetic else
                            "CONFERENCIA EM MEMORIA. NAO EXPORTAR NEM EXECUTAR SQL.\n")+
                           "Geracao operacional BLOCKED; E07/E08 pendentes.\n").encode("ascii")
-    manifest["metadata_sha256"]={n:digest(members[n]) for n in
-                                ("plan.json","review.json","report.json","audit.json","LEIA-ME.txt")}
+    metadata = ["plan.json","review.json","report.json","audit.json","LEIA-ME.txt"]
+    if qualified:
+        members["qualification.json"] = canonical(qualification)
+        metadata.append("qualification.json")
+        members["LEIA-ME.txt"] = (b"CONSTRUCAO ESTATICA NO ESCOPO QUALIFICADO.\n"
+                                 b"Nao certifica execucao, armazenamento ou compatibilidade do terceiro.\n"
+                                 b"Nao executar SQL pelo Workbench. Preserve os originais.\n")
+        report = json.loads(members["report.json"])
+        report["summary"]["human_review_declared"] = len(reviewed.decisions)
+        members["report.json"] = canonical(report)
+    manifest["metadata_sha256"]={n:digest(members[n]) for n in metadata}
     members["manifest.json"]=canonical(manifest)
     return members
 
@@ -188,9 +213,9 @@ def verify_zip(raw, members, frozen, *, context=None):
     return _verify_zip(raw, members, frozen, KIND, context=context)
 
 
-def _verify_zip(raw, members, frozen, kind, *, context=None):
+def _verify_zip(raw, members, frozen, kind, *, context=None, qualification=None):
     try:
-        return _verify_archive(raw, members, frozen, kind, context=context)
+        return _verify_archive(raw, members, frozen, kind, context=context, qualification=qualification)
     except IntegrityError:
         raise
     except (KeyError, TypeError, ValueError, AttributeError, IndexError,
@@ -198,9 +223,11 @@ def _verify_zip(raw, members, frozen, kind, *, context=None):
         raise IntegrityError("BUNDLE_METADATA_FORMAT") from None
 
 
-def _verify_archive(raw, members, frozen, kind, *, context):
-    require(kind in (KIND, CONTROLLED_KIND), "BUNDLE_SCOPE")
-    acknowledgement = "approval" if kind == KIND else "review_acknowledgement"
+def _verify_archive(raw, members, frozen, kind, *, context, qualification):
+    require(kind in (KIND, CONTROLLED_KIND, QUALIFIED_KIND), "BUNDLE_SCOPE")
+    qualified = kind == QUALIFIED_KIND
+    require((qualification is not None) == qualified, "BUNDLE_QUALIFICATION_REQUIRED")
+    acknowledgement = "approval" if kind == KIND or qualified else "review_acknowledgement"
     require(type(raw) is bytes and len(raw)<=MAX_ARCHIVE_BYTES,"BUNDLE_SIZE")
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
         require(z.namelist()==list(members),"LAB_ZIP_INVENTORY")
@@ -210,15 +237,20 @@ def _verify_archive(raw, members, frozen, kind, *, context):
         manifest=json.loads(z.read("manifest.json"))
         require(manifest["plan_sha256"]==frozen.fingerprint
                 and z.read("plan.json")==frozen.document,"LAB_ZIP_PLAN")
-        require(manifest["kind"]==kind and manifest["operational_generation"]=="BLOCKED"
-                and manifest["coverage"]=="INDETERMINATE","BUNDLE_SCOPE")
+        require(manifest["kind"]==kind
+                and manifest["operational_generation"]==("AUTHORIZED_STATIC_ONLY" if qualified else "BLOCKED")
+                and manifest["coverage"]==("COMPLETE_AUTHORIZED_SCOPE" if qualified else "INDETERMINATE"),"BUNDLE_SCOPE")
         review_doc=json.loads(z.read("review.json"))
         checked=_review(frozen,tuple(tuple(row) for row in review_doc["decisions"]),kind)
         require(checked.document==z.read("review.json")
                 and checked.fingerprint==manifest["review_sha256"]==manifest[acknowledgement]["review_sha256"]
                 and manifest[acknowledgement]["scope"]==kind,
                 "BUNDLE_REVIEW_STALE")
-        require(set(manifest["metadata_sha256"])=={"plan.json","review.json","report.json","audit.json","LEIA-ME.txt"}
+        metadata = {"plan.json","review.json","report.json","audit.json","LEIA-ME.txt"}
+        if qualified:
+            metadata.add("qualification.json")
+            require(z.read("qualification.json") == canonical(qualification), "BUNDLE_QUALIFICATION_BINDING")
+        require(set(manifest["metadata_sha256"])==metadata
                 and all(digest(z.read(n))==h for n,h in manifest["metadata_sha256"].items()),"LAB_ZIP_METADATA")
         pairs=tuple(CandidateBytes(row["occurrence"],candidate.original,z.read(row["member"]))
                     for row,candidate in zip(manifest["scripts"],frozen.candidates,strict=True))
@@ -233,7 +265,7 @@ def _verify_archive(raw, members, frozen, kind, *, context):
         # exact review, and compare names, order, report, manifest and notice.
         # Controlled checks MUST bind their independent server-side context.
         require(context is not None or kind == KIND, "BUNDLE_CONTEXT_REQUIRED")
-        time_key = "approved_utc" if kind == KIND else "acknowledged_utc"
+        time_key = "approved_utc" if kind == KIND or qualified else "acknowledged_utc"
         if context is None:
             actor = manifest[acknowledgement]["actor"]
             checked_utc = manifest[acknowledgement][time_key]
@@ -246,7 +278,7 @@ def _verify_archive(raw, members, frozen, kind, *, context):
         require(canonical(audit) == audit_bytes, "BUNDLE_AUDIT_BINDING")
         expected = _build_members(frozen, frozen, checked, kind=kind,
                                   review_sha256=checked.fingerprint, actor=actor,
-                                  checked_utc=checked_utc, audit=audit)
+                                  checked_utc=checked_utc, audit=audit, qualification=qualification)
         require(list(expected) == z.namelist()
                 and all(expected[name] == members[name] for name in expected),
                 "BUNDLE_CANONICAL_MISMATCH")

@@ -277,3 +277,8 @@ Base ea21b1c27c81f6b082ed9f3b08bcf7d8ffe18a23, executor ChatGPT, main. Antecipar
 ## OP21-RC1 — execução acumulada
 
 Conforme decisão OP21-RC1, #7 permanece gate externo e #8/#9/#10/#14 podem avançar em componentes independentes sem fechamento. Um único pacote de análise/revisão acumulado, condicionado a CI, pin e instalação verificada. A sequência de aceite integral não mudou: #7 → #8 → #9 → #10; #14 critérios próprios. Matriz e roteiro de aceite em [homologation-op21-rc1.md](homologation-op21-rc1.md). Não exigir novos ensaios humanos sintéticos nem instalar OP20 intermediariamente.
+
+
+## OP22 — núcleo condicional de #8
+
+Reutilizar journal OP7, plano OP21-RC1 e verificação canônica de bundle; separar intenção de aprovação de conferência. Implementar e testar caminho interno condicional sem habilitar geração real. Próximo gate: comprovar E07/E08 e definir/verificar adaptador de autoridade independente; integrar resolução de journal e auditoria na sessão operacional, aprovação e geração por operação, recuperação e controles Windows não elevados. Só então fixar candidato integral para homologação humana. Não emitir candidato de análise novo apenas para este núcleo.
