@@ -325,3 +325,7 @@ OP15 CI 47844226087 SUCCESS no commit 9ef33339fd6fb22f32cecde0799ac225a74b0ce1: 
 ## OP23-RC — regressão de apresentação
 
 Primeira CI 48057351394: núcleo local de qualificação, fluxo misto/zero, recuperação, HTTP e regressões Python anteriores passaram; 14 skips por necessidade de host Windows não elevado. A CI interrompeu antes do pacote por mudança de app.js incompatível com o pin de bytes legados. Corrigir preservando app.js integralmente e isolando o transporte /qualification no shell V2; manter o teste de integridade legado, sem atualizar o pin para mascarar a divergência. Reexecutar CI do candidato corrigido.
+
+## OP23-FINAL-R2 — correção de fixture
+
+CI 48064724797: configuração 3 PASS, ingestão 11 PASS; teste novo de catálogo falhou por fixture contendo somente History, sem Definition corrente obrigatória. Corrigir fixture incluindo Definition sintética válida em membro independente, manter teste de persistência integral, rollback e código XML_TOKEN_LIMIT. Nenhuma alteração no runtime ou relaxamento da validação de catálogo. Reexecutar CI antes de publicar pacote.
