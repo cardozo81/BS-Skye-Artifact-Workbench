@@ -30,6 +30,7 @@ from .config import IngestLimits
 
 VERSION = "O2-web-ds2"
 MAX_REQUEST = 16 * 1024
+MAX_QUAL_REQUEST = 1024 * 1024
 MAX_RESPONSE = 8 * 1024**2
 MAX_REJECT_DRAIN = 64 * 1024
 REJECT_DRAIN_SECONDS = 2.0
@@ -249,6 +250,9 @@ class Session:
                                  analysis_limits=self.operational) as ops:
                 catalog=CatalogService(ops)
                 correlation=CorrelationService(ops)
+                from .generation_workflow import GenerationWorkflow, OPERATIONS, history as generation_history
+                from .byte_verification import IntegrityError
+                generation = GenerationWorkflow(correlation,self.workspace,self.repository_root) if self.released else None
                 self.change(phase="ready")
                 while True:
                     request=self.queue.get()
@@ -257,6 +261,20 @@ class Session:
                     try:
                         if request["op"]=="query":
                             result=query(ops,catalog,correlation,request)
+                            if generation is not None and request.get("view") == "construction_plan":
+                                result["generation_workflow"] = generation_history(correlation,request["id"])
+                        elif request["op"] in OPERATIONS:
+                            if generation is None:
+                                raise SelectionError("Geração indisponível nesta sessão.")
+                            try:
+                                result=generation.run(request)
+                            except IntegrityError as exc:
+                                # Fixed internal reason code, never external evidence contents.
+                                import re
+                                code=str(exc)
+                                if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}",code):
+                                    code="GEN_VERIFICATION_FAILED"
+                                raise SelectionError("Geração recusada. Confira evidência, plano e histórico. ["+code+"]") from None
                         elif request["op"]=="lot":
                             lots=LotService(ops)
                             action=request.get("action")
@@ -497,7 +515,7 @@ class Handler(BaseHTTPRequestHandler):
             self._body_remaining=self._body_length()
         except ValueError:
             pass
-        if self.path not in ("/api","/upload") or not authorized(self.headers,self.server.host,self.server.token):
+        if self.path not in ("/api","/upload","/qualification") or not authorized(self.headers,self.server.host,self.server.token):
             self.reject(403,"SESSION_REFUSED","Sessão local recusada.")
             return
         try:
@@ -510,7 +528,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("Transfer-Encoding") or self.headers.get_content_type()!="application/json":
                 raise ValueError("Formato recusado.")
             size=self._body_length()
-            if not 0<size<=MAX_REQUEST:
+            if not 0<size<=(MAX_QUAL_REQUEST if self.path=="/qualification" else MAX_REQUEST):
                 raise ValueError("Tamanho inválido.")
             body=bytearray()
             deadline=time.monotonic()+5
@@ -526,7 +544,15 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Solicitação inválida.")
             op=req.get("op")
             session=self.server.session
-            if op=="status":
+            from .generation_workflow import OPERATIONS, PREPARE, validate_request as validate_generation_request
+            if (self.path=="/qualification") != (op==PREPARE):
+                raise ValueError("Canal de qualificação inválido.")
+            if op in OPERATIONS:
+                if not getattr(session,"released",False):
+                    raise ValueError("Geração indisponível.")
+                validate_generation_request(req)
+                value={"job":session.submit(req)}
+            elif op=="status":
                 value=session.status()
             elif op=="fixtures":
                 value={"environments":[e.value for e in Environment],"max_files":IngestLimits().max_files,

@@ -34,7 +34,7 @@ def open_analysis_workspace(workspace, repository_root, *, released=False):
         children=list(path.iterdir())
         allowed={"catalog-data","upload-stage"}
         if released:
-            allowed.add(MARKER_NAME)
+            allowed.update((MARKER_NAME,"generation-data"))
         if any(item.name not in allowed for item in children):
             raise WindowsControlError("Diretório de análise deve ser dedicado.")
         if released:

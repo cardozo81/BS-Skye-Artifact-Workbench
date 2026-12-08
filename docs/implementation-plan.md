@@ -287,3 +287,8 @@ Reutilizar journal OP7, plano OP21-RC1 e verificação canônica de bundle; sepa
 ## OP23 — decisão de continuidade
 
 E07/E08 aprovados expressamente pelo proprietário em 08/12/2026, conforme decisions.md. Não repetir solicitação de aprovação administrativa. Avançar integração operacional #8 (autoridade local, aprovação por operação, journal, auditoria, UI, recuperação) e preparar distribuição/aceite #9/#10. A verificação técnica das evidências permanece independente; não marcar PASS sem comprovação nem habilitar exportação por flag. Esta passagem é documental, não modifica o runtime nem exige nova instalação.
+
+
+## OP23-RC — macro-onda final
+
+Integrar autoridade local por dossiê independente, pré-condições, aprovação e geração separadas, journal privado e recuperação, auditoria v7, UI-V2 e distribuição verificada. Roteiro único em homologation-op23-final.md. Aprovado administrativamente E07/E08; o runtime exige evidência positiva e cobertura concretas por operação, sem repetição de aprovação administrativa. Candidato integral condicionado a CI/pin e prova humana final, não afirmar homologação de produção antes disso.

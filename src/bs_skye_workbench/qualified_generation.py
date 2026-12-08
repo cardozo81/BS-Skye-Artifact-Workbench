@@ -33,6 +33,7 @@ class VerifiedEvidence:
     e08_sha256: str
     verifier: str
     verified_utc: str
+    preserve_only: tuple[int, ...] = ()
 
 
 class QualificationAuthority(Protocol):
@@ -56,7 +57,7 @@ def scope_digest(plan):
                              "definitions": doc["definitions"], "scripts": scripts}))
 
 
-def require_local_preflight(plan):
+def require_local_preflight(plan, *, preserve_only=()):
     """Necessary conditions, never sufficient for E07 or E08."""
     doc = json.loads(plan.document)
     require(doc["rule"] == RULE and doc["generation"] == "BLOCKED"
@@ -64,8 +65,18 @@ def require_local_preflight(plan):
     require(bool(doc["definitions"]) and bool(doc["scripts"]), "GEN_SCOPE_EMPTY")
     require(doc["readiness"]["recorded_blocks"] ==
             sum(len(s["blocks"]) for s in doc["scripts"]), "GEN_BLOCK_INVENTORY")
+    require(type(preserve_only) is tuple and all(type(x) is int for x in preserve_only)
+            and tuple(sorted(set(preserve_only))) == preserve_only, "GEN_PRESERVE_SCOPE")
+    limited = []
     for script in doc["scripts"]:
         counts = script["original_counts"]
+        if script["source_replay"] == "REPLAY_MATCH_LIMITED" and script["order"] in preserve_only:
+            require(counts is not None and counts["unknown"] == counts["commented"] == 0
+                    and not script["blocks"] and not script["edits"] and script["changes"] == 0
+                    and script["original_sha256"] == script["result_sha256"]
+                    and script["original_size"] == script["result_size"], "GEN_REPLAY_INCOMPLETE")
+            limited.append(script["order"])
+            continue
         require(script["source_replay"] == "REPLAY_MATCH_OBSERVED"
                 and counts is not None and counts["unknown"] == 0
                 and counts["commented"] == len(script["blocks"]), "GEN_REPLAY_INCOMPLETE")
@@ -73,6 +84,7 @@ def require_local_preflight(plan):
             require((block["state"] == "SIMULATED" and block["reason"] == "STRUCTURAL_ONLY")
                     or (block["state"] == "UNCHANGED" and block["reason"] in KEEP_REASONS),
                     "GEN_UNRESOLVED_BLOCK")
+    require(tuple(limited) == preserve_only, "GEN_PRESERVE_SCOPE")
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,7 +120,6 @@ def _prepare(service, request, authority):
                               (request.load,)).fetchone() == ("CORRELATION",), "GEN_LOAD")
     _, plan = freeze_plan(service, request.load)
     require(plan is not None and plan.fingerprint == request.plan_sha256, "GEN_PLAN_STALE")
-    require_local_preflight(plan)
     doc = json.loads(plan.document)
     require(type(request.script_orders) is tuple
             and all(type(i) is int for i in request.script_orders)
@@ -123,6 +134,7 @@ def _prepare(service, request, authority):
             and hash_ok(evidence.e07_sha256) and hash_ok(evidence.e08_sha256)
             and type(evidence.verifier) is str and 0 < len(evidence.verifier) <= 1024
             and bool(evidence.verifier.strip()), "GEN_QUALIFICATION_REQUIRED")
+    require_local_preflight(plan, preserve_only=evidence.preserve_only)
     try:
         format_utc(evidence.verified_utc)
     except (ValueError, TypeError, OverflowError):
@@ -134,7 +146,8 @@ def _prepare(service, request, authority):
                         "app_version": ops._app_version, "scope_sha256": scope,
                         "evidence": {"rule": evidence.rule, "verifier": evidence.verifier,
                                      "verified_utc": evidence.verified_utc,
-                                     "e07_sha256": evidence.e07_sha256, "e08_sha256": evidence.e08_sha256}})
+                                     "e07_sha256": evidence.e07_sha256, "e08_sha256": evidence.e08_sha256,
+                                     "preserve_only": evidence.preserve_only}})
     return _Prepared(plan, reviewed, intent)
 
 

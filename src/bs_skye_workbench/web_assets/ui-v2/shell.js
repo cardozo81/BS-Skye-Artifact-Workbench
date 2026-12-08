@@ -334,6 +334,74 @@
       c.append(h);
     }
     run.disabled=true;c.append(run,discard,receipt);
+    if(data.generation_workflow) addGenerationPreparation(c,data,id,scriptChecks,blockChecks,confirm,rows);
+    return c;
+  }
+  // OP23: independent local dossier and two explicit decisions. No qualification flags.
+  function addGenerationPreparation(c,data,id,scriptChecks,blockChecks,confirm,rows){
+    const area=el("section"), picker=el("input"), result=el("div");
+    picker.type="file";picker.accept=".json,application/json";
+    picker.setAttribute("aria-label","Dossiê autorizado E07/E08 em JSON");
+    result.setAttribute("role","status");
+    area.append(el("h2","Preparar geração SQL para homologação"),
+      el("p","A aprovação do proprietário está registrada. Selecione o dossiê independente autorizado e confira todos os scripts e blocos acima. Não use o resumo do Workbench como evidência externa. Nenhum SQL será executado.","warning"),
+      picker);
+    let challenge=null;
+    const ready=()=>!!picker.files?.length&&confirm.checked&&scriptChecks.every(x=>x.checked)&&blockChecks.every(x=>x.checked);
+    const prepare=btn("Validar evidências e preparar aprovação",async()=>{
+      if(!ready())return;
+      const file=picker.files[0];
+      if(file.size>512*1024)throw Error("Dossiê acima do limite de 512 KiB.");
+      result.replaceChildren(el("p","Verificando evidências e plano…"));
+      challenge=null;
+      try{
+        challenge=await job({op:"generation_prepare",id,plan_sha256:data.plan_sha256,
+          script_orders:scriptChecks.map((_,i)=>i+1),block_decisions:rows.map(b=>b.decision_code).join(""),
+          confirmed:true,evidence:await file.text()});
+        const ack=el("input");ack.type="checkbox";
+        const label=el("label",undefined,"field");label.append(ack,el("span","Autorizo a geração deste pacote, neste escopo e revisão, com os ajustes e alertas conferidos."));
+        const approve=btn("Aprovar esta operação",async()=>{
+          if(!challenge||!ack.checked||!ready())return;
+          const exact=challenge;challenge=null;
+          const approved=await job({op:"generation_approve",operation:exact.operation,intent_sha256:exact.intent_sha256,confirmed:true});
+          result.replaceChildren(el("p","Aprovação registrada. A geração exige ação separada."),
+            btn("Gerar SQL",()=>generationAction("generation_publish",id,approved.operation,result)));
+        });
+        approve.disabled=true;ack.addEventListener("change",()=>{approve.disabled=!ack.checked;});
+        result.replaceChildren(el("p","Dossiê concordante com a revisão local. Confirme a autenticidade e a origem autorizada da evidência."),
+          pairs([["Scripts",challenge.scripts],["Blocos",challenge.blocks],["Ajustes",challenge.changed_blocks]]),label,approve,
+          btn("Descartar preparação",async()=>{challenge=null;await job({op:"generation_discard"});result.replaceChildren(el("p","Preparação descartada."));}));
+      }catch(e){challenge=null;result.replaceChildren(el("p","Qualificação recusada. Nenhum pacote publicado.","warning"));throw e;}
+    });
+    const refresh=()=>{challenge=null;prepare.disabled=!ready();result.replaceChildren();};
+    for(const x of [...scriptChecks,...blockChecks,confirm,picker])x.addEventListener("change",refresh);
+    prepare.disabled=true;area.append(prepare,result);c.append(area);
+  }
+  async function generationAction(op,id,operation,result){
+    const labels={generation_publish:"Gerar e publicar o pacote SQL aprovado?",generation_revoke:"Revogar esta aprovação?",generation_verify:"Verificar ou recuperar esta operação?"};
+    if(!window.confirm(labels[op]))return;
+    const response=await job({op,id,operation,confirmed:true});
+    result.replaceChildren(pairs([["Estado",response.status],["Scripts",response.scripts],
+      ["Ajustados",response.changed_scripts],["Preservados",response.preserved_scripts]]));
+    if(response.package_path)result.append(el("p","Pacote ZIP privado verificado. Abra o caminho abaixo no Explorador de Arquivos. Não execute SQL pelo Workbench."),
+      el("pre",response.package_path));
+    result.append(btn("Atualizar histórico",()=>openView("construction_plan",id)));
+  }
+  function generationHistoryCard(data,id){
+    const c=card("Gerações SQL — histórico e recuperação");
+    c.append(el("p","Os registros de execução não substituem a verificação do journal. A publicação usa pasta privada, sem sobrescrita. O pacote somente é indicado após confirmação de integridade."));
+    for(const row of data.generation_workflow.rows){
+      const item=el("section"),result=el("div");result.setAttribute("role","status");
+      item.append(pairs([["Operação",row.operation],["Operador",row.actor],["Versão",row.version],["Criada",row.created],
+        ["Aprovação (execução)",row.approval_execution],["Última ação",row.last_action],["Estado histórico",row.last_execution],
+        ["Publicação registrada",row.recorded_commit?"Sim":"Não"]]),
+        btn("Verificar / recuperar",()=>generationAction("generation_verify",id,row.operation,result)),
+        btn("Gerar SQL",()=>generationAction("generation_publish",id,row.operation,result)),
+        btn("Revogar aprovação",()=>generationAction("generation_revoke",id,row.operation,result)),result);
+      c.append(item);
+    }
+    if(!data.generation_workflow.rows.length)c.append(el("p","Nenhuma aprovação operacional registrada."));
+    if(data.generation_workflow.more)c.append(el("p","Mostrando as dez operações mais recentes. Consulte auditoria para registros anteriores."));
     return c;
   }
   // OP19: private navigation target, never copied to support data.
@@ -384,6 +452,7 @@
     const anchor=lead()||heading();
     if(anchor)anchor.after(c);else screen.prepend(c);
     if(data.qualification_case_preparation)screen.append(qualificationCaseCard(data,id));
+    if(data.generation_workflow&&released)screen.append(generationHistoryCard(data,id));
     if(data.review_queue&&data.plan_status==="FROZEN_CANDIDATE_ONLY"&&released){
       screen.append(controlledCard(data,id));
     }
