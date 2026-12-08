@@ -176,3 +176,24 @@ test("OP17 requires every explicit acknowledgement, sends bound digest, no gener
   const support=c.nodes.at(-1).nodes[2].nodes[1];
   assert.equal(JSON.parse(support.textContent).generation,"BLOCKED");
 });
+
+
+test("OP19 exposes local case navigation without disclosing target in support data",async()=>{
+  const {screen,render,ctx}=harness(), calls=[];
+  ctx.openView=(...args)=>calls.push(args);
+  render("Simulação de construção do lote","Consulta transitória.","module","construction_plan");
+  const prep={sanitized:{scope:"LOCAL_CASE_PREPARATION_ONLY",status:"CASE_AVAILABLE_FOR_INSPECTION",
+    static_case_candidates:1,E07:"NOT_PROVEN",E08:"INDETERMINATE",generation:"BLOCKED"},
+    local_case:{script_order:1,ordinal:2,block:987654321,item:123456789,line:45}};
+  ctx.renderConstructionBatch({construction_outcome:{status:"CHANGES_WITH_PENDING_REVIEW"},
+    qualification_case_preparation:prep},7);
+  const support=screen.nodes.find(x=>x.tag==="section").nodes.find(x=>x.tag==="details").nodes[1].textContent;
+  assert.equal(JSON.parse(support).case_preparation.static_case_candidates,1);
+  assert.ok(!support.includes("987654321")&&!support.includes("123456789"));
+  const card=screen.nodes.at(-1),buttons=card.nodes.filter(x=>x.tag==="button");
+  for(const b of buttons)await b.handlers.click();
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)),[
+    ["review_block_detail",7,0,{block:987654321}],
+    ["construction_preview",7,0,{script:123456789,side:"original",line:45}],
+    ["qualification_observations",7]]);
+});

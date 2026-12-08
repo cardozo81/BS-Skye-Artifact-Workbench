@@ -16,6 +16,7 @@ MAX_PREVIEW_BLOCKS = 128
 MAX_BATCH_BYTES = 32 * 1024**2
 MAX_BATCH_BLOCKS = 1024
 CANDIDATE = "STRUCTURAL_CANDIDATE_REVIEW_REQUIRED"
+DIVERGENCE = "REVIEW_RECORD_DIVERGENCE"
 
 
 def read_direct_default(db, node):
@@ -96,7 +97,7 @@ def simulate_script(service, load, item, *, inventory=None, capture=None):
         if replay == "REPLAY_MATCH_LIMITED" and not parsed.blocks:
             verify_byte_changes(raw, raw, ())
             text, enc, bom = _decode(raw)
-            completed = {**result, "status": "SIMULATION_ONLY", "scope": "NO_OBSERVED_BLOCKS",
+            completed = {**result, "status": "SIMULATION_ONLY", "scope": "NO_OBSERVED_BLOCKS", "source_replay": replay,
                     "totals": {"blocks": 0, "simulated": 0, "unchanged": 0, "with_alerts": 0, "alerts": {}},
                     "encoding": enc, "bom": bool(bom), "byte_verification": "PASS"}
             if capture is not None:
@@ -127,32 +128,33 @@ def simulate_script(service, load, item, *, inventory=None, capture=None):
                     row["alert_origin"] = "ORIGINAL_SQL"
             details = {}
             fresh = _review_observed(db, load, block, details)
-            if recorded == CANDIDATE and fresh == CANDIDATE:
-                # Never promote a duplicated pair even if a stale record says candidate.
+            # Match the post-ingestion duplicate rule before comparing all
+            # recorded reasons, including absent defaults and protected values.
+            if fresh == CANDIDATE:
                 duplicate = db.execute("""SELECT 1 FROM sql_blocks b JOIN sql_items i ON i.id=b.item_id
                     WHERE i.load_id=? AND b.root_observed=? AND b.attribute_observed=?
                     AND b.id<>? LIMIT 1""", (load, block.root_observed, block.attribute_observed, bid)).fetchone()
                 if duplicate:
-                    row["reason"] = "AMBIGUOUS_SQL_PAIR_OBSERVED"
-                else:
-                    try:
-                        value = read_direct_default(db, details.get("default_node"))
-                        row["alerts"] = list(whitespace_alerts(value))
-                        if row["alerts"]:
-                            row["alert_origin"] = "DEFAULT"
-                        info = classify_literal(value)
-                        # Possible expressions are not evaluated or activated.
-                        if info["kind"] == "FUNCTION" or value.strip().startswith(("%{{", "%{", "%(", "(")):
-                            row["reason"] = "POSSIBLE_SKYE_EXPRESSION"
-                        else:
-                            literal = represent(value)
-                            edits.extend(block_edits(raw, parsed.encoding, block, literal))
-                            row.update(state="SIMULATED", reason="STRUCTURAL_ONLY",
-                                       form=literal.form, lexical_review=info["review"])
-                    except LiteralError as exc:
-                        row["reason"] = str(exc)
-            elif recorded == CANDIDATE:
-                row["reason"] = fresh
+                    fresh = "AMBIGUOUS_SQL_PAIR_OBSERVED"
+            if recorded != fresh:
+                # Preserve instead of promoting stale historical decisions.
+                row["reason"] = DIVERGENCE
+            elif fresh == CANDIDATE:
+                try:
+                    value = read_direct_default(db, details.get("default_node"))
+                    row["alerts"] = list(whitespace_alerts(value))
+                    if row["alerts"]:
+                        row["alert_origin"] = "DEFAULT"
+                    info = classify_literal(value)
+                    if info["kind"] == "FUNCTION" or value.strip().startswith(("%{{", "%{", "%(", "(")):
+                        row["reason"] = "POSSIBLE_SKYE_EXPRESSION"
+                    else:
+                        literal = represent(value)
+                        edits.extend(block_edits(raw, parsed.encoding, block, literal))
+                        row.update(state="SIMULATED", reason="STRUCTURAL_ONLY",
+                                   form=literal.form, lexical_review=info["review"])
+                except LiteralError as exc:
+                    row["reason"] = str(exc)
             report.append(row)
         revised = apply_preview(raw, tuple(edits))
         # Replay the restricted lexer after edits. The parser does not prove
@@ -173,7 +175,7 @@ def simulate_script(service, load, item, *, inventory=None, capture=None):
                   "with_alerts": sum(bool(r["alerts"]) for r in report),
                   "alerts": dict(counts)}
         completed = {**result, "status": "SIMULATION_ONLY", "blocks": report,
-                     "totals": totals, "encoding": enc, "bom": bool(bom),
+                     "totals": totals, "source_replay": replay, "encoding": enc, "bom": bool(bom),
                      "byte_verification": "PASS"}
         if capture is not None:
             capture(selected[3], raw, revised, tuple(edits), completed)

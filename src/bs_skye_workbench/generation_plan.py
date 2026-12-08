@@ -5,13 +5,13 @@ from hashlib import sha256
 import json
 
 from .byte_verification import CandidateBytes, ExpectedSource, IntegrityError, verify_complete_batch
-from .construction_preview import preview_batch
+from .construction_preview import preview_batch, DIVERGENCE
 from .correlation import retained_inventory
 from .review_plan import review_scope
 from .sql_static import _decode, SqlUnsupported
 from .sql_viewer import _scan
 
-RULE = "OP7_STATIC_V2"
+RULE = "OP19_STATIC_V3"
 
 
 def canonical(value):
@@ -95,7 +95,7 @@ def freeze_plan(service, load):
             script = {"order":order,"item":row[0],"occurrence":source.occurrence,"name":row[1],
                       "original_sha256":receipt.original_sha256,"result_sha256":receipt.revised_sha256,
                       "original_size":receipt.original_size,"result_size":receipt.revised_size,
-                      "changes":changes,"original_counts":counts,
+                      "changes":changes,"original_counts":counts,"source_replay":report["source_replay"],
                       "commented_maintained": None if counts is None else counts["commented"]-changes,
                       "review_alert_changes":sum(b["state"]=="SIMULATED" and bool(b.get("lexical_review") or b["alerts"]) for b in report["blocks"]),
                       "blocks":report["blocks"],
@@ -226,7 +226,8 @@ def construction_outcome(frozen):
                 "changed_scripts": None, "preserved_scripts": None,
                 "legitimate_no_default_blocks": None, "protected_value_blocks": None,
                 "expression_review_blocks": None, "unresolved_blocks": None,
-                "unknown_marker_scripts": None, "generation": "BLOCKED"}
+                "unknown_marker_scripts": None, "limited_replay_scripts": None,
+                "review_record_divergences": None, "generation": "BLOCKED"}
     doc = json.loads(frozen.document)
     scripts = doc["scripts"]
     r = doc["readiness"]
@@ -235,7 +236,9 @@ def construction_outcome(frozen):
                   for s in scripts)
     unresolved = r["unresolved_or_other"]
     expression = r["expression_review"]
-    pending = unresolved or unknown or expression or any(s["review_alert_changes"] for s in scripts)
+    limited = sum(s["source_replay"] != "REPLAY_MATCH_OBSERVED" for s in scripts)
+    divergent = r["reason_counts"].get(DIVERGENCE, 0)
+    pending = unresolved or unknown or limited or expression or any(s["review_alert_changes"] for s in scripts)
     status = ("CHANGES_WITH_PENDING_REVIEW" if changed else "ZERO_WITH_PENDING_REVIEW"
               ) if pending else ("CHANGES_OBSERVED" if changed else "ZERO_CHANGES_OBSERVED")
     return {"status": status, "scripts": len(scripts), "changed_scripts": changed,
@@ -243,7 +246,34 @@ def construction_outcome(frozen):
             "legitimate_no_default_blocks": r["legitimate_ignored"],
             "protected_value_blocks": r["existing_value_protected"],
             "expression_review_blocks": expression, "unresolved_blocks": unresolved,
-            "unknown_marker_scripts": unknown, "generation": "BLOCKED"}
+            "unknown_marker_scripts": unknown, "limited_replay_scripts": limited,
+            "review_record_divergences": divergent, "generation": "BLOCKED"}
+
+
+def qualification_case_preparation(frozen):
+    """One local navigation target from the fresh plan; no new source reads.
+    
+    The sanitized summary is separate from private navigation and cannot
+    authorize generation or qualify an external case.
+    """
+    summary = {"scope": "LOCAL_CASE_PREPARATION_ONLY",
+               "E07": "NOT_PROVEN", "E08": "INDETERMINATE", "generation": "BLOCKED",
+               "status": "PLAN_UNAVAILABLE", "static_case_candidates": None}
+    target = None
+    if frozen is not None:
+        count = 0
+        for script in json.loads(frozen.document)["scripts"]:
+            for block in script["blocks"]:
+                if block["state"] != "SIMULATED" or block["reason"] != "STRUCTURAL_ONLY":
+                    continue
+                count += 1
+                if target is None:
+                    target = {"script_order": script["order"], "item": script["item"],
+                              "ordinal": block["ordinal"], "block": block["block"],
+                              "line": block["value_line"] or block["line"]}
+        summary.update(status="CASE_AVAILABLE_FOR_INSPECTION" if count else "NO_STATIC_CASE_IN_PLAN",
+                       static_case_candidates=count)
+    return {"sanitized": summary, "local_case": target}
 
 
 def plan_summary(service, load):
@@ -268,6 +298,7 @@ def plan_summary(service, load):
             (SELECT count(*) FROM audit_events WHERE load_id=?)""", (load, load)).fetchone()
         summary["operational_readiness"] = operational_readiness(observed, frozen, history)
         summary["construction_outcome"] = construction_outcome(frozen)
+        summary["qualification_case_preparation"] = qualification_case_preparation(frozen)
         if frozen is not None:
             summary["review_queue"] = review_queue(frozen)
         return summary

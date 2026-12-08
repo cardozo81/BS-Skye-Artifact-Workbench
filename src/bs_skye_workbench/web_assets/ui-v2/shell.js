@@ -298,6 +298,26 @@
     run.disabled=true;c.append(run,receipt);
     return c;
   }
+  // OP19: private navigation target, never copied to support data.
+  function qualificationCaseCard(data,id){
+    const prep=data.qualification_case_preparation, s=prep.sanitized, c=card("E07/E08 — preparar evidência real");
+    const messages={PLAN_UNAVAILABLE:"Plano completo indisponível. Não é possível localizar caso pelo plano.",
+      NO_STATIC_CASE_IN_PLAN:"Nenhum caso de ajuste estrutural localizado neste plano. Isso não comprova ausência de default.",
+      CASE_AVAILABLE_FOR_INSPECTION:"Há caso estrutural para inspeção local. Ainda não é um par real qualificado."};
+    c.append(el("p",messages[s.status]||"Estado não reconhecido","warning"),
+      pairs([["Casos estruturais atuais",s.static_case_candidates],["E07",s.E07],["E08",s.E08]]));
+    if(prep.local_case){
+      const t=prep.local_case;
+      c.append(el("p","Primeiro caso no inventário: script "+t.script_order+" · bloco "+t.ordinal+". Confira identidade, revisão/proveniência, default direto e literal vazio localmente."),
+        btn("Abrir evidência do caso",()=>openView("review_block_detail",id,0,{block:t.block})),
+        btn("Conferir SQL original do caso",()=>openView("construction_preview",id,0,{script:t.item,side:"original",line:t.line})));
+    }else{
+      c.append(el("p","Sem caso novo autorizado ou evidência semântica de linhagem, preserve o bloqueio. Não repita o mesmo diagnóstico para fabricar caso positivo."));
+    }
+    c.append(el("p","E08 exige escopo autorizado e cobertura determinada nas duas direções, independentemente dos bytes preservados. Confirme evidências com fonte autorizada; não envie dados privados."),
+      btn("Consultar cobertura nas duas direções",()=>openView("qualification_observations",id)));
+    return c;
+  }
   // OP16: render only the server's sanitized outcome from the existing query.
   // Keep app.js and legacy DOM/behavior intact; no second request or eligibility rule.
   const originalConstructionRender=renderConstructionBatch;
@@ -314,14 +334,17 @@
       pairs([["SQLs no plano completo",o.scripts],["SQLs com ajustes simulados",o.changed_scripts],
         ["SQLs preservados na prévia",o.preserved_scripts],["Blocos com ausência/default vazio",o.legitimate_no_default_blocks],
         ["Blocos com valor existente protegido",o.protected_value_blocks],["Expressões para revisão",o.expression_review_blocks],
-        ["Blocos não resolvidos/outros",o.unresolved_blocks],["Scripts com marcador indeterminado",o.unknown_marker_scripts]]),
+        ["Blocos não resolvidos/outros",o.unresolved_blocks],["Scripts com marcador indeterminado",o.unknown_marker_scripts],
+        ["Scripts com replay limitado",o.limited_replay_scripts],["Blocos com divergência entre registro e replay",o.review_record_divergences]]),
       el("p","O pacote final deverá conter todos os scripts, mesmo quando nenhum exigir alteração. A exportação real permanece bloqueada; zero alterações não prova ausência de defaults.","muted"));
     const details=el("details");
     details.append(el("summary","Resultado sanitizado para suporte (somente estados e contagens)"),
-      el("pre",JSON.stringify({construction_outcome:o,evidence:data.operational_readiness?.evidence},null,2)));
+      el("pre",JSON.stringify({construction_outcome:o,evidence:data.operational_readiness?.evidence,
+        case_preparation:data.qualification_case_preparation?.sanitized},null,2)));
     c.append(details);
     const anchor=lead()||heading();
     if(anchor)anchor.after(c);else screen.prepend(c);
+    if(data.qualification_case_preparation)screen.append(qualificationCaseCard(data,id));
     if(data.review_queue&&data.plan_status==="FROZEN_CANDIDATE_ONLY"&&released){
       screen.append(controlledCard(data,id));
     }
