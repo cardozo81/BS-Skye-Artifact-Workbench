@@ -302,3 +302,18 @@ py -3.13 -B -I scripts/prepare-analysis-candidate.py --candidate op21rc1 --downl
 ```
 
 O pin verifica automaticamente o ZIP interno, inclusive quando transportado pelo ZIP externo de Actions. Não reutilize uma pasta com bytes divergentes. Preserve a instalação anterior. Somente após verificação, encerramento da sessão anterior e backup do workspace, inicie `INICIAR-UI-V2.cmd` da instalação indicada. A preparação não abre o workspace. Para uma estação sem Python/Git global, use a transferência verificada documentada em OP18. Geração operacional permanece bloqueada; não equivale à homologação operacional integral.
+
+### OP23-FINAL — candidato de geração para homologação final (08/12/2026)
+
+[Baixar o candidato](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/actions/runs/48057730797/artifacts/16166680983) · [Roteiro de homologação](docs/homologation-op23-final.md) · [Pin](releases/op23-final-candidate.json).
+
+Aplicação `ae4ccfede94660754b72abd03d582bd91901d399`, CI 48057730797 SUCCESS: 154 testes Python registrados (140 PASS, 14 skips de controles privados em runner elevado), 9 JS PASS, build reproduzível, 111 arquivos mais manifesto, SHA-256 do ZIP interno `4d4f5af20d867679ecb9cdf73a64e92d2084fba197afab766dd726e694571202`. Retenção até 07/01/2027. A CI de consumo é separada.
+
+Em Windows, com o clone atualizado, ZIP baixado e pasta pai existente:
+
+```powershell
+py -3.13 -B -I scripts/prepare-analysis-candidate.py --candidate op23final --download-dir "$env:USERPROFILE\Downloads" --install-parent 'C:\IA-PROJETOS\work'
+if ($LASTEXITCODE -ne 0) { throw 'Preparacao recusada.' }
+```
+
+Exigir PASS, installed_bytes PASS, no_overwrite PASS, workspace NOT_OPENED, session NOT_STARTED e generation NOT_STARTED. Pasta BS-Skye-ae4ccfede946. Encerrar a sessão anterior e efetuar backup consistente do workspace antes de iniciar INICIAR-UI-V2.cmd. Não excluir/mesclar generation-data para voltar a uma versão anterior. O candidato permite aprovação específica, geração estática condicionada ao dossiê autorizado independente, publicação privada e recuperação. E07/E08 já aprovados administrativamente; a concordância técnica com dados reais e a integração Windows não elevada serão verificadas na homologação final. Não executar SQL, não enviar dados reais ao GitHub/ChatGPT, não declarar aceite de produção.

@@ -1,0 +1,16 @@
+{
+  "kind": "BS_SKYE_OP1_LOCAL_ANALYSIS",
+  "commit": "ae4ccfede94660754b72abd03d582bd91901d399",
+  "runtime": {
+    "version": "3.13.14",
+    "architecture": "amd64",
+    "source": "https://www.python.org/downloads/release/python-31314/",
+    "sha256": "90b4e5b9898b72d744650524bff92377c367f44bd5fbd09e3148656c080ad907"
+  },
+  "package_sha256": "4d4f5af20d867679ecb9cdf73a64e92d2084fba197afab766dd726e694571202",
+  "inner_name": "OP23-FINAL-candidate.zip",
+  "artifact_id": 16166680983,
+  "run_id": 48057730797,
+  "scope": "HOMOLOGATION_GENERATION_CANDIDATE",
+  "status": "CI_PASS_NOT_OPERATIONAL_ACCEPTANCE"
+}

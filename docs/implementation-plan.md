@@ -292,3 +292,7 @@ E07/E08 aprovados expressamente pelo proprietário em 08/12/2026, conforme decis
 ## OP23-RC — macro-onda final
 
 Integrar autoridade local por dossiê independente, pré-condições, aprovação e geração separadas, journal privado e recuperação, auditoria v7, UI-V2 e distribuição verificada. Roteiro único em homologation-op23-final.md. Aprovado administrativamente E07/E08; o runtime exige evidência positiva e cobertura concretas por operação, sem repetição de aprovação administrativa. Candidato integral condicionado a CI/pin e prova humana final, não afirmar homologação de produção antes disso.
+
+### OP23-FINAL — candidato fixado
+
+CI 48057730797 SUCCESS, aplicação ae4ccfede94660754b72abd03d582bd91901d399, artefato 16166680983; ZIP interno SHA-256 4d4f5af20d867679ecb9cdf73a64e92d2084fba197afab766dd726e694571202. 140 testes Python PASS, 14 skips por host elevado, 9 JS PASS; 111 arquivos mais manifesto. Pin op23final e consumo separado. A falha inicial de regressão de bytes legados foi corrigida preservando app.js e isolando transporte na UI-V2. Roteiro humano único em homologation-op23-final.md: comprovar evidências técnicas, aprovação específica, publicação, integridade e recuperação Windows não elevada. Nenhum novo aceite administrativo E07/E08. Issues #7–#10/#14 abertas até seus critérios reais.

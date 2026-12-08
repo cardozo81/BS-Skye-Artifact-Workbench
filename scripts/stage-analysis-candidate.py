@@ -23,13 +23,22 @@ RECORDS={"op8":RECORD,"op9":ROOT/"releases"/"op9-analysis-candidate.json",
          "op17":ROOT/"releases"/"op17-controlled-review-candidate.json",
          "op19":ROOT/"releases"/"op19-qualification-preparation-candidate.json",
          "op20":ROOT/"releases"/"op20-review-integrity-candidate.json",
-         "op21rc1":ROOT/"releases"/"op21-rc1-candidate.json"}
+         "op21rc1":ROOT/"releases"/"op21-rc1-candidate.json",
+         "op23final":ROOT/"releases"/"op23-final-candidate.json"}
 spec=importlib.util.spec_from_file_location("release_tools",Path(__file__).with_name("release-tools.py"))
 release=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(release)
 
 MAX_TRANSPORT=release.MAX_PACKAGE+16*1024**2
 require=release.require
+
+
+def record_scope(record):
+    require(record["scope"] in ("ANALYSIS_CANDIDATE_ONLY", "HOMOLOGATION_GENERATION_CANDIDATE")
+            and record["status"] == "CI_PASS_NOT_OPERATIONAL_ACCEPTANCE", "RECORD_SCOPE")
+    if record["scope"] == "HOMOLOGATION_GENERATION_CANDIDATE":
+        return {"scope": "VERSIONED_HOMOLOGATION_CODE_ONLY", "generation": "NOT_STARTED"}
+    return {"scope": "VERSIONED_ANALYSIS_CODE_ONLY", "generation": "BLOCKED"}
 
 
 def digest(raw):
@@ -93,8 +102,7 @@ def _parent(path, repository):
 def stage(selected, install_parent, record, *, repository=ROOT):
     """Verify, extract exclusive bytes to a new version, and publish by no-replace rename."""
     parent=_parent(install_parent,repository.resolve(strict=True))
-    require(record["scope"]=="ANALYSIS_CANDIDATE_ONLY"
-            and record["status"]=="CI_PASS_NOT_OPERATIONAL_ACCEPTANCE","RECORD_SCOPE")
+    scope=record_scope(record)
     raw,transport=resolve_inner(selected,record)
     target=parent/("BS-Skye-"+record["commit"][:12])
     require(not os.path.lexists(target),"INSTALL_EXISTS")
@@ -124,8 +132,8 @@ def stage(selected, install_parent, record, *, repository=ROOT):
         # Windows os.rename fails if target exists, including concurrent creation.
         # No existing code or workspace is deleted, upgraded, opened or launched.
         os.rename(payload,target)
-    return {**receipt,"transport":transport,"extraction":"PASS","no_overwrite":"PASS",
-            "workspace":"NOT_OPENED","application":str(target),"scope":"VERSIONED_ANALYSIS_CODE_ONLY"}
+    return {**receipt,**scope,"transport":transport,"extraction":"PASS","no_overwrite":"PASS",
+            "workspace":"NOT_OPENED","application":str(target)}
 
 
 def main():

@@ -105,8 +105,7 @@ def verify_installation(target, hashes, sizes):
 
 def prepare(record, install_parent, *, package=None, download_dir=None):
     require((package is None) != (download_dir is None), "PACKAGE_SELECTION")
-    require(record["scope"] == "ANALYSIS_CANDIDATE_ONLY"
-            and record["status"] == "CI_PASS_NOT_OPERATIONAL_ACCEPTANCE", "RECORD_SCOPE")
+    scope = stage.record_scope(record)
     parent = stage._parent(install_parent, ROOT)
     for ancestor in (parent, *parent.parents):
         require(not os.path.lexists(ancestor / "manifest.json"), "EXISTING_APPLICATION_PARENT")
@@ -122,7 +121,7 @@ def prepare(record, install_parent, *, package=None, download_dir=None):
         stage.stage(package, parent, record)
         outcome = "NEW_STAGED"
     verify_installation(target, hashes, sizes)
-    return {**receipt, "scope": "VERSIONED_ANALYSIS_CODE_ONLY", "transport": transport,
+    return {**receipt, **scope, "transport": transport,
             "installation": outcome, "installed_bytes": "PASS", "no_overwrite": "PASS",
             "manifest_sha256": hashes["manifest.json"], "workspace": "NOT_OPENED",
             "session": "NOT_STARTED", "application": str(target)}
