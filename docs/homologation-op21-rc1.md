@@ -31,3 +31,9 @@ Obter somente o ZIP do candidato com pin oficial após CI. Preparar pelo seletor
 ## Resultado esperado
 
 Homologação parcial de análise/revisão, somente após evidência técnica de distribuição e aceite humano. Sem novo caso autorizado, a qualificação e a liberação real permanecem pendentes; o roteiro não comprova nenhuma delas.
+
+## Registro do candidato fixado (2026-12-08)
+
+Aplicação: `dd6f4692f09954fc7a3ec646e68e0e72b1221aa0`; [CI 48052044609](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/actions/runs/48052044609), SUCCESS. 141 testes Python programados (128 passaram, 13 ignorados por exigirem Windows não elevado); oito testes JavaScript passaram. Build reproduzível, integridade e isolamento do runtime confirmados. Inventário: 106 arquivos mais manifesto. [Artefato 16163832958](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/actions/runs/48052044609/artifacts/16163832958), retenção até 2027-01-07. SHA-256 interno: `18909929b99eda4d51d7495a97d1c5533883eaf05b8a35cfc1f2222ecca7f5fc`; SHA-256 externo informado pela API de Actions: `453f47b659a70d14e3a902cfc3f13074e34f6930ae59e146324622871a232089`. Pin: `releases/op21-rc1-candidate.json`.
+
+A CI complementar de construção 48052044548 falhou exclusivamente na asserção obsoleta da versão OP15 fixa, após testes e build; esta alteração corrige a asserção para comparar a identidade do manifesto com o commit. A execução de confirmação e o consumo exato do RC1 devem ser verificados antes de declarar esses controles aceitos. O host elevado não comprova os controles privados de publicação operacional. Não há aprovação operacional durável, cancelamento ativo, publicação operacional ou recuperação real integrados. E07/E08 não comprovados. Homologação de análise e revisão somente, sem geração.

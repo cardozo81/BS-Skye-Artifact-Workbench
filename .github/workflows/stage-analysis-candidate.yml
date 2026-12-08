@@ -17,6 +17,8 @@ on:
       - 'releases/op15-analysis-candidate.json'
       - 'releases/op17-controlled-review-candidate.json'
       - 'releases/op19-qualification-preparation-candidate.json'
+      - 'releases/op20-review-integrity-candidate.json'
+      - 'releases/op21-rc1-candidate.json'
       - 'scripts/gate-op6.py'
   workflow_dispatch:
 permissions:
@@ -47,9 +49,9 @@ jobs:
       - name: Retrieve exact prior CI artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: OP19-QUALIFICATION-PREP-candidate
-          path: ${{ runner.temp }}/op19-pinned-artifact
-          run-id: 47967543689
+          name: OP21-RC1-candidate
+          path: ${{ runner.temp }}/op21-rc1-pinned-artifact
+          run-id: 48052044609
           github-token: ${{ github.token }}
       - name: Stage exact candidate from inner and transport ZIP
         shell: powershell
@@ -61,17 +63,17 @@ jobs:
           import json,os,pathlib,subprocess,sys,zipfile
           root=pathlib.Path.cwd()
           tool=root/"scripts"/"stage-analysis-candidate.py"
-          record=json.loads((root/"releases"/"op19-qualification-preparation-candidate.json").read_text("utf-8"))
+          record=json.loads((root/"releases"/"op21-rc1-candidate.json").read_text("utf-8"))
           temp=pathlib.Path(os.environ["RUNNER_TEMP"]).resolve()
-          source=temp/"op19-pinned-artifact"/record["inner_name"]
-          base=temp/("OP19 verified code "+chr(231))
+          source=temp/"op21-rc1-pinned-artifact"/record["inner_name"]
+          base=temp/("OP21 RC1 verified code "+chr(231))
           base.mkdir(exist_ok=False)
           outer=base/"transport.zip"
           with zipfile.ZipFile(outer,"x",compression=zipfile.ZIP_STORED) as z:
               z.write(source,record["inner_name"])
               z.writestr("SHA256.txt","transport metadata is not the trust anchor")
           def stage(path,parent):
-              return subprocess.run([sys.executable,"-B","-I",str(tool),"--candidate","op19","--package",str(path),
+              return subprocess.run([sys.executable,"-B","-I",str(tool),"--candidate","op21rc1","--package",str(path),
                   "--install-parent",str(parent)],capture_output=True,text=True,check=False)
           for kind,path in (("INNER",source),("OUTER",outer)):
               parent=base/kind
@@ -80,17 +82,17 @@ jobs:
               if result.returncode:
                   raise RuntimeError(result.stdout)
               receipt=json.loads(result.stdout)
-              assert receipt["package_sha256"]==record["package_sha256"] and receipt["files"]==105
+              assert receipt["package_sha256"]==record["package_sha256"] and receipt["files"]==106
               assert receipt["transport"]==kind and receipt["workspace"]=="NOT_OPENED"
               install=pathlib.Path(receipt["application"])
               env=os.environ.copy()
               env["PYTHONPATH"]=str(temp/"missing")
               env["PATH"]=os.environ["SystemRoot"]+"\\System32;"+os.environ["SystemRoot"]
               subprocess.run([str(install/"runtime"/"python.exe"),"-B","-c",
-                  "import sys,pathlib; from bs_skye_workbench.controlled_memory import CONTROLLED_KIND; from bs_skye_workbench.generation_plan import RULE; assert RULE=='OP19_STATIC_V3'; assert CONTROLLED_KIND=='BS_SKYE_CONTROLLED_MEMORY_CHECK_ONLY' and sys.flags.isolated and sys.flags.no_site; root=pathlib.Path(sys.executable).resolve().parents[1]; assert all(pathlib.Path(p).resolve().is_relative_to(root) for p in sys.path)"],env=env,check=True)
+                  "import sys,pathlib; from bs_skye_workbench.controlled_memory import CONTROLLED_KIND; from bs_skye_workbench.generation_plan import RULE; from bs_skye_workbench.analysis_entry import application_version; assert RULE=='OP19_STATIC_V3'; assert CONTROLLED_KIND=='BS_SKYE_CONTROLLED_MEMORY_CHECK_ONLY' and sys.flags.isolated and sys.flags.no_site; root=pathlib.Path(sys.executable).resolve().parents[1]; assert all(pathlib.Path(p).resolve().is_relative_to(root) for p in sys.path); assert application_version(root)==sys.argv[1]",record["commit"]],env=env,check=True)
               again=stage(path,parent)
               assert again.returncode==2 and json.loads(again.stdout)["code"]=="INSTALL_EXISTS"
-              print("OP19_PINNED_"+kind+"_STAGING PASS; EMBEDDED_ISOLATION PASS; NO_OVERWRITE PASS")
+              print("OP21_RC1_PINNED_"+kind+"_STAGING PASS; EMBEDDED_ISOLATION PASS; NO_OVERWRITE PASS")
           print("WORKSPACE_NOT_OPENED; GENERATION BLOCKED")
           '@ | python -
           if ($LASTEXITCODE -ne 0) { throw 'Pinned distribution staging failed' }
@@ -101,15 +103,15 @@ jobs:
           PYTHONDONTWRITEBYTECODE: '1'
         run: |
           $ErrorActionPreference='Stop'
-          $Downloads=Join-Path $env:RUNNER_TEMP 'op19-pinned-artifact'
+          $Downloads=Join-Path $env:RUNNER_TEMP 'op21-rc1-pinned-artifact'
           $Parent=Join-Path $env:RUNNER_TEMP 'OP18-prepared-code'
           New-Item -ItemType Directory -Path $Parent | Out-Null
-          $Prepare=@('-B','-I','scripts/prepare-analysis-candidate.py','--candidate','op19','--download-dir',$Downloads,'--install-parent',$Parent)
+          $Prepare=@('-B','-I','scripts/prepare-analysis-candidate.py','--candidate','op21rc1','--download-dir',$Downloads,'--install-parent',$Parent)
           $First=(& python @Prepare | ConvertFrom-Json)
           if ($LASTEXITCODE -ne 0 -or $First.installation -ne 'NEW_STAGED') { throw 'NEW_STAGING' }
           $Again=(& python @Prepare | ConvertFrom-Json)
           if ($LASTEXITCODE -ne 0 -or $Again.installation -ne 'EXISTING_VERIFIED' -or
-              $Again.manifest_sha256 -ne $First.manifest_sha256 -or $Again.files -ne 105) { throw 'VERIFIED_REUSE' }
+              $Again.manifest_sha256 -ne $First.manifest_sha256 -or $Again.files -ne 106) { throw 'VERIFIED_REUSE' }
           $CopyParent=Join-Path $env:RUNNER_TEMP 'OP18-transfer-copy'
           New-Item -ItemType Directory -Path $CopyParent | Out-Null
           Copy-Item -LiteralPath $First.application -Destination $CopyParent -Recurse

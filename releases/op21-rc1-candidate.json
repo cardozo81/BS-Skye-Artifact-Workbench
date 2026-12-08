@@ -1,0 +1,16 @@
+{
+  "kind": "BS_SKYE_OP1_LOCAL_ANALYSIS",
+  "commit": "dd6f4692f09954fc7a3ec646e68e0e72b1221aa0",
+  "runtime": {
+    "version": "3.13.14",
+    "architecture": "amd64",
+    "source": "https://www.python.org/downloads/release/python-31314/",
+    "sha256": "90b4e5b9898b72d744650524bff92377c367f44bd5fbd09e3148656c080ad907"
+  },
+  "package_sha256": "18909929b99eda4d51d7495a97d1c5533883eaf05b8a35cfc1f2222ecca7f5fc",
+  "inner_name": "OP21-RC1-candidate.zip",
+  "artifact_id": 16163832958,
+  "run_id": 48052044609,
+  "scope": "ANALYSIS_CANDIDATE_ONLY",
+  "status": "CI_PASS_NOT_OPERATIONAL_ACCEPTANCE"
+}

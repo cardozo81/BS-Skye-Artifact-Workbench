@@ -292,3 +292,13 @@ if ($LASTEXITCODE -ne 0) { throw 'Preparacao recusada.' }
 ```
 
 Destino BS-Skye-09c42c8e7e75; usar INICIAR-UI-V2.cmd somente após PASS e encerramento da sessão anterior. Não reimportar por atualização. E07/E08 pendentes; geração BLOCKED. Não repetir testes humanos anteriores.
+
+### OP21-RC1 — candidato acumulado de análise e revisão
+
+[Candidato fixado (CI 48052044609)](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/actions/runs/48052044609/artifacts/16163832958). Consulte [roteiro e limites](docs/homologation-op21-rc1.md). Em máquina Windows de preparação, com o repositório atualizado, pacote em Downloads e pasta de instalações dedicada já criada:
+
+```powershell
+py -3.13 -B -I scripts/prepare-analysis-candidate.py --candidate op21rc1 --download-dir "$env:USERPROFILE\Downloads" --install-parent "$env:LOCALAPPDATA\BS-Skye\instalacoes"
+```
+
+O pin verifica automaticamente o ZIP interno, inclusive quando transportado pelo ZIP externo de Actions. Não reutilize uma pasta com bytes divergentes. Preserve a instalação anterior. Somente após verificação, encerramento da sessão anterior e backup do workspace, inicie `INICIAR-UI-V2.cmd` da instalação indicada. A preparação não abre o workspace. Para uma estação sem Python/Git global, use a transferência verificada documentada em OP18. Geração operacional permanece bloqueada; não equivale à homologação operacional integral.
