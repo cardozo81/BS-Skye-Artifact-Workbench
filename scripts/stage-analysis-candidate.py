@@ -24,7 +24,8 @@ RECORDS={"op8":RECORD,"op9":ROOT/"releases"/"op9-analysis-candidate.json",
          "op19":ROOT/"releases"/"op19-qualification-preparation-candidate.json",
          "op20":ROOT/"releases"/"op20-review-integrity-candidate.json",
          "op21rc1":ROOT/"releases"/"op21-rc1-candidate.json",
-         "op23final":ROOT/"releases"/"op23-final-candidate.json"}
+         "op23final":ROOT/"releases"/"op23-final-candidate.json",
+         "op23finalr1":ROOT/"releases"/"op23-final-r1-candidate.json"}
 spec=importlib.util.spec_from_file_location("release_tools",Path(__file__).with_name("release-tools.py"))
 release=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(release)

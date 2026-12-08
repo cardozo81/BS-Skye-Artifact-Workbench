@@ -296,3 +296,7 @@ Integrar autoridade local por dossiê independente, pré-condições, aprovaçã
 ### OP23-FINAL — candidato fixado
 
 CI 48057730797 SUCCESS, aplicação ae4ccfede94660754b72abd03d582bd91901d399, artefato 16166680983; ZIP interno SHA-256 4d4f5af20d867679ecb9cdf73a64e92d2084fba197afab766dd726e694571202. 140 testes Python PASS, 14 skips por host elevado, 9 JS PASS; 111 arquivos mais manifesto. Pin op23final e consumo separado. A falha inicial de regressão de bytes legados foi corrigida preservando app.js e isolando transporte na UI-V2. Roteiro humano único em homologation-op23-final.md: comprovar evidências técnicas, aprovação específica, publicação, integridade e recuperação Windows não elevada. Nenhum novo aceite administrativo E07/E08. Issues #7–#10/#14 abertas até seus critérios reais.
+
+### OP23-FINAL-R1 — candidato fixado
+
+CI 48060206145 SUCCESS, aplicação f2f3462396b9949a3af666619777587d6f3a4d72, artefato 16167251900, 143 Python PASS, 14 skips, 11 JS PASS, build reproduzível e integridade PASS. Pin op23finalr1, consumo separado. Preservar versão anterior e dados privados; homologar na estação corporativa com novos insumos autorizados coerentes, sem execução SQL. #7/#8/#9/#10/#14 seguem abertas.

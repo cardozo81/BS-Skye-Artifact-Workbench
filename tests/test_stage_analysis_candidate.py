@@ -34,10 +34,10 @@ def fixture():
 
 class TransportTests(unittest.TestCase):
     def test_explicit_trusted_candidate_records(self):
-        self.assertEqual(set(stage.RECORDS),{"op8","op9","op10","op15","uiv2","uiv2r1","op16","op17","op19","op20","op21rc1","op23final"})
+        self.assertEqual(set(stage.RECORDS),{"op8","op9","op10","op15","uiv2","uiv2r1","op16","op17","op19","op20","op21rc1","op23final","op23finalr1"})
         self.assertEqual(stage.RECORDS["op8"],stage.RECORD)
         records=[stage.release.parse_json(stage.RECORDS[key].read_bytes())
-                 for key in ("op8","op9","op10","op15","uiv2","uiv2r1","op16","op17","op19","op20","op21rc1","op23final")]
+                 for key in ("op8","op9","op10","op15","uiv2","uiv2r1","op16","op17","op19","op20","op21rc1","op23final","op23finalr1")]
         self.assertEqual(records[0]["inner_name"],"OP8-REVIEWED-BUNDLE-candidate.zip")
         self.assertEqual(records[1]["inner_name"],"OP9-OPERATIONAL-READINESS-candidate.zip")
         self.assertEqual(records[2]["inner_name"],"OP10-HOMOLOGATION-PREP-candidate.zip")
@@ -50,12 +50,13 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(records[9]["inner_name"],"OP20-REVIEW-INTEGRITY-candidate.zip")
         self.assertEqual(records[10]["inner_name"],"OP21-RC1-candidate.zip")
         self.assertEqual(records[11]["inner_name"],"OP23-FINAL-candidate.zip")
-        self.assertEqual(len({r["commit"] for r in records}),12)
-        self.assertEqual(len({r["package_sha256"] for r in records}),12)
+        self.assertEqual(records[12]["inner_name"],"OP23-FINAL-R1-candidate.zip")
+        self.assertEqual(len({r["commit"] for r in records}),13)
+        self.assertEqual(len({r["package_sha256"] for r in records}),13)
         self.assertEqual(records[-1]["scope"],"HOMOLOGATION_GENERATION_CANDIDATE")
         self.assertEqual(stage.record_scope(records[-1]),{"scope":"VERSIONED_HOMOLOGATION_CODE_ONLY","generation":"NOT_STARTED"})
         for record in records:
-            self.assertEqual(record["scope"],"ANALYSIS_CANDIDATE_ONLY" if record is not records[-1] else "HOMOLOGATION_GENERATION_CANDIDATE")
+            self.assertEqual(record["scope"],"ANALYSIS_CANDIDATE_ONLY" if record not in records[-2:] else "HOMOLOGATION_GENERATION_CANDIDATE")
             self.assertEqual(record["status"],"CI_PASS_NOT_OPERATIONAL_ACCEPTANCE")
             self.assertTrue(stage.release.hex_digest(record["package_sha256"],64))
 
