@@ -282,3 +282,8 @@ Conforme decisão OP21-RC1, #7 permanece gate externo e #8/#9/#10/#14 podem avan
 ## OP22 — núcleo condicional de #8
 
 Reutilizar journal OP7, plano OP21-RC1 e verificação canônica de bundle; separar intenção de aprovação de conferência. Implementar e testar caminho interno condicional sem habilitar geração real. Próximo gate: comprovar E07/E08 e definir/verificar adaptador de autoridade independente; integrar resolução de journal e auditoria na sessão operacional, aprovação e geração por operação, recuperação e controles Windows não elevados. Só então fixar candidato integral para homologação humana. Não emitir candidato de análise novo apenas para este núcleo.
+
+
+## OP23 — decisão de continuidade
+
+E07/E08 aprovados expressamente pelo proprietário em 08/12/2026, conforme decisions.md. Não repetir solicitação de aprovação administrativa. Avançar integração operacional #8 (autoridade local, aprovação por operação, journal, auditoria, UI, recuperação) e preparar distribuição/aceite #9/#10. A verificação técnica das evidências permanece independente; não marcar PASS sem comprovação nem habilitar exportação por flag. Esta passagem é documental, não modifica o runtime nem exige nova instalação.

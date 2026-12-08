@@ -121,3 +121,8 @@ Na revisão persistida, abrir Simular construção do lote > Conferir plano cand
 ## OP10 — consulta bidirecional delimitada
 
 Na revisão SQL, Evidências de qualificação abre uma consulta independente do replay. Reutiliza SQL→Definition e Definition→SQL, em transação somente leitura, até 2.000 registros por direção, paginação por chave. QUERY_EXHAUSTED significa fim da consulta e cardinalidade conciliada no recorte registrado; LIMIT_REACHED, ROW_COUNT_MISMATCH e QUERY_INCONSISTENT são explícitos. Não são cobertura semântica. Contagens se referem a registros observados, não identidades únicas ou total do domínio aprovado. Disponibilidade de retenção é metadado, não prova de bytes; nenhuma fonte é relida. O retorno agregado não contém valores, nomes, IDs, hashes ou caminhos e mantém E07 NOT_PROVEN, E08 INDETERMINATE. Não repetir diagnóstico sem nova hipótese nem promover observações. O plano continua disponível separadamente para verificar bytes.
+
+
+## Aprovação do proprietário — 08/12/2026
+
+E07 e E08: APPROVED_BY_OWNER, por declaração expressa registrada em decisions.md (OP23). Aprovação administrativa não é evidência técnica: E07 NOT_PROVEN e E08 INDETERMINATE até verificação efetiva do caso e escopo; não fabricar comprovação ou promoção de registros. Não solicitar nova aprovação administrativa dos mesmos gates. Preservar a validação específica de cada operação e a distinção entre construção estática e compatibilidade do terceiro.
