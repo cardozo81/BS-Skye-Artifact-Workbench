@@ -36,7 +36,7 @@ function context(){
 }
 async function api(req){
   let response,data;
-  try{response=await fetch(req.op==="generation_prepare"?"/qualification":"/api",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify(req),cache:"no-store",redirect:"error"});}
+  try{response=await fetch("/api",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify(req),cache:"no-store",redirect:"error"});}
   catch(e){throw Error("Não foi possível comunicar com o servidor local ("+req.op+"). Confira se o Workbench continua aberto. "+(["ingest","status"].includes(req.op)?"Antes de repetir a importação, consulte o histórico para verificar o resultado. ":"")+"[LOCAL_CONNECTION]");}
   try{data=await response.json();}catch(e){throw Error("Resposta inválida do servidor local. Consulte o histórico antes de repetir uma carga. [LOCAL_RESPONSE]");}
   if(!response.ok)throw Error((data.error||"Falha de comunicação local.")+(data.code?" ["+data.code+"]":""));
@@ -61,7 +61,7 @@ async function job(req,files=[]){
   if(busy)throw Error("Já existe uma operação em andamento.");
   lock(true);ingesting=req.op==="ingest"||req.op==="reanalyze";
   const verifying=req.op==="verify_sources";
-  const started=performance.now();const progress=el("progress");const box=el("div",undefined,"info");const label=el("div",verifying?"Verificando fontes SQL retidas…":ingesting?"Preparando e processando arquivos…":req.op.startsWith("generation_")?"Processando operação de geração SQL…":"Consultando resultados…");
+  const started=performance.now();const progress=el("progress");const box=el("div",undefined,"info");const label=el("div",verifying?"Verificando fontes SQL retidas…":ingesting?"Preparando e processando arquivos…":"Consultando resultados…");
   box.append(label,progress);
   if(ingesting||verifying){const cancel=el("button",verifying?"Cancelar verificação":"Cancelar processamento");cancel.onclick=async()=>{cancel.disabled=true;try{await api({op:"cancel"});label.textContent="Cancelamento solicitado.";}catch(e){fail(e);}};box.append(cancel);}
   $("status").replaceChildren(box);

@@ -337,6 +337,19 @@
     if(data.generation_workflow) addGenerationPreparation(c,data,id,scriptChecks,blockChecks,confirm,rows);
     return c;
   }
+  // V2-only qualification transport. Preserve the entire legacy app.js byte contract.
+  const legacyApi=typeof api==="function"?api:null;
+  if(legacyApi)api=async function(req){
+    if(req.op!=="generation_prepare")return legacyApi(req);
+    let response,data;
+    try{
+      response=await fetch("/qualification",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},
+        body:JSON.stringify(req),cache:"no-store",redirect:"error"});
+    }catch(e){throw Error("Comunicação local de qualificação indisponível. Nenhuma autorização foi presumida.");}
+    try{data=await response.json();}catch(e){throw Error("Resposta local de qualificação inválida.");}
+    if(!response.ok)throw Error((data.error||"Qualificação recusada.")+(data.code?" ["+data.code+"]":""));
+    return data;
+  };
   // OP23: independent local dossier and two explicit decisions. No qualification flags.
   function addGenerationPreparation(c,data,id,scriptChecks,blockChecks,confirm,rows){
     const area=el("section"), picker=el("input"), result=el("div");
