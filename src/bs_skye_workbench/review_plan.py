@@ -19,7 +19,7 @@ REASONS = {
     "SQL_VALUE_NOT_EMPTY_LITERAL": ("Destino não é literal vazio", "Preservar valor SQL; não preencher automaticamente."),
     "GENERATOR_UNCONFIRMED": ("Expressão geradora não confirmada", "Revisar evidência da expressão geradora."),
     "AMBIGUOUS_SQL_PAIR_OBSERVED": ("Par repetido nos scripts", "Revisar ocorrências repetidas antes de qualquer alteração."),
-    "STRUCTURAL_CANDIDATE_REVIEW_REQUIRED": ("Candidato estrutural", "Avaliar preenchimento e ajuste do comentário; codec e aprovação pendentes."),
+    "STRUCTURAL_CANDIDATE_REVIEW_REQUIRED": ("Candidato estrutural", "Conferir a prévia do ajuste; qualificação técnica e aprovação específica são necessárias."),
     "LEGACY_OR_UNSUPPORTED": ("Forma não registrada ou não suportada", "Conferir evidência do bloco; sem autorização de alteração."),
 }
 

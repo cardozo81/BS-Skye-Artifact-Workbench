@@ -177,13 +177,21 @@ class GenerationWorkflow:
                 require(row is not None and row[0] == record["intent_sha256"]
                         and row[3] == self.service.ops._actor,"GEN_JOURNAL_BINDING")
                 if op == VERIFY:
+                    if row[4] == "APPROVED":
+                        try:
+                            require(approval_challenge(self.service,intent,authority=_authority(self.service,record)) == row[0], "GEN_APPROVAL_STALE")
+                        except (IntegrityError, ValueError):
+                            return {"status":"APPROVAL_STALE","operation":operation,"can_revoke":True}
+                        return {"status":"APPROVED","operation":operation,"can_publish":True,"can_revoke":True}
                     if row[4] != "COMMITTED":
                         return {"status":row[4],"operation":operation}
+                    require(version == self.service.ops._app_version,"GEN_VERSION_MISMATCH")
                     result = verify_committed(self.service,intent,store=store,authority=_authority(self.service,record))
                     self._reconcile(load,operation,version)
                     return {**result,"operation":operation,"package_path":str(directory/JOURNAL/"package.zip")}
                 require(row[4] == "APPROVED","GEN_APPROVAL_STALE")
                 if op == PUBLISH:
+                    require(version == self.service.ops._app_version,"GEN_VERSION_MISMATCH")
                     require_space(self.workspace)
                 execution = self._begin(load,PUBLISH_OP if op == PUBLISH else REVOKE_OP,operation)
                 try:

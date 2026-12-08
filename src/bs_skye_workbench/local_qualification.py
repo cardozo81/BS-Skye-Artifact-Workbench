@@ -9,6 +9,7 @@ import json
 from uuid import UUID
 
 from .construction_preview import read_direct_default
+from .byte_verification import IntegrityError
 from .generation_plan import canonical, digest, freeze_plan, RULE
 from .generation_bundle import require
 from .qualified_generation import VerifiedEvidence, require_local_preflight, scope_digest
@@ -34,7 +35,9 @@ def parse_evidence(text):
         require(len(text.encode("utf-8")) <= MAX_EVIDENCE, "EVIDENCE_SIZE")
         doc = json.loads(text, object_pairs_hook=_unique_object)
         require(len(canonical(doc)) <= MAX_EVIDENCE, "EVIDENCE_SIZE")
-    except (TypeError, UnicodeError, RecursionError, json.JSONDecodeError):
+    except IntegrityError:
+        raise
+    except (TypeError, ValueError, UnicodeError, RecursionError):
         require(False, "EVIDENCE_FORMAT")
     require(type(doc) is dict and set(doc) == {"kind", "e07", "e08"}
             and doc["kind"] == EVIDENCE_KIND, "EVIDENCE_FORMAT")
@@ -99,12 +102,13 @@ def _product_roots(db, doc):
     return roots
 
 
-def _check_scope(service, plan, evidence):
-    """Compare independent inventory in both directions, not just record totals."""
+def _scope_inventory(service, plan, evidence=None):
+    """Observed inventory only; optionally compare independent evidence exactly."""
     doc = json.loads(plan.document)
     roots = _product_roots(service.db, doc)
-    require(evidence["context"] == doc["context"]
-            and evidence["definitions"] == [d["sha256"] for d in doc["definitions"]], "E08_SCOPE_MISMATCH")
+    if evidence is not None:
+        require(evidence["context"] == doc["context"]
+                and evidence["definitions"] == [d["sha256"] for d in doc["definitions"]], "E08_SCOPE_MISMATCH")
     scripts, preserve, pairs = [], [], set()
     for script in doc["scripts"]:
         counts = script["original_counts"]
@@ -121,7 +125,8 @@ def _check_scope(service, plan, evidence):
                                      (block["block"],script["item"])).fetchone()
             require(row is not None and all(_uuid(x) for x in row) and row not in pairs, "E08_SQL_PAIR_INVALID")
             pairs.add(row)
-    require(scripts == evidence["scripts"], "E08_SCRIPT_INVENTORY_MISMATCH")
+    if evidence is not None:
+        require(scripts == evidence["scripts"], "E08_SCRIPT_INVENTORY_MISMATCH")
     require_local_preflight(plan, preserve_only=tuple(preserve))
     all_fields = {}
     for root, (sid, _) in roots.items():
@@ -136,8 +141,30 @@ def _check_scope(service, plan, evidence):
                     "E08_ATTRIBUTE_IDENTITY")
             all_fields[key] = "MAPPED" if key in pairs else "OUTSIDE_MIGRATION"
     require(pairs <= all_fields.keys(), "E08_SQL_NOT_IN_DEFINITION")
-    require(all_fields == {tuple(row[:2]):row[2] for row in evidence["attributes"]}, "E08_ATTRIBUTE_INVENTORY_MISMATCH")
-    return tuple(preserve)
+    if evidence is not None:
+        require(all_fields == {tuple(row[:2]):row[2] for row in evidence["attributes"]}, "E08_ATTRIBUTE_INVENTORY_MISMATCH")
+    return tuple(preserve), len(all_fields), len(pairs)
+
+
+def _check_scope(service, plan, evidence):
+    return _scope_inventory(service, plan, evidence)[0]
+
+
+def local_readiness(service, plan):
+    """Non-authorizing local preflight; no UUIDs, hashes, values or paths returned."""
+    result = {"status":"PLAN_UNAVAILABLE","code":"PLAN_UNAVAILABLE",
+              "owner_approval":"APPROVED_BY_OWNER","external_evidence":"REQUIRED",
+              "local_attributes":None,"mapped_pairs":None,"preserve_only_scripts":None}
+    if plan is None:
+        return result
+    try:
+        preserve, attributes, mapped = _scope_inventory(service,plan)
+    except IntegrityError as exc:
+        result.update(status="LOCAL_BLOCKED",code=str(exc))
+    else:
+        result.update(status="AWAITING_EVIDENCE",code="LOCAL_PREFLIGHT_PASS",
+                      local_attributes=attributes,mapped_pairs=mapped,preserve_only_scripts=len(preserve))
+    return result
 
 
 def _check_case(service, plan, evidence):

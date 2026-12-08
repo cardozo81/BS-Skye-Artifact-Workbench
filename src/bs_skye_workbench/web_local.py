@@ -259,8 +259,13 @@ class Session:
                     if request is None:
                         return
                     try:
+                        if generation is not None and request["op"] not in OPERATIONS:
+                            generation.pending = None
                         if request["op"]=="query":
-                            result=query(ops,catalog,correlation,request)
+                            if generation is not None and request.get("view") == "report" and request.get("mode") == "CORRELATION":
+                                result=report_rows(correlation.summary(identifier(request.get("id"))),generation_available=True)
+                            else:
+                                result=query(ops,catalog,correlation,request)
                             if generation is not None and request.get("view") == "construction_plan":
                                 result["generation_workflow"] = generation_history(correlation,request["id"])
                         elif request["op"] in OPERATIONS:

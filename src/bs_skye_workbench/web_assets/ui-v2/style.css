@@ -98,3 +98,5 @@
 .ui-v2 td .actions{flex-wrap:wrap}
 .ui-v2 .subnav button.active{box-shadow:inset 0 -2px var(--brand)}
 @media(max-width:760px){.ui-v2 .v2-main-actions,.ui-v2 .v2-selection-actions{align-items:stretch}.ui-v2 .v2-selection-actions>button{flex:1 1 150px}}
+
+.ui-v2 #generationGate{max-width:260px;overflow-wrap:anywhere}

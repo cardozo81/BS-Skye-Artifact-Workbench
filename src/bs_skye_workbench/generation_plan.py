@@ -304,6 +304,8 @@ def plan_summary(service, load):
         summary["operational_readiness"] = operational_readiness(observed, frozen, history)
         summary["construction_outcome"] = construction_outcome(frozen)
         summary["qualification_case_preparation"] = qualification_case_preparation(frozen)
+        from .local_qualification import local_readiness
+        summary["local_generation_readiness"] = local_readiness(service,frozen)
         from .controlled_memory import check_history
         summary["controlled_check_history"] = check_history(db, load)
         if frozen is not None:

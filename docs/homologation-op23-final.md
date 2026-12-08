@@ -115,3 +115,7 @@ autenticidade de dados reais ou DACL da integração na estação. O mecanismo
 privado OP7-R3 já foi aceito isoladamente; a sessão final deve validar a
 integração não elevada. A publicação por operação é autoridade do journal;
 auditoria da base é reconciliada e não constitui transação física NTFS/SQLite.
+
+## R1 — diagnóstico antes de qualificar
+
+Na tela Resultado da análise, os motivos registrados aparecem com contagem, e Abrir plano de geração SQL acessa o plano fresco sem reimportar. A disponibilidade é específica da revisão: pré-condições locais recusadas ou atendidas, nunca E07/E08 técnico aprovado por contagem. Se houver bloqueio, consultar diagnóstico por bloco/atributo; confirmar UUID, versão, brick, Text-ID e default; não substituir por similaridade. No histórico, Verificar / recuperar valida novamente aprovação e evidência antes de oferecer Gerar SQL. Aprovações antigas de outra versão podem ser revogadas mas não reutilizadas; pacotes já publicados devem ser verificados com a versão original. Não há alteração do acervo ou novo requisito administrativo.

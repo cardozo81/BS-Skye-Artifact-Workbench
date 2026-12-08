@@ -27,7 +27,7 @@
   const menuHints=[
     "Escolha a atividade que deseja iniciar.",
     "Consulte as Definitions já importadas e selecione versões.",
-    "Prepare ou consulte uma análise SQL, sem execução ou geração.",
+    "Prepare ou consulte uma revisão SQL. Geração condicionada; sem execução.",
     "Consulte rascunhos e revisões confirmadas de lotes de Definitions.",
     "Consulte cada ocorrência importada de ZIP e SQL.",
     "Consulte eventos e execuções já registrados.",
@@ -94,7 +94,7 @@
     lots:["Abra um lote para conferir sua composição e estado.","Rascunho pode ser editado; confirmado tem versões congeladas e pode ser usado em revisão SQL. Uma mudança em lote confirmado exige criar nova revisão."],
     choose_lot:["Escolha a revisão confirmada que deve servir de origem para a análise SQL.","Confira origem e número da revisão. Na próxima tela, informe somente destino e scripts; os ZIPs não serão processados de novo."],
     lot_detail:["Confira a identificação e as versões que compõem esta revisão.","Se houver Confirmar e congelar, o rascunho pode ser disponibilizado para uso. Se houver Preparar revisão SQL, a composição já está congelada. Criar revisão do lote grava um novo rascunho, preservando o anterior."],
-    review_home:["Prefira reutilizar um lote confirmado quando as Definitions já estiverem disponíveis.","Importar ZIP e SQL inicia nova carga combinada. Abrir Catálogo permite preparar um lote a partir de versões existentes. Nenhuma opção executa ou gera SQL."],
+    review_home:["Prefira reutilizar um lote confirmado quando as Definitions já estiverem disponíveis.","Importar ZIP e SQL inicia nova carga combinada. Abrir Catálogo permite preparar um lote a partir de versões existentes. A geração estática exige qualificação e aprovação específicas; nenhuma opção executa SQL."],
     review_lot:["Informe o destino e selecione os scripts SQL; depois analise usando o lote escolhido.","A origem e as versões vêm do lote congelado. Escolher outro lote volta à lista antes de processar. Os originais não serão modificados."],
     report:["Comece pelo diagnóstico da correlação para entender os motivos registrados.","Diagnóstico de atributos detalha as identidades. Inventário SQL mostra scripts e permite verificar fontes sob demanda. As comparações nas duas direções têm escopo limitado; cobertura indeterminada não confirma ausência ou correspondência."],
     review_reasons:["Abra os blocos de um motivo ou consulte o diagnóstico por script.","Os motivos são observações registradas. Uma investigação não confirma candidato nem autoriza alteração. Preparar reanálise abre a escolha de outro lote, sem novo upload."],
@@ -110,7 +110,7 @@
     compare_reviews:["Confira diferenças entre a revisão anterior e a atual.","Use os links para abrir a revisão correspondente. Diferença de diagnóstico não representa SQL gerado."],
     sql_source:["Navegue por script, página ou número de linha.","A fonte original é somente leitura. Alertas destacam trechos para revisão; simulação é uma consulta distinta."],
     construction_batch:["Abra a simulação de um script para comparar os trechos.","O resultado simulado é transitório, não um arquivo de saída. Nenhuma aprovação ou publicação está disponível."],
-    construction_plan:["Consulte requisitos, bloqueios e a fila de conferência.","Abra um trecho simulado ou as evidências. Não há ação de aprovar ou gerar neste escopo."],
+    construction_plan:["Consulte requisitos, bloqueios e a fila de conferência.","Abra um trecho simulado ou as evidências; a geração exige plano elegível, dossiê e aprovação específica."],
     construction_preview:["Alterne entre Original e Resultado simulado; use Ir à linha para localizar o trecho.","A simulação não altera a fonte nem cria um arquivo de saída. Os estados e alertas permanecem vinculados ao bloco."],
     qualification_observations:["Consulte as duas direções de evidência e seus limites.","Observação delimitada não comprova E07/E08. Ausência de evidência não é ausência comprovada no domínio."],
     history_catalog:["Abra uma importação para consultar arquivos processados, falhas e cancelamentos.","Histórico registra tentativas, enquanto o Catálogo apresenta versões consultáveis. Abrir uma tentativa não importa novamente."],
@@ -169,9 +169,9 @@
     "Atualizar inventário e histórico":["Atualizar inventário e histórico","Relê as informações registradas, sem iniciar nova verificação."],
     "Simular construção do lote":["Consultar simulação do lote","Abre uma simulação transitória, sem exportar ou gerar arquivos."],
     "Simular construção":["Consultar simulação SQL","Abre uma simulação do script, sem alterar a fonte."],
-    "Conferir plano e qualificação":["Abrir plano e requisitos","Consulta bloqueios, requisitos e evidências; não libera geração."],
+    "Conferir plano e qualificação":["Abrir plano e requisitos","Consulta os requisitos e inicia a preparação de geração, quando elegível."],
     "Conferir plano e bytes":["Abrir plano e requisitos","Consulta os requisitos e verificações do plano candidato."],
-    "Conferir plano candidato":["Abrir plano candidato","Consulta a proposta e seus limites; não aprova nem gera SQL."],
+    "Conferir plano candidato":["Abrir plano candidato","Consulta a proposta, seus limites e o fluxo de geração condicionada."],
     "Conferir trecho":["Ver trecho simulado","Abre o trecho correspondente à linha do bloco."],
     "Ver código SQL":["Ver código SQL original","Abre a fonte retida, somente leitura."],
     "Original":["Original","Exibe o código original sem alteração."],
@@ -197,6 +197,14 @@
     if(name==="Revisar e processar"&&p==="import_catalog")return ["Revisar e importar ZIPs","Confirma a seleção e inicia a importação das Definitions."];
     if(name==="Revisar e processar"&&p==="import_combined")return ["Revisar e analisar ZIP e SQL","Confirma os arquivos e inicia a análise combinada."];
     return Object.hasOwn(actionCopy,name)?actionCopy[name]:null;
+  }
+  const gate=document.getElementById("generationGate");
+  function gateStatus(message){if(gate.textContent!==message)gate.textContent=message;}
+  function sessionCopy(){
+    if(!released||closed)return;
+    for(const [id,value] of [["sessionKind","Local · Workbench"],["sessionTitle","Workbench local"],["sessionNotice","Dados privados locais. Geração estática condicionada ao plano, evidências e aprovação. Execução SQL e conexão ao banco proibidas."]]){
+      const node=document.getElementById(id);if(node.textContent!==value)node.textContent=value;
+    }
   }
   let previousHeading=null;
   function addGuide(p,h){
@@ -234,7 +242,18 @@
     const h=heading(),p=page();
     if(h!==previousHeading){
       previousHeading=h;
+      gateStatus(closed?"Sessão encerrada":released?"Geração SQL condicionada":"Geração SQL indisponível");
       if(h){organize(p);addGuide(p,h);}
+    }
+    sessionCopy();
+    if(closed)gateStatus("Sessão encerrada");
+    if(released){
+      const copy={
+        "Cobertura indeterminada. A geração permanece bloqueada até a validação das evidências e do codec.":"Cobertura indeterminada nesta análise. Abra o plano de geração para consultar os impedimentos técnicos e a aprovação específica.",
+        "Geração BLOCKED · Cobertura INDETERMINATE. A simulação não comprova a identidade semântica nem compatibilidade com o banco ou importador de terceiro.":"Prévia estática — não constitui autorização nem certificação do fornecedor. Consulte abaixo o estado da geração para esta revisão.",
+        "Cobertura semântica indeterminada · Geração bloqueada. Esta verificação não confirma correspondência de atributos, codec nem aprovação.":"A verificação de fontes não comprova cobertura, qualificação ou aprovação."
+      };
+      for(const n of screen.querySelectorAll(".warning"))if(Object.hasOwn(copy,textOf(n)))n.textContent=copy[textOf(n)];
     }
     for(const b of screen.querySelectorAll("button:not([data-v2-action])")){
       b.setAttribute("data-v2-action","");
@@ -257,6 +276,14 @@
   }
   // OP20: one volatile checklist bound to the exact load and plan fingerprint.
   // Never retain the final declaration, persist a choice, or grant authority.
+  const originalReport=typeof renderReport==="function"?renderReport:null;
+  if(originalReport)renderReport=function(rows){
+    originalReport(rows);
+    if(released){
+      const id=new Map(rows).get("Carga");
+      if(Number.isSafeInteger(id))screen.append(btn("Abrir plano de geração SQL",()=>openView("construction_plan",id),"primary"));
+    }
+  };
   let reviewDraft=null;
   // OP17: explicit acknowledgement of a frozen preview; never approval or export.
   function controlledCard(data,id){
@@ -304,11 +331,13 @@
         receipt.replaceChildren(el("p","Conferência não concluída. Nenhuma saída publicada.","warning"));throw e;
       }
     });
+    let refreshGeneration=()=>{};
     const resetDraft=()=>{
       reviewDraft=null;
       draft.scripts.fill(false);draft.blocks.fill(false);
       for(const input of [...scriptChecks,...blockChecks,confirm])input.checked=false;
       run.disabled=true;
+      refreshGeneration();
     };
     const refresh=()=>{
       reviewDraft=draft;
@@ -316,6 +345,7 @@
       draft.blocks=blockChecks.map(x=>x.checked);
       run.disabled=!(confirm.checked&&scriptChecks.every(x=>x.checked)&&blockChecks.every(x=>x.checked));
       receipt.replaceChildren();
+      refreshGeneration();
     };
     for(const input of [...scriptChecks,...blockChecks,confirm])input.addEventListener("change",refresh);
     const discard=btn("Rejeitar conferência e limpar marcações",()=>{
@@ -334,7 +364,7 @@
       c.append(h);
     }
     run.disabled=true;c.append(run,discard,receipt);
-    if(data.generation_workflow) addGenerationPreparation(c,data,id,scriptChecks,blockChecks,confirm,rows);
+    if(data.generation_workflow && data.local_generation_readiness?.status!=="LOCAL_BLOCKED" && data.local_generation_readiness?.status!=="PLAN_UNAVAILABLE") refreshGeneration=addGenerationPreparation(c,data,id,scriptChecks,blockChecks,confirm,rows);
     return c;
   }
   // V2-only qualification transport. Preserve the entire legacy app.js byte contract.
@@ -367,35 +397,50 @@
       if(file.size>512*1024)throw Error("Dossiê acima do limite de 512 KiB.");
       result.replaceChildren(el("p","Verificando evidências e plano…"));
       challenge=null;
+      gateStatus("Validando evidências");
       try{
         challenge=await job({op:"generation_prepare",id,plan_sha256:data.plan_sha256,
           script_orders:scriptChecks.map((_,i)=>i+1),block_decisions:rows.map(b=>b.decision_code).join(""),
           confirmed:true,evidence:await file.text()});
+        gateStatus("Aguardando aprovação");
         const ack=el("input");ack.type="checkbox";
         const label=el("label",undefined,"field");label.append(ack,el("span","Autorizo a geração deste pacote, neste escopo e revisão, com os ajustes e alertas conferidos."));
         const approve=btn("Aprovar esta operação",async()=>{
           if(!challenge||!ack.checked||!ready())return;
           const exact=challenge;challenge=null;
-          const approved=await job({op:"generation_approve",operation:exact.operation,intent_sha256:exact.intent_sha256,confirmed:true});
-          result.replaceChildren(el("p","Aprovação registrada. A geração exige ação separada."),
-            btn("Gerar SQL",()=>generationAction("generation_publish",id,approved.operation,result)));
+          try{
+            const approved=await job({op:"generation_approve",operation:exact.operation,intent_sha256:exact.intent_sha256,confirmed:true});
+            gateStatus("Geração SQL habilitada para a operação");
+            result.replaceChildren(el("p","Aprovação registrada. A geração exige ação separada."),
+              btn("Gerar SQL",()=>generationAction("generation_publish",id,approved.operation,result)),
+              btn("Revogar aprovação",()=>generationAction("generation_revoke",id,approved.operation,result)));
+          }catch(e){gateStatus("Aprovação não confirmada");result.replaceChildren(el("p","Aprovação não confirmada. Consulte o histórico antes de repetir.","warning"));throw e;}
         });
         approve.disabled=true;ack.addEventListener("change",()=>{approve.disabled=!ack.checked;});
         result.replaceChildren(el("p","Dossiê concordante com a revisão local. Confirme a autenticidade e a origem autorizada da evidência."),
           pairs([["Scripts",challenge.scripts],["Blocos",challenge.blocks],["Ajustes",challenge.changed_blocks]]),label,approve,
-          btn("Descartar preparação",async()=>{challenge=null;await job({op:"generation_discard"});result.replaceChildren(el("p","Preparação descartada."));}));
-      }catch(e){challenge=null;result.replaceChildren(el("p","Qualificação recusada. Nenhum pacote publicado.","warning"));throw e;}
+          btn("Descartar preparação",async()=>{challenge=null;await job({op:"generation_discard"});gateStatus("Aguardando qualificação");result.replaceChildren(el("p","Preparação descartada."));}));
+      }catch(e){challenge=null;gateStatus("Qualificação recusada");result.replaceChildren(el("p","Qualificação recusada. Nenhum pacote publicado.","warning"));throw e;}
     });
-    const refresh=()=>{challenge=null;prepare.disabled=!ready();result.replaceChildren();};
-    for(const x of [...scriptChecks,...blockChecks,confirm,picker])x.addEventListener("change",refresh);
+    const refresh=()=>{challenge=null;prepare.disabled=!ready();result.replaceChildren();gateStatus("Aguardando qualificação");};
+    picker.addEventListener("change",refresh);
     prepare.disabled=true;area.append(prepare,result);c.append(area);
+    return refresh;
   }
   async function generationAction(op,id,operation,result){
     const labels={generation_publish:"Gerar e publicar o pacote SQL aprovado?",generation_revoke:"Revogar esta aprovação?",generation_verify:"Verificar ou recuperar esta operação?"};
     if(!window.confirm(labels[op]))return;
-    const response=await job({op,id,operation,confirmed:true});
-    result.replaceChildren(pairs([["Estado",response.status],["Scripts",response.scripts],
-      ["Ajustados",response.changed_scripts],["Preservados",response.preserved_scripts]]));
+    gateStatus(op==="generation_publish"?"Gerando pacote SQL":"Verificando operação");
+    let response;
+    try{response=await job({op,id,operation,confirmed:true});}
+    catch(e){gateStatus("Operação não confirmada");result.replaceChildren(el("p","Confira o histórico e verifique a operação antes de repetir.","warning"));throw e;}
+    const statuses={APPROVED:"Geração SQL habilitada para a operação",COMMITTED:"Geração concluída",COMMITTED_VERIFIED:"Pacote verificado",ABORTED:"Aprovação revogada",APPROVAL_STALE:"Aprovação desatualizada"};
+    gateStatus(statuses[response.status]||"Operação requer verificação");
+    const facts=[["Estado",response.status]];
+    if(Number.isInteger(response.scripts))facts.push(["Scripts",response.scripts],["Ajustados",response.changed_scripts],["Preservados",response.preserved_scripts]);
+    result.replaceChildren(pairs(facts));
+    if(response.can_publish)result.append(btn("Gerar SQL",()=>generationAction("generation_publish",id,operation,result)));
+    if(response.can_revoke)result.append(btn("Revogar aprovação",()=>generationAction("generation_revoke",id,operation,result)));
     if(response.package_path)result.append(el("p","Pacote ZIP privado verificado. Abra o caminho abaixo no Explorador de Arquivos. Não execute SQL pelo Workbench."),
       el("pre",response.package_path));
     result.append(btn("Atualizar histórico",()=>openView("construction_plan",id)));
@@ -408,9 +453,7 @@
       item.append(pairs([["Operação",row.operation],["Operador",row.actor],["Versão",row.version],["Criada",row.created],
         ["Aprovação (execução)",row.approval_execution],["Última ação",row.last_action],["Estado histórico",row.last_execution],
         ["Publicação registrada",row.recorded_commit?"Sim":"Não"]]),
-        btn("Verificar / recuperar",()=>generationAction("generation_verify",id,row.operation,result)),
-        btn("Gerar SQL",()=>generationAction("generation_publish",id,row.operation,result)),
-        btn("Revogar aprovação",()=>generationAction("generation_revoke",id,row.operation,result)),result);
+        btn("Verificar / recuperar",()=>generationAction("generation_verify",id,row.operation,result)),result);
       c.append(item);
     }
     if(!data.generation_workflow.rows.length)c.append(el("p","Nenhuma aprovação operacional registrada."));
@@ -444,6 +487,18 @@
     originalConstructionRender(data,id);
     if(data.plan_status!=="FROZEN_CANDIDATE_ONLY"||!data.review_queue||!released)reviewDraft=null;
     if(!data.construction_outcome)return;
+    // Update immediately after original rendering; the mutation observer must not reset this state.
+    previousHeading=heading();
+    if(released&&data.local_generation_readiness){
+      const local=data.local_generation_readiness, box=card("Disponibilidade de geração SQL nesta revisão");
+      const blocked=local.status!=="AWAITING_EVIDENCE";
+      gateStatus(blocked?"Geração SQL bloqueada nesta revisão":"Aguardando qualificação");
+      box.append(el("p",blocked?"Impedimento técnico local: "+local.code+". Consulte os motivos e corrija o escopo se necessário. Não é falta de aprovação administrativa.":"Pré-condições locais atendidas. Valide o dossiê autorizado e aprove a operação para gerar o ZIP.",blocked?"warning":"info"),
+        pairs([["Aprovação administrativa E07/E08","Registrada"],["Evidência técnica externa","Necessária"],["Pré-condições locais",local.code],["Atributos inventariados",local.local_attributes??"Não determinado"],["Pares mapeados",local.mapped_pairs??"Não determinado"]]),
+        btn("Consultar diagnóstico da correlação",()=>openView("review_reasons",id)),btn("Diagnóstico de atributos",()=>openView("attribute_diagnosis",id)));
+      const anchor=lead()||heading();if(anchor)anchor.after(box);else screen.prepend(box);
+      addGuide(page(),heading());
+    }
     const o=data.construction_outcome,c=card("Resultado da construção — alterações e preservação");
     const labels={PREVIEW_INCOMPLETE:"Prévia incompleta — não é possível contar todos os scripts",
       ZERO_WITH_PENDING_REVIEW:"Zero alterações simuladas, com pendências de revisão",
