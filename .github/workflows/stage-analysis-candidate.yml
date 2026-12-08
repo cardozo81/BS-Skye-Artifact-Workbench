@@ -21,6 +21,7 @@ on:
       - 'releases/op21-rc1-candidate.json'
       - 'releases/op23-final-candidate.json'
       - 'releases/op23-final-r1-candidate.json'
+      - 'releases/op23-final-r2-candidate.json'
       - 'scripts/gate-op6.py'
   workflow_dispatch:
 permissions:
@@ -51,9 +52,9 @@ jobs:
       - name: Retrieve exact prior CI artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: OP23-FINAL-R1-candidate
-          path: ${{ runner.temp }}/op23-final-r1-pinned-artifact
-          run-id: 48060206145
+          name: OP23-FINAL-R2-candidate
+          path: ${{ runner.temp }}/op23-final-r2-pinned-artifact
+          run-id: 48065562510
           github-token: ${{ github.token }}
       - name: Stage exact candidate from inner and transport ZIP
         shell: powershell
@@ -65,17 +66,17 @@ jobs:
           import json,os,pathlib,subprocess,sys,zipfile
           root=pathlib.Path.cwd()
           tool=root/"scripts"/"stage-analysis-candidate.py"
-          record=json.loads((root/"releases"/"op23-final-r1-candidate.json").read_text("utf-8"))
+          record=json.loads((root/"releases"/"op23-final-r2-candidate.json").read_text("utf-8"))
           temp=pathlib.Path(os.environ["RUNNER_TEMP"]).resolve()
-          source=temp/"op23-final-r1-pinned-artifact"/record["inner_name"]
-          base=temp/("OP23 FINAL R1 verified code "+chr(231))
+          source=temp/"op23-final-r2-pinned-artifact"/record["inner_name"]
+          base=temp/("OP23 FINAL R2 verified code "+chr(231))
           base.mkdir(exist_ok=False)
           outer=base/"transport.zip"
           with zipfile.ZipFile(outer,"x",compression=zipfile.ZIP_STORED) as z:
               z.write(source,record["inner_name"])
               z.writestr("SHA256.txt","transport metadata is not the trust anchor")
           def stage(path,parent):
-              return subprocess.run([sys.executable,"-B","-I",str(tool),"--candidate","op23finalr1","--package",str(path),
+              return subprocess.run([sys.executable,"-B","-I",str(tool),"--candidate","op23finalr2","--package",str(path),
                   "--install-parent",str(parent)],capture_output=True,text=True,check=False)
           for kind,path in (("INNER",source),("OUTER",outer)):
               parent=base/kind
@@ -95,7 +96,7 @@ jobs:
                   "import sys,pathlib; from bs_skye_workbench.controlled_memory import CONTROLLED_KIND; from bs_skye_workbench.generation_plan import RULE; from bs_skye_workbench.local_qualification import LocalEvidenceAuthority; from bs_skye_workbench.analysis_entry import application_version; assert RULE=='OP19_STATIC_V3'; assert CONTROLLED_KIND=='BS_SKYE_CONTROLLED_MEMORY_CHECK_ONLY' and sys.flags.isolated and sys.flags.no_site; root=pathlib.Path(sys.executable).resolve().parents[1]; assert all(pathlib.Path(p).resolve().is_relative_to(root) for p in sys.path); assert application_version(root)==sys.argv[1]",record["commit"]],env=env,check=True)
               again=stage(path,parent)
               assert again.returncode==2 and json.loads(again.stdout)["code"]=="INSTALL_EXISTS"
-              print("OP23_FINAL_R1_PINNED_"+kind+"_STAGING PASS; EMBEDDED_ISOLATION PASS; NO_OVERWRITE PASS")
+              print("OP23_FINAL_R2_PINNED_"+kind+"_STAGING PASS; EMBEDDED_ISOLATION PASS; NO_OVERWRITE PASS")
           print("WORKSPACE_NOT_OPENED; GENERATION NOT_STARTED")
           '@ | python -
           if ($LASTEXITCODE -ne 0) { throw 'Pinned distribution staging failed' }
@@ -106,10 +107,10 @@ jobs:
           PYTHONDONTWRITEBYTECODE: '1'
         run: |
           $ErrorActionPreference='Stop'
-          $Downloads=Join-Path $env:RUNNER_TEMP 'op23-final-r1-pinned-artifact'
+          $Downloads=Join-Path $env:RUNNER_TEMP 'op23-final-r2-pinned-artifact'
           $Parent=Join-Path $env:RUNNER_TEMP 'OP18-prepared-code'
           New-Item -ItemType Directory -Path $Parent | Out-Null
-          $Prepare=@('-B','-I','scripts/prepare-analysis-candidate.py','--candidate','op23finalr1','--download-dir',$Downloads,'--install-parent',$Parent)
+          $Prepare=@('-B','-I','scripts/prepare-analysis-candidate.py','--candidate','op23finalr2','--download-dir',$Downloads,'--install-parent',$Parent)
           $First=(& python @Prepare | ConvertFrom-Json)
           if ($LASTEXITCODE -ne 0 -or $First.installation -ne 'NEW_STAGED' -or $First.generation -ne 'NOT_STARTED') { throw 'NEW_STAGING' }
           $Again=(& python @Prepare | ConvertFrom-Json)

@@ -304,3 +304,7 @@ CI 48060206145 SUCCESS, aplicação f2f3462396b9949a3af666619777587d6f3a4d72, ar
 ### OP23-FINAL-R2 — compatibilidade de History
 
 Base e8eab85c6a4840e1bfc9cf5aa9ffd7a1fb952ffc. Incidente de homologação corporativa XML_TOKEN_LIMIT: evento start de documento History acima do orçamento anterior, sem dados reais recebidos. Ajuste estritamente limitado ao orçamento histórico 4 Mi caracteres; manter segurança, acervo, schema e regras SQL. Regressão focal de ingestão/persistência, geração e distribuição. Após aceite do pacote, retomar no mesmo workspace com nova tentativa somente do ZIP que falhou; se a revisão SQL depende dele, criar nova revisão completa com insumos coerentes. Preservar histórico e instalações anteriores.
+
+### OP23-FINAL-R2 — candidato fixado para teste final
+
+Proprietário autorizou teste final em ambiente corporativo. CI 48065562510 SUCCESS, aplicação 1783e8f6e5a5d95b3aa4a833a984d53e16333476, artefato 16170456130, 167 Python PASS, 14 skips, 11 JS PASS, build reproduzível e integridade PASS; CIs complementares 48065562540, 48065562527 e 48065562359 SUCCESS. Primeira CI falhou em fixture de catálogo incompleta, corrigida sem relaxar runtime. Pin op23finalr2, consumo separado. Preservar dados/instalações e confirmar importação real, geração condicionada e recuperação em host não elevado. #7/#8/#9/#10/#14 seguem abertas até aceite efetivo.
