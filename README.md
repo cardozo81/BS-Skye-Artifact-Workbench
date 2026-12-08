@@ -279,3 +279,16 @@ O pai de código deve existir, ser local e separado do workspace/repositório. A
 Na transferência autorizada, copie somente a pasta de código versionada para pai local privado, sem mesclar, com a sessão encerrada. Copie também o script confiável `scripts/verify-portable-copy.ps1` **fora** da pasta versionada. Por canal independente e confiável, preserve commit, files e manifest_sha256 do recibo de origem; não calcule o hash esperado a partir da cópia que está sendo verificada. No PowerShell 5.1 da estação de destino, sem Python/Git global, invoque o script confiável informando os quatro parâmetros: Application (pasta copiada), ExpectedCommit, ExpectedManifestSha256 (hash do manifesto, não do ZIP) e ExpectedFiles. Exigir copy_bytes PASS. Não contornar política de execução, não alterar ACL/MOTW, não executar código se recusado. A conferência é de bytes do fluxo principal dos arquivos, inventário e caminhos sem reparse; o verificador PowerShell não certifica hardlinks, ADS, ACL, condições de corrida ou origem por assinatura digital. Usar diretório privado, sem escritores concorrentes. A preparação Python rejeita hardlinks. Nenhum verificador inicia aplicação ou toca o workspace. O procedimento anterior permanece disponível.
 
 OP18 não é pacote de geração ou homologação integral. A execução real de transferência na estação corporativa permanece não comprovada; E07/E08 e geração operacional continuam bloqueados. Não repetir laboratório OP16 nem reconstruir OP17.
+
+### OP19 — candidato fixado (08/12/2026)
+
+Aplicação 09c42c8e7e755e2c3738bdd587b29a94f0f688f2, CI 47967543689 SUCCESS, 33 testes Python e 7 JS, build reproduzível, integridade e importação isolada PASS; CIs complementares 47967543677, 47967543724 e 47967543812 SUCCESS. Artefato 16126072306, ZIP interno OP19-QUALIFICATION-PREP-candidate.zip, SHA-256 6c1f0e0667cdacc16505af30ff0bab3e93717ecaad0d58848e4ddc52c7b2a1fc, 105 arquivos mais manifesto; retenção até 07/01/2027. Pin releases/op19-qualification-preparation-candidate.json e seletor op19, preservando OP17. CI de consumo separada. Não constitui aceite real ou liberação de geração. Sem necessidade de reinstalação intermediária, preserve OP17 até novo candidato consolidado.
+
+[Baixar OP19](https://github.com/cardozo81/BS-Skye-Artifact-Workbench/actions/runs/47967543689/artifacts/16126072306). Na máquina de preparação Windows, clone atualizado, sessão encerrada e ZIP em Downloads:
+
+```powershell
+py -3.13 -B -I scripts/prepare-analysis-candidate.py --candidate op19 --download-dir "$env:USERPROFILE\Downloads" --install-parent 'C:\IA-PROJETOS\work'
+if ($LASTEXITCODE -ne 0) { throw 'Preparacao recusada.' }
+```
+
+Destino BS-Skye-09c42c8e7e75; usar INICIAR-UI-V2.cmd somente após PASS e encerramento da sessão anterior. Não reimportar por atualização. E07/E08 pendentes; geração BLOCKED. Não repetir testes humanos anteriores.
