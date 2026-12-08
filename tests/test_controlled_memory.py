@@ -8,7 +8,7 @@ from unittest.mock import patch
 from test_generation_lab import lab
 from bs_skye_workbench import generation_bundle as bundle
 from bs_skye_workbench.byte_verification import IntegrityError
-from bs_skye_workbench.controlled_memory import run_controlled_check, validate_request, OPERATION, OUTCOME, CheckRefused
+from bs_skye_workbench.controlled_memory import run_controlled_check, validate_request, OPERATION, OUTCOME, CheckRefused, check_history
 from bs_skye_workbench.generation_plan import freeze_plan
 from bs_skye_workbench.lots import SelectionError
 
@@ -17,7 +17,8 @@ def request(plan, load):
     scripts = json.loads(plan.document)["scripts"]
     return {"op": "controlled_memory_check", "id": load, "plan_sha256": plan.fingerprint,
             "script_orders": list(range(1, len(scripts)+1)),
-            "block_orders": list(range(1, 1+sum(len(s["blocks"]) for s in scripts))), "confirmed": True}
+            "block_orders": list(range(1, 1+sum(len(s["blocks"]) for s in scripts))),
+            "block_decisions": bundle.controlled_decision_codes(plan), "confirmed": True}
 
 
 class ControlledMemoryTests(unittest.TestCase):
@@ -49,6 +50,10 @@ class ControlledMemoryTests(unittest.TestCase):
                     "reviewed_blocks_declared","byte_verification","E07","E08","approval","publication","generation"})
                 self.assertEqual(svc.db.execute("SELECT state FROM executions WHERE operation=?", (OPERATION,)).fetchall(), [("SUCCEEDED",)])
                 self.assertEqual(svc.db.execute("SELECT count(*) FROM audit_events WHERE event_code=?", (OUTCOME,)).fetchone()[0], 1)
+                history = check_history(svc.db, load)
+                self.assertEqual(history["rows"][0]["verification"], "RECORDED")
+                self.assertEqual(history["generation"], "BLOCKED")
+                self.assertNotIn("plan_sha256", history["rows"][0])
                 _, fresh = freeze_plan(svc, load)
                 self.assertEqual(fresh, plan)
 
@@ -63,7 +68,8 @@ class ControlledMemoryTests(unittest.TestCase):
             with patch("bs_skye_workbench.controlled_memory.verify_controlled_bundle") as forbidden:
                 for bad, code in (({**req, "plan_sha256": "0"*64}, "CONTROLLED_PLAN_STALE"),
                                   ({**req, "block_orders": req["block_orders"][:-1]}, "CONTROLLED_REVIEW_INCOMPLETE"),
-                                  ({**req, "script_orders": req["script_orders"][:-1]}, "CONTROLLED_REVIEW_INCOMPLETE")):
+                                  ({**req, "script_orders": req["script_orders"][:-1]}, "CONTROLLED_REVIEW_INCOMPLETE"),
+                                  ({**req, "block_decisions": ""}, "CONTROLLED_DECISION_MISMATCH")):
                     with self.assertRaises(CheckRefused) as caught:
                         run_controlled_check(svc, bad)
                     self.assertEqual(caught.exception.code, code)
@@ -71,5 +77,5 @@ class ControlledMemoryTests(unittest.TestCase):
             with patch.object(bundle, "_verify_zip", side_effect=IntegrityError("BUNDLE_SCOPE")):
                 with self.assertRaises(SelectionError):
                     run_controlled_check(svc, req)
-            self.assertEqual(svc.db.execute("SELECT state FROM executions WHERE operation=?", (OPERATION,)).fetchall(), [("FAILED",)]*4)
+            self.assertEqual(svc.db.execute("SELECT state FROM executions WHERE operation=?", (OPERATION,)).fetchall(), [("FAILED",)]*5)
             self.assertEqual(svc.db.execute("SELECT count(*) FROM audit_events WHERE event_code=?", (OUTCOME,)).fetchone()[0], 0)

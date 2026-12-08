@@ -34,10 +34,10 @@ def fixture():
 
 class TransportTests(unittest.TestCase):
     def test_explicit_trusted_candidate_records(self):
-        self.assertEqual(set(stage.RECORDS),{"op8","op9","op10","op15","uiv2","uiv2r1","op16","op17","op19"})
+        self.assertEqual(set(stage.RECORDS),{"op8","op9","op10","op15","uiv2","uiv2r1","op16","op17","op19","op20"})
         self.assertEqual(stage.RECORDS["op8"],stage.RECORD)
         records=[stage.release.parse_json(stage.RECORDS[key].read_bytes())
-                 for key in ("op8","op9","op10","op15","uiv2","uiv2r1","op16","op17","op19")]
+                 for key in ("op8","op9","op10","op15","uiv2","uiv2r1","op16","op17","op19","op20")]
         self.assertEqual(records[0]["inner_name"],"OP8-REVIEWED-BUNDLE-candidate.zip")
         self.assertEqual(records[1]["inner_name"],"OP9-OPERATIONAL-READINESS-candidate.zip")
         self.assertEqual(records[2]["inner_name"],"OP10-HOMOLOGATION-PREP-candidate.zip")
@@ -47,8 +47,9 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(records[6]["inner_name"],"OP16-HUMAN-TEST-candidate.zip")
         self.assertEqual(records[7]["inner_name"],"OP17-CONTROLLED-REVIEW-candidate.zip")
         self.assertEqual(records[8]["inner_name"],"OP19-QUALIFICATION-PREP-candidate.zip")
-        self.assertEqual(len({r["commit"] for r in records}),9)
-        self.assertEqual(len({r["package_sha256"] for r in records}),9)
+        self.assertEqual(records[9]["inner_name"],"OP20-REVIEW-INTEGRITY-candidate.zip")
+        self.assertEqual(len({r["commit"] for r in records}),10)
+        self.assertEqual(len({r["package_sha256"] for r in records}),10)
         for record in records:
             self.assertEqual(record["scope"],"ANALYSIS_CANDIDATE_ONLY")
             self.assertEqual(record["status"],"CI_PASS_NOT_OPERATIONAL_ACCEPTANCE")

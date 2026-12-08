@@ -62,6 +62,13 @@ def required_decisions(plan):
     return _required_decisions(plan, KIND)
 
 
+def controlled_decision_codes(plan):
+    """Compact wire representation of the kernel's exact ordered review decisions."""
+    codes = {"KEEP": "K", "REVIEW_SIMULATION_ONLY": "S",
+             "ACKNOWLEDGE_ALERT_PREVIEW_ONLY": "A"}
+    return "".join(codes[row[2]] for row in _required_decisions(plan, CONTROLLED_KIND))
+
+
 def _review(plan, decisions, kind):
     """Exact decision set; rejection/missing acknowledgement invalidates the whole plan.
 

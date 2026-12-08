@@ -162,7 +162,7 @@ test("OP17 requires every explicit acknowledgement, sends bound digest, no gener
   };
   ctx.renderConstructionBatch({construction_outcome:{status:"ZERO_CHANGES_OBSERVED"},plan_status:"FROZEN_CANDIDATE_ONLY",
     plan_sha256:"a".repeat(64),scripts:[{order:1,name:"fixture.sql"}],
-    review_queue:{rows:[{script_order:1,ordinal:1,line:1,reason:"DEFAULT_EMPTY_IGNORED",review_action:"REVIEW_KEEP",alerts:[]}]}},1);
+    review_queue:{rows:[{script_order:1,ordinal:1,line:1,reason:"DEFAULT_EMPTY_IGNORED",review_action:"REVIEW_KEEP",decision_code:"K",alerts:[]}]}},1);
   const c=screen.nodes.at(-1);
   const inputs=c.nodes.flatMap(n=>n.tag==="details"?n.nodes.filter(x=>x.tag==="label").map(x=>x.nodes[0]):n.tag==="label"?[n.nodes[0]]:[]);
   const button=c.nodes.find(n=>n.tag==="button");
@@ -172,7 +172,7 @@ test("OP17 requires every explicit acknowledgement, sends bound digest, no gener
   await button.handlers.click();assert.equal(requests.length,0);
   inputs[2].checked=true;inputs[2].handlers.change();assert.equal(button.disabled,false);
   await button.handlers.click();
-  assert.deepEqual(JSON.parse(JSON.stringify(requests[0])),{op:"controlled_memory_check",id:1,plan_sha256:"a".repeat(64),script_orders:[1],block_orders:[1],confirmed:true});
+  assert.deepEqual(JSON.parse(JSON.stringify(requests[0])),{op:"controlled_memory_check",id:1,plan_sha256:"a".repeat(64),script_orders:[1],block_orders:[1],block_decisions:"K",confirmed:true});
   const support=c.nodes.at(-1).nodes[2].nodes[1];
   assert.equal(JSON.parse(support.textContent).generation,"BLOCKED");
 });
@@ -204,7 +204,7 @@ test("OP20 retains only item checks for the exact plan, not final declaration or
   ctx.released=true;
   const data={construction_outcome:{status:"CHANGES_WITH_PENDING_REVIEW"},
     plan_status:"FROZEN_CANDIDATE_ONLY",plan_sha256:"a".repeat(64),scripts:[{order:1,name:"fixture.sql"}],
-    review_queue:{rows:[{script_order:1,ordinal:1,line:1,reason:"STRUCTURAL_ONLY",review_action:"REVIEW_SIMULATION",alerts:[]}]}};
+    review_queue:{rows:[{script_order:1,ordinal:1,line:1,reason:"STRUCTURAL_ONLY",review_action:"REVIEW_SIMULATION",decision_code:"S",alerts:[]}]}};
   function show(d=data,id=7){
     render("Simulação de construção do lote","Consulta transitória.","module","construction_plan");
     ctx.renderConstructionBatch(d,id);

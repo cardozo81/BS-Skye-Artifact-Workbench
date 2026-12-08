@@ -202,11 +202,12 @@ def query(ops, catalog, correlation, request):
 
 class Session:
     """One connection, one queued operation; UI may poll/cancel while processing."""
-    def __init__(self,workspace,repository_root,stage,*,operational=False,released=False):
+    def __init__(self,workspace,repository_root,stage,*,operational=False,released=False,app_version=None):
         if released and not operational:
             raise ValueError("Modo de sessão incompatível.")
         self.operational=operational
         self.released=released
+        self.app_version=app_version
         self.stage=stage
         self.workspace=workspace
         self.repository_root=repository_root
@@ -242,8 +243,9 @@ class Session:
 
     def run(self):
         try:
-            from .analysis_entry import APP_VERSION
-            with _open_candidate(self.workspace/"catalog-data",repository_root=self.repository_root,app_version=APP_VERSION if self.released else VERSION,
+            from .analysis_entry import application_version
+            version=(self.app_version or application_version(self.repository_root)) if self.released else VERSION
+            with _open_candidate(self.workspace/"catalog-data",repository_root=self.repository_root,app_version=version,
                                  analysis_limits=self.operational) as ops:
                 catalog=CatalogService(ops)
                 correlation=CorrelationService(ops)

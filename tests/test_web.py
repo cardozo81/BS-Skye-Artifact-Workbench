@@ -193,7 +193,7 @@ class HttpContracts(unittest.TestCase):
         headers={"Content-Type":"application/json","Origin":"http://"+self.server.host,
                  "Authorization":"Bearer "+self.server.token}
         req={"op":"controlled_memory_check","id":1,"plan_sha256":"a"*64,
-             "script_orders":[1],"block_orders":[],"confirmed":True}
+             "script_orders":[1],"block_orders":[],"block_decisions":"","confirmed":True}
         self.assertEqual(self.call("POST","/api",json.dumps(req),headers)[0],400)
         session.released=True
         for bad in ({**req,"confirmed":False},{**req,"script_orders":[True]},{**req,"generation":"ALLOWED"}):

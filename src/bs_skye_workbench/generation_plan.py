@@ -215,6 +215,11 @@ def review_queue(frozen):
                          "line": block["line"], "value_line": block["value_line"],
                          "state": block["state"], "reason": block["reason"],
                          "alerts": block["alerts"], "review_action": action})
+    # Local import avoids a cycle: the bundle kernel depends on FrozenPlan.
+    from .generation_bundle import controlled_decision_codes
+    codes = controlled_decision_codes(frozen)
+    for row, code in zip(rows, codes, strict=True):
+        row["decision_code"] = code
     return {"scope": "CANDIDATE_NAVIGATION_ONLY", "status": "NOT_APPROVED",
             "plan_sha256": frozen.fingerprint, "rows": rows}
 
@@ -299,6 +304,8 @@ def plan_summary(service, load):
         summary["operational_readiness"] = operational_readiness(observed, frozen, history)
         summary["construction_outcome"] = construction_outcome(frozen)
         summary["qualification_case_preparation"] = qualification_case_preparation(frozen)
+        from .controlled_memory import check_history
+        summary["controlled_check_history"] = check_history(db, load)
         if frozen is not None:
             summary["review_queue"] = review_queue(frozen)
         return summary

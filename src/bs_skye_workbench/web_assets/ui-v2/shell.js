@@ -276,7 +276,8 @@
     scriptList.append(el("summary","Scripts a conferir ("+data.scripts.length+")"));
     const scriptChecks=data.scripts.map(s=>makeCheck(scriptList,s.order+" · "+s.name+" — original e resultado conferidos"));
     blockList.append(el("summary","Blocos observados a conferir ("+rows.length+")"));
-    const blockChecks=rows.map(b=>makeCheck(blockList,"Script "+b.script_order+" · bloco "+b.ordinal+
+    const decisionLabels={K:"Confirmo manter o bloco",S:"Conferi o ajuste simulado",A:"Conferi o ajuste e reconheço o alerta"};
+    const blockChecks=rows.map(b=>makeCheck(blockList,(decisionLabels[b.decision_code]||"Decisão desconhecida")+" · Script "+b.script_order+" · bloco "+b.ordinal+
       " · linha "+b.line+" · "+constructionName(b.reason)+" · "+b.review_action+
       (b.alerts.length?" · "+b.alerts.map(a=>constructionAlerts[a]||a).join("; "):"")));
     scriptChecks.forEach((input,i)=>{input.checked=draft.scripts[i];});
@@ -289,7 +290,8 @@
       receipt.replaceChildren(el("p","Conferência em andamento.","muted"));
       try{
         const result=await job({op:"controlled_memory_check",id,plan_sha256:data.plan_sha256,
-          script_orders:scriptChecks.map((_,i)=>i+1),block_orders:blockChecks.map((_,i)=>i+1),confirmed:true});
+          script_orders:scriptChecks.map((_,i)=>i+1),block_orders:blockChecks.map((_,i)=>i+1),
+          block_decisions:rows.map(b=>b.decision_code).join(""),confirmed:true});
         receipt.replaceChildren(el("p","Bytes do pacote conferidos em memória. Nenhuma saída publicada; qualificação não comprovada.","warning"),
           pairs([["SQLs",result.scripts],["Com ajustes simulados",result.changed_scripts],["Preservados",result.preserved_scripts],
             ["Blocos conferidos declarados",result.reviewed_blocks_declared],["E07",result.E07],["E08",result.E08],["Geração",result.generation]]),
@@ -316,7 +318,22 @@
       receipt.replaceChildren();
     };
     for(const input of [...scriptChecks,...blockChecks,confirm])input.addEventListener("change",refresh);
-    run.disabled=true;c.append(run,receipt);
+    const discard=btn("Rejeitar conferência e limpar marcações",()=>{
+      resetDraft();
+      receipt.replaceChildren(el("p","Conferência descartada. Nenhuma autorização ou saída criada.","warning"));
+    });
+    if(data.controlled_check_history){
+      const h=el("details");h.append(el("summary","Histórico de conferências em memória (até 10)"),
+        el("p","Registros históricos, não comprovam o plano atual e não constituem aprovação ou publicação."));
+      for(const item of data.controlled_check_history.rows){
+        h.append(pairs([["Execução",item.execution],["Operador",item.actor],["Versão",item.version],
+          ["Início",item.started],["Fim",item.finished],["Estado",item.state],
+          ["Verificação histórica",item.verification],["Falha",item.error],["Duração (ms)",item.duration_ms]]));
+      }
+      if(data.controlled_check_history.more)h.append(el("p","Consulte a auditoria para registros anteriores."));
+      c.append(h);
+    }
+    run.disabled=true;c.append(run,discard,receipt);
     return c;
   }
   // OP19: private navigation target, never copied to support data.
